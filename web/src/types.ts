@@ -946,6 +946,8 @@ export interface NodeCapabilities {
   enabled: string[];
   /** What the signed-in user may run right now. */
   usable: string[];
+  /** Offered, but not covered by a grant for "*": each needs a grant that names it. */
+  named_only: string[];
   grants: string[];
 }
 

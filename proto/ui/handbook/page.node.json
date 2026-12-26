@@ -455,8 +455,8 @@
             "en": "{{user}}: all read-only capabilities",
             "de": "{{user}}: alle lesenden Fähigkeiten"
           },
-          "en": "Lets this person use what only reads here. Files, media, the screen, Windows, repositories and the shell get a tick too but are not included: tick those one by one instead.",
-          "de": "Lässt diese Person nutzen, was hier nur liest. Dateien, Medien, Bildschirm, Windows, Repositorys und die Shell bekommen auch ein Häkchen, sind aber nicht dabei: Hak diese stattdessen einzeln an."
+          "en": "Lets this person use what only reads here. Files, media, the screen, Windows, repositories and the shell are not included; their boxes stay free, so you can tick them one by one as well.",
+          "de": "Lässt diese Person nutzen, was hier nur liest. Dateien, Medien, Bildschirm, Windows, Repositorys und die Shell sind nicht dabei; ihre Kästchen bleiben frei, damit du sie zusätzlich einzeln anhaken kannst."
         },
         {
           "key": "tools.grantFor",
@@ -682,15 +682,6 @@
           "de": "Wie oft der Node nach dem Speicher sieht. Solange kein Modell geladen ist oder bereitgehalten wird, kann er je nach Energieprofil seltener nachsehen."
         },
         {
-          "key": "pressure.reload_while_rule_matches",
-          "label": {
-            "en": "Reload even while a game rule matches",
-            "de": "Auch wieder laden, während eine Spiele-Regel greift"
-          },
-          "en": "Is meant to let models come back although a watched program, such as a game, is still running. At present it has no effect: the node refuses to load a model until that program has ended.",
-          "de": "Soll Modelle zurückkommen lassen, obwohl ein überwachtes Programm, etwa ein Spiel, noch läuft. Zurzeit hat das keine Wirkung: Der Node lehnt das Laden ab, bis dieses Programm beendet ist."
-        },
-        {
           "key": "pressure.ramEnabled",
           "label": {
             "en": "Yield RAM too (models on the CPU)",
@@ -889,8 +880,8 @@
             "en": "Expert view (JSON)",
             "de": "Expertenansicht (JSON)"
           },
-          "en": "Shows the whole configuration of the node as text once you click \"Edit configuration\", also what the form leaves out. Changes in the form that you have not saved are not in it.",
-          "de": "Zeigt nach einem Klick auf „Konfiguration bearbeiten“ die ganze Konfiguration des Nodes als Text, auch was im Formular fehlt. Änderungen im Formular, die du nicht gespeichert hast, stehen nicht darin."
+          "en": "Shows the whole configuration of the node as text once you click \"Edit configuration\". Changes in the form that you have not saved are not in it, and saving the text drops them.",
+          "de": "Zeigt nach einem Klick auf „Konfiguration bearbeiten“ die ganze Konfiguration des Nodes als Text. Änderungen im Formular, die du nicht gespeichert hast, stehen nicht darin und gehen verloren, wenn du den Text speicherst."
         },
         {
           "key": "config.edit",
@@ -997,8 +988,8 @@
             "en": "Model name",
             "de": "Modellname"
           },
-          "en": "The model this context length is for, named exactly as on this node. If it also has a row under \"Placement per model\", the form cannot be saved.",
-          "de": "Das Modell, für das diese Kontextlänge gilt, genau so geschrieben wie auf diesem Node. Steht es auch unter „Verteilung pro Modell“, lässt sich das Formular nicht speichern."
+          "en": "The model this context length is for, named exactly as on this node. A row without a name, or a second row for the same model, keeps the form from being saved.",
+          "de": "Das Modell, für das diese Kontextlänge gilt, genau so geschrieben wie auf diesem Node. Mit einer Zeile ohne Namen oder zwei Zeilen für dasselbe Modell lässt sich das Formular nicht speichern."
         },
         {
           "key": "nodeConfig.contexts.length",

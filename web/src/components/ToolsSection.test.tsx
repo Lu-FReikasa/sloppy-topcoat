@@ -37,6 +37,7 @@ const caps: NodeCapabilities = {
   ],
   enabled: ["docker.ps", "docker.logs", "docker.restart"],
   usable: ["docker.ps", "docker.logs"],
+  named_only: [],
   grants: [],
 };
 
@@ -200,6 +201,24 @@ describe("ToolsSection", () => {
     await screen.findByRole("button", { name: "Gespeichert" });
     const put = mock.calls.find((c) => c.method === "PUT");
     expect(put?.body).toEqual({ capabilities: ["docker.logs", "docker.ps"] });
+  });
+
+  it("ticks and locks beside “all” only what it covers", async () => {
+    const files = { name: "files.read", description: "Reads a file", read_only: true, input_schema: {} };
+    const mock = setup({
+      "GET /api/nodes/n1/capabilities": { ...caps, offered: [...caps.offered, files], named_only: ["files.read"] },
+      "GET /api/users": [{ id: "u2", name: "anna", role: "user" }],
+      "GET /api/nodes/n1/grants": [{ user_id: "u2", user: "anna", capabilities: ["docker.ps"] }],
+      "PUT /api/nodes/n1/grants/u2": { user_id: "u2", capabilities: ["*", "files.read"] },
+    });
+    const box = (name: string) => screen.getByRole("checkbox", { name }) as HTMLInputElement;
+    fireEvent.click(await screen.findByRole("checkbox", { name: "anna: alle lesenden Fähigkeiten" }));
+    expect([box("anna: docker.ps").checked, box("anna: docker.ps").disabled]).toEqual([true, true]);
+    expect([box("anna: files.read").checked, box("anna: files.read").disabled]).toEqual([false, false]);
+    fireEvent.click(box("anna: files.read"));
+    fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+    await screen.findByRole("button", { name: "Gespeichert" });
+    expect(mock.calls.find((c) => c.method === "PUT")?.body).toEqual({ capabilities: ["*", "files.read"] });
   });
 
   it("shows no grants section to a user who may not manage them", async () => {
