@@ -1,9 +1,6 @@
 package runner
 
 import (
-	"encoding/json"
-	"os"
-	"path/filepath"
 	"regexp"
 	"strconv"
 )
@@ -86,43 +83,12 @@ func (l *LlamaServer) setRepackMB(model string, mb int64) {
 	} else {
 		delete(l.repack, model)
 	}
-	if l.opts.DataDir == "" {
-		return
-	}
-	data, err := json.Marshal(l.repack)
-	if err != nil {
-		return
-	}
-	path := filepath.Join(l.opts.DataDir, repackFile)
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		l.log.Warn("save weight buffer sizes", "err", err)
-		return
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		l.log.Warn("save weight buffer sizes", "err", err)
-	}
+	l.saveFigures(repackFile, l.repack)
 }
 
 func (l *LlamaServer) loadRepackLocked() {
 	if l.repack != nil {
 		return
 	}
-	l.repack = map[string]int64{}
-	if l.opts.DataDir == "" {
-		return
-	}
-	data, err := os.ReadFile(filepath.Join(l.opts.DataDir, repackFile))
-	if err != nil {
-		return
-	}
-	var m map[string]int64
-	if json.Unmarshal(data, &m) != nil {
-		return // a broken file: measured again at the next load
-	}
-	for k, v := range m {
-		if v > 0 {
-			l.repack[k] = v
-		}
-	}
+	l.repack = l.readFigures(repackFile)
 }
