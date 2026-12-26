@@ -127,7 +127,7 @@ type LlamaServer struct {
 
 	loadSem chan struct{} // loads are serialized (VRAM measurement, ports); a channel so a waiting load can be canceled
 
-	vramMB map[string]int64 // device memory of the last load per model, without its expert cache (figures.go); guarded by mu
+	vramMB map[string]int64 // device memory of the last load per deviceKey, without its expert cache (figures.go); guarded by mu
 	repack map[string]int64 // weight buffers beyond the file of the last CPU load per model (repack.go); guarded by mu
 }
 
@@ -1180,9 +1180,9 @@ const minMoECacheMB = 512
 
 // capMoECache shrinks --moe-cache-mib to what the card has left. The configured size fits an empty
 // card; with another model beside it llama-server can run out of memory at its first request. What
-// the model itself needs is known from the log of its last load, also across a restart of the node.
-// Without that figure (the very first load, or a log without buffer sizes) the configured size is
-// used unchecked.
+// the model itself needs is known from the log of its last load with the same settings, also across
+// a restart of the node. Without that figure (the first load with these settings, or a log without
+// buffer sizes) the configured size is used unchecked.
 //
 // UNVERIFIED on real hardware.
 func (l *LlamaServer) capMoECache(ctx context.Context, name string, args []string) []string {

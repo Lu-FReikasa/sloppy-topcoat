@@ -62,3 +62,51 @@ func TestTheFirstLoadAfterARestartFitsItsExpertCache(t *testing.T) {
 		})
 	}
 }
+
+// A settings change builds a new runner on the same data dir. What the model needed with the old
+// settings says nothing about the new ones; back on the old ones it counts again.
+func TestAFigureCountsOnlyForTheSettingsItWasMeasuredWith(t *testing.T) {
+	few, all := 10, 99
+	card := gpuList{{Index: 0, Vendor: "nvidia", VRAMTotalMB: 8000}}
+	data := ""
+	load := func(mb ModelBackend, deviceMB string) string {
+		t.Helper()
+		fs := &fakeStarter{log: "load_tensors:        CUDA0 model buffer size =  " + deviceMB + " MiB\n"}
+		l, dir := newTestServer(t, "vulkan", fs, func(o *LlamaServerOptions) {
+			o.GPU = card
+			o.ModelBackends = map[string]ModelBackend{"m": mb}
+			if data != "" {
+				o.DataDir = data
+			}
+		})
+		if data == "" {
+			data = dir
+			sparseModel(t, filepath.Join(data, "models"), "m.gguf", 1<<20)
+		}
+		if _, err := l.Load(context.Background(), "m", LoadOptions{ContextLength: 4096}); err != nil {
+			t.Fatal(err)
+		}
+		if err := l.Unload(context.Background(), "m"); err != nil {
+			t.Fatal(err)
+		}
+		got, _ := argOf(fs.started[0].args, "--moe-cache-mib")
+		return got
+	}
+	load(ModelBackend{}, "7000.00") // fills the card
+	for _, c := range []struct {
+		name     string
+		settings ModelBackend
+		deviceMB string
+		want     string
+	}{
+		{"experts moved to RAM", ModelBackend{NCPUMoe: &few, MoECacheMiB: 4000}, "5000.00", "4000"},
+		{"more experts moved", ModelBackend{NCPUMoe: &all, MoECacheMiB: 4000}, "2800.00", "4000"},
+		{"a smaller KV cache", ModelBackend{NCPUMoe: &all, KVCacheType: "q8_0", MoECacheMiB: 4000}, "2600.00", "4000"},
+		{"only the cache size changed", ModelBackend{NCPUMoe: &all, MoECacheMiB: 6000}, "2800.00", "4688"},
+		{"back to few experts", ModelBackend{NCPUMoe: &few, MoECacheMiB: 4000}, "5000.00", "2488"},
+	} {
+		if got := load(c.settings, c.deviceMB); got != c.want {
+			t.Errorf("%s: asks for a cache of %q, want %q", c.name, got, c.want)
+		}
+	}
+}
