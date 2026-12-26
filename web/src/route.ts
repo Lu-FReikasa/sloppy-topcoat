@@ -178,8 +178,6 @@ export const schedulingHref = "#/admin/scheduling";
 
 export const memoryHref = "#/memory";
 
-export const instructionsHref = "#/instructions";
-
 export function tasksHref(id?: string): string {
   return id ? `#/tasks/${encodeURIComponent(id)}` : "#/tasks";
 }

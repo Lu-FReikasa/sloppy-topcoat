@@ -205,7 +205,8 @@ benchmark was aborted) and `failed_runs` counts the failures otherwise. Models w
 
 ### llama.cpp runtime (E1-02)
 `config.runner.backend` (`auto` | `cuda` | `vulkan` | `cpu`) selects the build; `auto` maps
-NVIDIA → `cuda`, AMD/Intel → `vulkan`, no GPU → `cpu`. `config.runner.llamacpp_release`
+NVIDIA → `cuda`, AMD/Intel → `vulkan`, no GPU → `cpu`; discrete NVIDIA and AMD cards in one
+machine → `vulkan`, the only build that uses both. `config.runner.llamacpp_release`
 pins the release; the node only installs releases listed with SHA-256 values in its
 built-in pin list (`node/internal/llamacpp/releases.json`), so upgrading llama.cpp means a
 new node version plus a hub config change. While the build downloads, the runner reports
@@ -264,6 +265,10 @@ new node version plus a hub config change. While the build downloads, the runner
   Vulkan refuses a cache buffer above 2 GiB. It is an upper bound: from the second load of a model
   on, the node passes only what the card has left beside it, less a reserve of 512 MB. A cache that
   would shrink below 512 MiB is left out; a smaller configured one that fits is passed as it is.
+  The node keeps what a model needs on the card in `<data dir>/memfit-device.json`, per model and
+  settings that change it (backend, layers or the fit margin, experts, KV cache type, tensors in
+  RAM), so a restart does not forget it and the first load with changed settings counts as a first
+  load.
 - `models.download` accepts the first part of a split GGUF (`…-00001-of-0000N.gguf`): the node
   fetches every part, last part first, verifies each against its SHA-256 and stores them as
   `<name>-0000i-of-0000N.gguf`; the model appears once part 1 is there. A model transfer between
@@ -384,7 +389,7 @@ context beyond the floor, picking the largest value from a fixed ladder (4096, 6
 
 - at most what the model was trained for (GGUF `context_length`; 32768 when the file does not say)
   and at most `config.runner.max_context_length` where that is set (an upper bound, no longer the
-  switch that turns growth on),
+  switch that turns growth on); changing it restarts the runner, like `memory_guard`,
 - on a discrete GPU that holds the model at the floor, small enough that the whole model with its KV
   cache stays on the device ("fill the card", not the RAM), with the larger of llama.cpp's fit margin
   and, when `config.pressure` is enabled, `pressure.unload_below_free_mb + pressure.margin_mb` left
@@ -915,6 +920,8 @@ registered repositories and offers only named, schema-checked operations (no she
   `repo.diff` (without `stat`) reports `sha256`, `bytes` and `branch` of the whole change.
   Masking keeps the lines of a file in place: line numbers of `repo.read`, `repo.search` and `repo.diff` are
   those of the file, and a private key is shown as one `«masked:private_key»` per line.
+  In program sources (`.py .go .rs .ts .tsx .js .jsx .mjs`) `repo.read` and `repo.search` keep the code
+  behind a secret-looking name (`token: str`) and hide the string literals in its value.
 - **Large tasks (D109, D110).** The sub-tasks of a large task write one after another on its local
   branch `topcoat/v-<nr>`. `repo.start` takes `continue: true` for such a topic only (`v-<nr>`; for any
   other topic it is an input error): when the local branch exists it is checked out as it is, not reset,

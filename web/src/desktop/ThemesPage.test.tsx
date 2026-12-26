@@ -106,6 +106,56 @@ describe("ThemesPage", () => {
     confirm.mockRestore();
   });
 
+  it("asks before a new theme replaces one with the same key, also one saved elsewhere meanwhile", async () => {
+    const themes: ThemeManifest[] = [];
+    const mock = setup(themes);
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
+    fireEvent.click(await screen.findByRole("button", { name: "Neues Theme" }));
+    themes.push(WALL);
+    const editor = await screen.findByTestId("theme-editor");
+    fireEvent.change(within(editor).getByLabelText("Schlüssel"), { target: { value: "wall" } });
+    fireEvent.click(within(editor).getByRole("button", { name: "Theme speichern" }));
+    await waitFor(() => expect(ask).toHaveBeenCalledWith(expect.stringContaining("wall")));
+    expect(mock.calls.some((c) => c.method === "PUT")).toBe(false);
+    ask.mockReturnValue(true);
+    fireEvent.click(within(editor).getByRole("button", { name: "Theme speichern" }));
+    await waitFor(() => expect(mock.calls.some((c) => c.method === "PUT")).toBe(true));
+  });
+
+  it("asks before unsaved changes go, and only then", async () => {
+    setup();
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const editor = () => screen.queryByTestId("theme-editor");
+    const close = () => fireEvent.click(within(editor()!).getByRole("button", { name: "Schließen" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Ändern" }));
+    close();
+    await waitFor(() => expect(editor()).toBeNull());
+    expect(ask).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Ändern" }));
+    fireEvent.change(within(editor()!).getByLabelText("Name"), { target: { value: "Wall 2" } });
+    close();
+    await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+    // another theme in the same form drops them as well
+    fireEvent.click(screen.getByRole("button", { name: "Neues Theme" }));
+    await waitFor(() => expect(ask).toHaveBeenCalledTimes(2));
+    expect((within(editor()!).getByLabelText("Name") as HTMLInputElement).value).toBe("Wall 2");
+
+    fireEvent.click(within(editor()!).getByRole("button", { name: "Theme speichern" }));
+    await screen.findByText("Gespeichert: Wall 2");
+    close();
+    await waitFor(() => expect(editor()).toBeNull());
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+
+  it("names the clock and the start button after what they do", async () => {
+    setup();
+    fireEvent.click(await screen.findByRole("button", { name: "Ändern" }));
+    const editor = await screen.findByTestId("theme-editor");
+    expect(within(editor).getByLabelText("Uhr")).toBeTruthy();
+    expect(within(editor).getByLabelText("Startknopf (Startseite)")).toBeTruthy();
+  });
+
   it("shows the draft on the desktop while it is valid, and stops when it is closed", async () => {
     const seen: (ThemeManifest | null)[] = [];
     const { usePreviewTheme } = await import("./preview");
@@ -138,7 +188,8 @@ describe("ThemesPage", () => {
     fireEvent.click(within(editor).getByLabelText("Beim Bearbeiten auf dem Desktop zeigen"));
     await waitFor(() => expect(seen.at(-1)?.key).toBe("wall"));
     await act(async () => {
-      fireEvent.click(within(editor).getByRole("button", { name: "Schließen" }));
+      vi.spyOn(window, "confirm").mockReturnValue(true); // the draft holds unsaved changes
+    fireEvent.click(within(editor).getByRole("button", { name: "Schließen" }));
     });
     await waitFor(() => expect(seen.at(-1)).toBeNull());
     expect(mock.calls.some((c) => c.method === "PUT")).toBe(false); // nothing was stored

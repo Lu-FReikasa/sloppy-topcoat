@@ -437,7 +437,7 @@
     "remove": "Remove",
     "expertDrops": "Saving here closes the form; its unsaved changes are dropped.",
     "savedRestart": "Saved and sent to the node. Its program for models restarts: loaded models are unloaded; those kept ready are loaded again.",
-    "restartHint": "Changing the backend, the llama.cpp release, the CPU threads, the placement per model, the memory guard or the VRAM that stays free restarts the node's program for models: loaded models are unloaded; those kept ready are loaded again.",
+    "restartHint": "Changing the backend, the llama.cpp release, the CPU threads, the largest context, the placement per model, the memory guard or the VRAM that stays free restarts the node's program for models: loaded models are unloaded; those kept ready are loaded again.",
     "section": {
       "runtime": "Runtime",
       "context": "Context length",
@@ -677,7 +677,7 @@
   "settings": {
     "heading": "My settings",
     "systemPrompt": "Your system prompt",
-    "systemPromptHint": "Added after a fixed rule that makes the assistant answer in the language of your question. The GUI language is not affected.",
+    "systemPromptHint": "It is the persona “Your own text” and counts only in conversations with that persona. About the first 1200 characters reach the assistant. It still answers in the language of your question.",
     "temperature": "Temperature (0–2)",
     "temperatureDefault": "Model default",
     "temperatureInvalid": "Enter a number between 0 and 2.",
@@ -686,7 +686,7 @@
     "address": "Form of address",
     "addressDu": "Informal (German “du”)",
     "addressSie": "Formal (German “Sie”)",
-    "addressHint": "Applies to German answers and other languages that have an informal and a formal form.",
+    "addressHint": "For German and other languages with an informal and a formal form. It counts where your own system prompt is used; every other persona brings its own form of address, also the application's own.",
     "memory": "The assistant keeps notes about me",
     "memoryHint": "Facts and preferences from your conversations become notes and are used in later answers.",
     "chatSection": "Chat",
@@ -1622,8 +1622,15 @@
     "none": "No source yet.",
     "counts": "{{files}} files, {{chunks}} passages",
     "embedded": "{{embedded}} of {{chunks}} passages with a vector",
-    "kept": "Kept out: {{excluded}} entries by the exclude list, {{blocked}} passages by the secret filter.",
+    "keptExcluded": "Exclude list: {{count}} entries left out.",
+    "keptExcluded_one": "Exclude list: {{count}} entry left out.",
+    "keptBlocked": "Secret filter: {{count}} passages left out.",
+    "keptBlocked_one": "Secret filter: {{count}} passage left out.",
     "showBlocked": "Which files?",
+    "showFiles": "Show files",
+    "hideFiles": "Hide files",
+    "removeFile": "Remove {{file}}",
+    "confirmRemoveFile": "Remove {{file}} from {{name}}? Its text is gone for good.",
     "status": {
       "new": "queued",
       "indexing": "indexing …",
@@ -1638,6 +1645,8 @@
     "reindex": "Index again",
     "delete": "Remove",
     "confirmDelete": "Remove the source {{name}} and its index? The files stay where they are.",
+    "confirmDeleteUpload": "Remove the source {{name}}? The text you uploaded is gone for good.",
+    "confirmDeleteAutomatic": "Remove the source {{name}}? The hub fills it itself: as long as there are reports, it comes back.",
     "add": "Add a source",
     "addHint": "The folder must be released on the tool node (tools.docs_roots in its config). Leave the path empty when the node releases only one folder.",
     "name": "Name",
@@ -1650,6 +1659,7 @@
     "uploadFiles": "Files",
     "uploadButton": "Upload",
     "uploadAdd": "Add files",
+    "automatic": "Written by the hub ({{count}} files)",
     "uploaded": "By hand ({{count}} files)",
     "uploadFailed": "{{file}}: {{message}}",
     "exclude": "Never read (file or folder names matching, case-insensitive): {{list}}"
@@ -1667,8 +1677,8 @@
     "verifying": "{{model}} is checking the answer …",
     "verified": "Second look by {{model}}: the answer rests on the evidence.",
     "notVerified": "Second look by {{model}}: not everything is backed by the evidence:",
-    "defaultLabel": "Quality of new conversations",
-    "defaultHint": "Fast uses the fast model and two tool calls at most; thorough takes more steps and has the big model read the answer again. Each conversation can change it.",
+    "defaultLabel": "Quality of your conversations",
+    "defaultHint": "Fast uses the fast model and two tool calls at most; thorough takes more steps and has the big model read the answer again. It counts in every conversation, older ones too, that has no choice of its own.",
     "hubHint": "The model per quality level. A level without a model uses the default model; a model picked in a conversation always wins for the answer. Thorough also uses its model for the second look.",
     "hubModel": "Model for \"{{level}}\"",
     "useDefault": "the default model",
@@ -1703,8 +1713,8 @@
     "hint": "Switch on to let the assistant search the web and read public pages in this conversation.",
     "via": "The assistant may search the web and read public pages (via {{node}}).",
     "unavailable": "No tool node is released for web search.",
-    "defaultLabel": "Internet is on in new conversations",
-    "defaultHint": "Web search and reading public pages. Each conversation can switch it on or off for itself; nothing private is put into a query."
+    "defaultLabel": "Internet is on in your conversations",
+    "defaultHint": "Web search and reading public pages. It counts in every conversation, older ones too, that was not switched for itself; nothing private is put into a query."
   },
   "instructions": {
     "heading": "Instructions",
@@ -1773,7 +1783,8 @@
       "lang": {
         "en": "English",
         "de": "German"
-      }
+      },
+      "takeOver": "Put version {{version}} into the form"
     },
     "recent": {
       "heading": "Discussed last",
@@ -1817,7 +1828,7 @@
     "intro": "How the assistant sounds. A persona is built from blocks, never made up by a model; its text may take 400 tokens of the core.",
     "defaultLabel": "Persona for new conversations",
     "defaultNote": "Conversations that already exist keep theirs; change it inside a conversation if you like.",
-    "none": "None",
+    "none": "The application's own",
     "default": "default",
     "templates": "Templates",
     "own": "Your own",
@@ -1871,11 +1882,6 @@
       "helped": "Helped",
       "unfit": "Did not fit"
     },
-    "banner": {
-      "text": "You have not chosen a voice for the assistant yet.",
-      "start": "Set it up",
-      "link": "Instructions"
-    },
     "wizard": {
       "start": "Start the questionnaire",
       "title": "How should the assistant sound?",
@@ -1889,9 +1895,11 @@
       "next": "Next",
       "back": "Back",
       "confirm": "That is me, use it",
-      "later": "Later",
-      "skip": "Skip"
-    }
+      "later": "Later"
+    },
+    "confirmRemove": "Remove the persona “{{name}}”? It cannot be brought back. Its conversations go on without it.",
+    "confirmRemoveTemplate": "Remove the template “{{name}}” for all users? It cannot be brought back. Conversations that use it go on without it.",
+    "confirmRemoveLegacy": "Remove “{{name}}”? Your system prompt is deleted with it. Its conversations go on without it."
   },
   "report": {
     "proposalsHeading": "Proposed changes",
@@ -2742,13 +2750,10 @@
       "allGroups": "All tool groups",
       "internet": "Internet",
       "memory": "Memory",
-      "modelRole": "Model",
       "useDefault": "as the person has it",
       "on": "on",
       "off": "off",
       "incognito": "incognito (no notes)",
-      "fast": "fast",
-      "deep": "thorough",
       "save": "Save",
       "cancel": "Cancel",
       "builtin": "built in",
@@ -2757,11 +2762,16 @@
       "delete": "Delete",
       "copyAs": "Copy of {{key}} as",
       "confirmDelete": "Delete the application {{key}}?",
+      "confirmReplace": "The application {{key}} exists already. Save over it?",
+      "confirmReplaceProfile": "The profile {{name}} exists already. Save over it?",
+      "confirmDiscard": "Drop the unsaved changes in the open form?",
+      "confirmDeleteProfile": "Delete the profile {{name}}? People who have it get the default profile.",
       "done": "Done.",
       "saved": "Saved.",
       "profileName": "Name",
       "description": "Description",
       "defaultProfile": "The profile of people who have none",
+      "defaultProfileFixed": "To change this, tick it at another profile.",
       "workspaceRights": "Applications",
       "toolRights": "Tool groups",
       "notOffered": "not offered",
@@ -2776,12 +2786,6 @@
       "confirmEndSessions": "End every sign-in of {{name}}? Their browsers are signed out at once; the next sign-in reads their role again. API keys stay.",
       "endSessionsConfirm": "End sign-ins",
       "sessionsEnded": "Sign-ins of {{name}} ended."
-    },
-    "group": {
-      "docs": "Documents",
-      "mail": "E-mail drafts",
-      "image": "Image editing",
-      "chords": "Chord sheets (PDF)"
     }
   },
   "inbox": {
@@ -2964,6 +2968,8 @@
     "body": "Text",
     "save": "Save",
     "saved": "Saved.",
+    "clash": "This entry was changed in the meantime, also in fields you edited here: {{fields}}. Your text is still here; \"Save\" puts it in place of the newer version.",
+    "takeStored": "Take the newer version",
     "moveTo": "Move below",
     "move": "Move",
     "moved": "Moved. The number stays.",
@@ -3086,7 +3092,6 @@
     "fieldPercent": "Done (%)",
     "fieldEstimate": "Estimate (minutes)",
     "milestone": "Milestone",
-    "favorite": "Favorite",
     "repeat": "Repeat",
     "repeatNone": "Does not repeat",
     "repeatEvery": "every",
@@ -3194,7 +3199,8 @@
     "historyFrom": "From version",
     "historyTo": "To version",
     "showChanges": "Show changes",
-    "restoreVersion": "Restore this version",
+    "restoreVersion": "Restore version {{rev}}",
+    "restoreCurrent": "The version under \"To version\" is the current one. Choose an earlier one to restore it.",
     "versionRestored": "Restored. A new version was made; the history keeps both.",
     "versionLabel": "Version {{rev}}",
     "diffTitle": "Title",
@@ -3852,6 +3858,7 @@
     "remove": "Remove",
     "cancel": "Cancel",
     "confirmRemove": "Remove the plug-in {{key}} with all its versions?",
+    "confirmRollBack": "Put version {{version}} of {{key}} in force for everybody?",
     "removed": "{{key}} removed.",
     "enabledNote": "{{key}} is on.",
     "disabledNote": "{{key}} is off.",
@@ -3944,7 +3951,7 @@
     "preview": "Preview",
     "previewEnd": "End preview",
     "create": "Create theme",
-    "saved": "\"{{name}}\" is stored. You can choose it under Look."
+    "saved": "\"{{name}}\" is stored. You can choose it under Appearance."
   },
   "themes": {
     "heading": "Themes",
@@ -3957,6 +3964,8 @@
     "new": "New theme",
     "copyName": "{{name}} (copy)",
     "confirmDelete": "Delete the theme {{key}}? Whoever chose it sees the terminal afterwards.",
+    "confirmReplace": "The theme {{key}} exists already. Save over it?",
+    "confirmDiscard": "Drop the unsaved changes to {{name}}?",
     "newHeading": "New theme",
     "editHeading": "Change {{name}}",
     "key": "Key",
@@ -3982,9 +3991,9 @@
     },
     "barItems": "What the taskbar holds",
     "items": {
-      "start": "Start button (palette)",
+      "start": "Start button (start page)",
       "programs": "Applications",
-      "clock": "Clock (UTC)",
+      "clock": "Clock",
       "status": "Connection",
       "me": "Person's menu"
     },
@@ -4727,9 +4736,10 @@
     "notApplied": "Not applied, the theme would break: {{list}}",
     "noReply": "(no answer)",
     "savedIteration": "\"{{name}}\" is stored and filed as iteration {{n}} ({{number}}).",
-    "saved": "\"{{name}}\" is stored; choose it under Look.",
+    "saved": "\"{{name}}\" is stored; choose it under Appearance.",
     "control": "Control",
     "name": "Name of the theme",
+    "newName": "New theme",
     "forTask": "for {{number}} {{title}}",
     "live": "Live on the desktop",
     "undo": "Back",
@@ -4751,7 +4761,6 @@
       "close": "Close",
       "overlay": "Overlay"
     },
-    "likeOpen": "like opening",
     "ms": "Length: {{ms}} ms",
     "play": {
       "open": "Play opening",
@@ -4760,6 +4769,7 @@
     },
     "shape": "Base, layout, taskbar",
     "base": "Base",
+    "baseNone": "none",
     "layout": "Layout",
     "bar": "Taskbar",
     "findings": "Findings of the hub",

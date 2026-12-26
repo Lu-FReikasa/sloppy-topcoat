@@ -112,6 +112,16 @@ describe("IdentityPage", () => {
     expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ app_groups: { homarr: ["/family"] } });
   });
 
+  it("puts the missing slash in front of a group instead of dropping it", async () => {
+    const view: IdentityView = { sources: [source()], app_groups: {} };
+    const { calls } = show(view, true, { "PUT /api/identity/app-groups": { app_groups: {} } });
+    fireEvent.click(await screen.findByRole("button", { name: "Gruppen, die sie liest" }));
+    fireEvent.change(screen.getByLabelText("Gruppen, die sie liest"), { target: { value: "family, /admins,, family" } });
+    fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ app_groups: { homarr: ["/family", "/admins"] } });
+  });
+
   it("offers no editing to a person who is not an admin", async () => {
     show({ sources: [source()], app_groups: {} });
     await screen.findByTestId("identity-apps");

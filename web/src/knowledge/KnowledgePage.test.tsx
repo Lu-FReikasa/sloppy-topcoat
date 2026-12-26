@@ -47,7 +47,10 @@ describe("KnowledgePage", () => {
     const card = await screen.findByTestId("knowledge-source");
     expect(card.textContent).toContain("Notes");
     expect(card.textContent).toMatch(/12 Dateien, 80 Abschnitte/);
-    expect(card.textContent).toMatch(/3 Einträge durch die Ausschlussliste, 1 Abschnitte/);
+    // two counts, two lines: "which files?" answers the second one alone
+    expect(within(card).getByText("Ausschlussliste: 3 Einträge ausgelassen.")).toBeTruthy();
+    const held = within(card).getByText(/Geheimnisfilter: 1 Abschnitt ausgelassen/);
+    expect(within(held).getByRole("button", { name: "Welche Dateien?" })).toBeTruthy();
     expect((await screen.findByTestId("knowledge-exclude")).textContent).toContain("*SENSIBEL*");
   });
 
@@ -194,6 +197,79 @@ describe("KnowledgePage", () => {
     const calls = mock.calls.filter((c) => c.url === "/api/knowledge/uploads");
     expect(calls[0]?.body).toMatchObject({ name: "Handbook", filename: "a.md" });
     expect(calls[1]?.body).toMatchObject({ source_id: "u1", filename: "b.txt" });
+  });
+
+  it("goes on in the same source after a refused file", async () => {
+    let n = 0;
+    const mock = show({
+      "POST /api/knowledge/uploads": () =>
+        ++n === 2
+          ? jsonResponse({ detail: { code: "excluded", message: "the name is on the exclude list" } }, 422)
+          : jsonResponse({ ...SOURCE, id: "u1", kind: "upload", name: "Handbook" }, 201),
+    }, ADMIN, "care");
+    const form = await screen.findByTestId("knowledge-upload");
+    fireEvent.change(within(form).getByLabelText("Name"), { target: { value: "Handbook" } });
+    const files = ["a.md", "secret.md", "c.md"].map((name) => new File(["text"], name));
+    fireEvent.change(within(form).getByLabelText("Dateien"), { target: { files } });
+    fireEvent.click(within(form).getByRole("button", { name: "Hochladen" }));
+    expect((await within(form).findByRole("alert")).textContent).toContain("secret.md");
+    fireEvent.change(within(form).getByLabelText("Dateien"), { target: { files: [files[2]] } });
+    fireEvent.click(within(form).getByRole("button", { name: "Hochladen" }));
+    await waitFor(() => expect(mock.calls.filter((c) => c.url === "/api/knowledge/uploads")).toHaveLength(3));
+    const last = mock.calls.filter((c) => c.url === "/api/knowledge/uploads")[2];
+    expect(last?.body).toMatchObject({ source_id: "u1", filename: "c.md" });
+    // done: the same name again is a new source
+    await waitFor(() => expect((within(form).getByLabelText("Name") as HTMLInputElement).value).toBe(""));
+  });
+
+  it("lists the uploaded files and removes a single one after a question", async () => {
+    const up: KnowledgeSource = { ...SOURCE, id: "u1", kind: "upload", node: "", root: "", files: 2, blocked: 0, excluded: 0 };
+    let paths = ["a.md", "b & c.txt"];
+    const mock = show({
+      "GET /api/knowledge/sources": [up],
+      "GET /api/knowledge/sources/u1": () => jsonResponse({ ...up, blocked_files: [], upload_files: paths }),
+      "DELETE /api/knowledge/sources/u1/files?path=b%20%26%20c.txt": () => {
+        paths = ["a.md"];
+        return new Response(null, { status: 204 });
+      },
+    }, ADMIN, "care");
+    const ask = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValue(true);
+    fireEvent.click(await screen.findByRole("button", { name: "Dateien zeigen" }));
+    const remove = await screen.findByRole("button", { name: "b & c.txt entfernen" });
+    fireEvent.click(remove);
+    await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+    expect(mock.calls.some((c) => c.method === "DELETE")).toBe(false);
+    fireEvent.click(remove);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "b & c.txt entfernen" })).toBeNull());
+    expect(screen.getByRole("button", { name: "a.md entfernen" })).toBeTruthy();
+    // the pressed button is gone: the keyboard goes on at the list, not at the top of the page
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Dateien ausblenden" }));
+    ask.mockRestore();
+  });
+
+  it("offers no change by hand in a source the hub writes itself, and says that it comes back", async () => {
+    const own: KnowledgeSource = { ...SOURCE, id: "u1", name: "Berichte", kind: "upload", node: "", root: "", automatic: true };
+    show({ "GET /api/knowledge/sources": [own] }, ADMIN, "care");
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const card = await screen.findByTestId("knowledge-source");
+    expect(card.textContent).toContain("Schreibt der Hub selbst");
+    expect(within(card).queryByRole("button", { name: "Dateien zeigen" })).toBeNull();
+    expect(within(card).queryByTestId("knowledge-upload-more")).toBeNull();
+    fireEvent.click(within(card).getByRole("button", { name: "Entfernen" }));
+    await waitFor(() => expect(ask).toHaveBeenCalledWith(expect.stringMatching(/Berichte.*kommt sie wieder/)));
+    ask.mockRestore();
+  });
+
+  it("says that uploaded text goes with its source, and that a folder stays", async () => {
+    const up: KnowledgeSource = { ...SOURCE, id: "u1", name: "By hand", kind: "upload", node: "", root: "" };
+    show({ "GET /api/knowledge/sources": [SOURCE, up] }, ADMIN, "care");
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const [folder, hand] = await screen.findAllByTestId("knowledge-source");
+    fireEvent.click(within(folder!).getByRole("button", { name: "Entfernen" }));
+    await waitFor(() => expect(ask).toHaveBeenLastCalledWith(expect.stringMatching(/Notes.*bleiben, wo sie sind/)));
+    fireEvent.click(within(hand!).getByRole("button", { name: "Entfernen" }));
+    await waitFor(() => expect(ask).toHaveBeenLastCalledWith(expect.stringMatching(/By hand.*endgültig weg/)));
+    ask.mockRestore();
   });
 
   it("offers no upload to a user who is not the admin", async () => {

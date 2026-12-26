@@ -878,3 +878,56 @@ func TestAResidentGivenToTheVoiceComesBackWhenTheVoiceLetsGo(t *testing.T) {
 		apply(t, c, r, a, back)
 	}
 }
+
+func TestReloadPoolsTheCards(t *testing.T) {
+	c := New(defaults(), nil)
+	cards := []GPU{{TotalMB: 8192, UsedMB: 500}, {TotalMB: 8192, UsedMB: 500}}
+	if free := c.reloadFreeMB(cards); free <= 7692 {
+		t.Fatalf("two free cards pool to %d MB, want more than one card holds", free)
+	}
+	if free := c.reloadFreeMB(cards[:1]); free != 7692 {
+		t.Fatalf("one card: %d MB, want 7692", free)
+	}
+}
+
+// The CUDA build does not see an AMD card: its free memory brings no model back, and a program busy
+// on it is no reason to wait.
+func TestReloadCountsOnlyTheCardsTheBuildCanUse(t *testing.T) {
+	c := New(defaults(), nil)
+	r := resident("m", 1, true)
+	s := Sample{Now: t0, Backend: "cuda", OnDisk: map[string]int64{"m": 6000}, GPUs: []GPU{
+		{Vendor: "nvidia", TotalMB: 12288, UsedMB: 11000},
+		{Vendor: "amd", TotalMB: 16384, UsedMB: 500},
+	}}
+	if c.canReload(s, r) {
+		t.Fatal("the NVIDIA card is full: a CUDA model must not come back")
+	}
+	s.ModelBackends = map[string]string{"m": "vulkan"}
+	if !c.canReload(s, r) {
+		t.Fatal("a model on the Vulkan build can use the AMD card")
+	}
+	s.ModelBackends = nil
+	s.GPUs[0].UsedMB = 500
+	s.GPUs[1].UtilKnown, s.GPUs[1].ForeignUtil = true, 100
+	if !c.canReload(s, r) {
+		t.Fatal("a program busy on the AMD card must not hold up a CUDA model")
+	}
+}
+
+// A model whose build uses none of the cards runs from RAM: the cards say nothing about it.
+func TestReloadOfAModelThatUsesNoCardLooksAtTheRAM(t *testing.T) {
+	c := New(defaults(), nil)
+	r := resident("m", 1, true)
+	for _, backend := range []string{"cpu", "cuda"} {
+		s := Sample{Now: t0, Backend: "vulkan", ModelBackends: map[string]string{"m": backend},
+			OnDisk: map[string]int64{"m": 20000}, RAMTotalMB: 65536, RAMUsedMB: 8000,
+			GPUs: []GPU{{Vendor: "amd", TotalMB: 8192, UsedMB: 8000}}}
+		if !c.canReload(s, r) {
+			t.Errorf("%s: the RAM holds the model, a full card must not hold it up", backend)
+		}
+		s.RAMUsedMB, s.GPUs[0] = 60000, GPU{Vendor: "amd", TotalMB: 65536}
+		if c.canReload(s, r) {
+			t.Errorf("%s: the RAM is full, a free card is no room for the model", backend)
+		}
+	}
+}
