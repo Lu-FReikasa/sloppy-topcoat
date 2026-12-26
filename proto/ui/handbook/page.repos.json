@@ -51,8 +51,8 @@
             "en": "Update from {{name}}",
             "de": "Von {{name}} aktualisieren"
           },
-          "en": "Brings the default branch up to date with the connected repository. If it has commits of its own, it stays as it is, even though the message says it is up to date.",
-          "de": "Bringt den Standard-Branch auf den Stand des verbundenen Repositorys. Hat er eigene Commits, bleibt er, wie er ist, auch wenn die Meldung sagt, er sei aktuell."
+          "en": "Brings the default branch up to date with the connected repository. If it has commits of its own, it stays as it is, and a message says so.",
+          "de": "Bringt den Standard-Branch auf den Stand des verbundenen Repositorys. Hat er eigene Commits, bleibt er, wie er ist, und eine Meldung sagt das."
         },
         {
           "key": "repos.merge",
@@ -146,8 +146,8 @@
         {
           "key": "repos.template",
           "label": {
-            "en": "Test command (for later)",
-            "de": "Testbefehl (für später)"
+            "en": "Test command",
+            "de": "Testbefehl"
           },
           "en": "The command the tests run with. With \"None\" no tests can run. A clone takes it over from the external repository, and for a local one it cannot be changed later.",
           "de": "Der Befehl, mit dem die Tests laufen. Bei „Keiner“ gibt es keine Tests. Ein Klon übernimmt ihn vom externen Repository, und bei einem lokalen lässt er sich später nicht ändern."

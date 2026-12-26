@@ -2965,12 +2965,17 @@ export class ApiClient {
   }
 
   /** Step one of a push: the hub reads the workshop's diff and returns a proposal that shows it.
-   *  Nothing leaves the workshop until executeProposal is clicked. */
-  proposeDevPush(id: string, message: string): Promise<AgentProposal> {
+   *  Nothing leaves the workshop until executeProposal is clicked. Without a node the hub takes the
+   *  one a local repository lives on, or the first that can push. */
+  proposeDevPush(
+    id: string,
+    message: string,
+    nodeId?: string,
+  ): Promise<AgentProposal> {
     return this.request<AgentProposal>(
       "POST",
       `/api/dev/repos/${encodeURIComponent(id)}/push-proposal`,
-      { message },
+      { message, ...(nodeId ? { node_id: nodeId } : {}) },
     );
   }
 
