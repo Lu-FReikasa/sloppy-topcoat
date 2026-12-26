@@ -3762,7 +3762,7 @@ async def _checked_answer(
     run_app = turn.application if turn.application in ("project", "research", "admin") else None
     if (
         run_app is None
-        and turn.application in wiki_tools.APPLICATIONS
+        and wiki_tools.reads(turn.application)
         and (
             (turn.context or {}).get("module") == "page.wiki"
             or re.search(r"\bwiki\b", turn.last_user_text, re.I) is not None

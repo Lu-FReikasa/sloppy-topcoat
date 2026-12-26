@@ -142,6 +142,13 @@ def first_asked(
     return since, open_count
 
 
+# why the device pass (#945) archives a note
+NO_MACHINE = (
+    "care: a note about a machine's hardware that names no machine the hub knows "
+    "(#945): archived, so it is no longer taken for a fact about you (restorable)"
+)
+
+
 class MemoryCare:
     def __init__(
         self,
@@ -352,6 +359,7 @@ class MemoryCare:
                     f"care: expired on {item.expires_at:%Y-%m-%d %H:%M} UTC "
                     "(a volatile state is kept for a day at most)"
                 )
+                expires_at = item.expires_at.isoformat() if item.expires_at else None
                 new = await store.change(
                     item.id,
                     reason=reason,
@@ -365,7 +373,16 @@ class MemoryCare:
                 await store.close_questions_about([item.id], "the note expired")
                 await db.commit()
             stats["expired"] += 1
-            stats["changes"].append(_change("expired", item, new.version, reason, undo="restore"))
+            stats["changes"].append(
+                _change(
+                    "expired",
+                    item,
+                    new.version,
+                    reason,
+                    undo="restore",
+                    why={"code": "expired", "at": expires_at},
+                )
+            )
 
     async def _archive(
         self, user_id: uuid.UUID, items: list[MemoryItem], stats: dict[str, Any]
@@ -379,6 +396,12 @@ class MemoryCare:
                 f"care: archived — rarely useful ({useful:.2f}), not reliable any more "
                 f"({sure:.2f}) and not used for {idle} days"
             )
+            why = {
+                "code": "unused",
+                "useful": round(useful, 2),
+                "reliable": round(sure, 2),
+                "days": idle,
+            }
             async with self.sessionmaker() as db:
                 store = MemoryStore(db, user_id)
                 new = await store.change(item.id, reason=reason, actor="care", status="archived")
@@ -386,7 +409,9 @@ class MemoryCare:
                     continue
                 await db.commit()
             stats["archived"] += 1
-            stats["changes"].append(_change("archived", item, new.version, reason, undo="restore"))
+            stats["changes"].append(
+                _change("archived", item, new.version, reason, undo="restore", why=why)
+            )
 
     async def _device_pass_due(self, user_id: uuid.UUID) -> bool:
         async with self.sessionmaker() as db:
@@ -417,10 +442,6 @@ class MemoryCare:
             marker = await store.start_run("once", DEVICE_RUN)
             await db.commit()
         done: dict[str, Any] = {"bound": 0, "archived": 0}
-        reason = (
-            "care: a note about a machine's hardware that names no machine the hub knows "
-            "(#945): archived, so it is no longer taken for a fact about you (restorable)"
-        )
         for item in todo:
             node = memory_subject.named_node(item.text, nodes)
             async with self.sessionmaker() as db:
@@ -431,18 +452,31 @@ class MemoryCare:
                     ):
                         done["bound"] += 1
                         stats["changes"].append(
-                            _change("bound", item, None, f"care: bound to node {node.name} (#945)")
+                            _change(
+                                "bound",
+                                item,
+                                None,
+                                f"care: bound to node {node.name} (#945)",
+                                why={"code": "bound", "node": node.name},
+                            )
                         )
                 else:
                     new = await store.change(
-                        item.id, reason=reason, actor="care", status="archived"
+                        item.id, reason=NO_MACHINE, actor="care", status="archived"
                     )
                     if new is not None:
                         await store.close_questions_about([item.id], "the note was archived")
                         done["archived"] += 1
                         stats["archived"] += 1
                         stats["changes"].append(
-                            _change("archived", item, new.version, reason, undo="restore")
+                            _change(
+                                "archived",
+                                item,
+                                new.version,
+                                NO_MACHINE,
+                                undo="restore",
+                                why={"code": "no_machine"},
+                            )
                         )
                 await db.commit()
         stats[DEVICE_RUN] = done
@@ -485,7 +519,16 @@ class MemoryCare:
                 )
                 await db.commit()
             stats["archived"] += 1
-            stats["changes"].append(_change("archived", item, new.version, reason, undo="restore"))
+            stats["changes"].append(
+                _change(
+                    "archived",
+                    item,
+                    new.version,
+                    reason,
+                    undo="restore",
+                    why={"code": "unconfirmed", "days": days},
+                )
+            )
 
     async def _deep_model(self) -> str:
         """The deep role: the model the memory uses (the pick of the row ``background``)."""
@@ -493,11 +536,18 @@ class MemoryCare:
 
 
 def _change(
-    action: str, item: MemoryItem, version: int | None, reason: str, undo: str | None = None
+    action: str,
+    item: MemoryItem,
+    version: int | None,
+    reason: str,
+    undo: str | None = None,
+    why: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """One line of a run's report. ``undo``: ``restore`` (bring a struck or archived note back)
-    or ``revert`` (to ``from_version``); none for what changed no content."""
-    return {
+    or ``revert`` (to ``from_version``); none for what changed no content.
+    ``why``: a reason of the hub's own as a code with its numbers, so that the page can say it in
+    the person's language; a reason a model gave has none and stands as ``reason`` alone."""
+    line: dict[str, Any] = {
         "action": action,
         "item_id": str(item.id),
         "text": item.text,
@@ -506,3 +556,6 @@ def _change(
         "reason": reason,
         "undo": undo,
     }
+    if why is not None:
+        line["why"] = why
+    return line

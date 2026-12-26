@@ -2414,8 +2414,8 @@
             "en": "Duplicate",
             "de": "Kopieren"
           },
-          "en": "For admins: copies the application with its pages and ticked tool groups, under a key that you type. A copy of \"Knowledge\" lacks the wiki tools. Others see it only once their profile offers it.",
-          "de": "Für Admins: kopiert die Anwendung mit ihren Seiten und angekreuzten Werkzeuggruppen, unter einem Schlüssel, den du eintippst. Einer Kopie von „Wissen“ fehlen die Wiki-Werkzeuge. Andere sehen sie erst, wenn ihr Profil sie anbietet."
+          "en": "For admins: copies the application with its pages and tool groups, under a key you type. The tools for cases, sheets and infrastructure notes stay with the originals. Others need it in their profile.",
+          "de": "Für Admins: kopiert die Anwendung mit Seiten und Werkzeuggruppen, unter einem Schlüssel, den du eintippst. Werkzeuge für Akten, Sheets und Infrastruktur-Wissen bleiben beim Original. Andere brauchen sie im Profil."
         },
         {
           "key": "layout.admin.copyAs",
