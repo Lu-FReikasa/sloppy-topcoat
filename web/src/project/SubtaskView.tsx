@@ -8,6 +8,7 @@ import type { ApiClient } from "../api/client";
 import { useLargeTask, useLargeTaskActions, type LargeTaskNotice } from "../data/useLargeTask";
 import type { HubEvents } from "../data/hubEvents";
 import { describeError } from "../errors";
+import { showDirections } from "../shell/directionMarks";
 import { TrustedSurface } from "../shell/TrustedSurface";
 import type { Subtask } from "./types";
 
@@ -215,7 +216,7 @@ export function SubtaskView({
           </div>
         )
       ) : (
-        <ol className="subtask-stages">
+        <ol ref={showDirections} className="subtask-stages">
           {stages.map((stage, i) => (
             <li key={i} className="subtask-stage">
               <p className="subtask-stage-title">{t("largeTask.stage", { n: i + 1 })}</p>

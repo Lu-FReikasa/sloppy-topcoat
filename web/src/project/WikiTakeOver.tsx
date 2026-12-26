@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { wikiHref } from "../route";
+import { showDirections } from "../shell/directionMarks";
 import type { WikiTakeOver as Preview } from "../types";
 
 /** "Take into the wiki" on a project's document, or on a document of the Ablage (`doc`: it goes to
@@ -60,7 +61,7 @@ export function WikiTakeOver({
         </button>
       )}
       {preview && (
-        <div className="card" role="group" aria-label={t("wiki.takeOverTitle")} data-testid="wiki-take-over-card">
+        <div ref={showDirections} className="card" role="group" aria-label={t("wiki.takeOverTitle")} data-testid="wiki-take-over-card">
           {preview.unchanged ? (
             <p>{t("wiki.takeOverUnchanged", { path: preview.path })}</p>
           ) : (

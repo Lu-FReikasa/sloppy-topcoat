@@ -17,6 +17,7 @@ class SourceOut(Answer):
     name: str
     visibility: str
     kind: str
+    automatic: bool  # the hub writes its files (reports): changes by hand do not last
     own: bool
     node: str
     root: str | None
@@ -39,6 +40,7 @@ class BlockedFile(Answer):
 
 class SourceDetail(SourceOut):
     blocked_files: list[BlockedFile] | None = None
+    upload_files: list[str] | None = None
 
 
 class Uploaded(SourceOut):
