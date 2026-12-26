@@ -5,14 +5,15 @@ application's workspace allows, narrowed by the person's profile, is the most th
 use: the person can switch tools off in a conversation, never on beyond the ceiling. The ceiling is
 applied by the hub where a turn's scope is settled, so it holds whatever the browser sends. The
 conversations from before applications were given to Chat (migration 0063); a conversation a
-program opens through the API without naming an application has no ceiling beyond the person's
-grants (D20), which always apply. An application the person may not see has no tools at all."""
+program opens through the API without naming an application has the person's profile as its
+ceiling. The grants (D20) always apply. An application the person may not see has no tools at
+all."""
 
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from topcoat_hub import memory_scope, plugin_registry, tool_loading
+from topcoat_hub import memory_scope, plugin_registry, tool_groups, tool_loading
 from topcoat_hub.auth import CurrentUser
 from topcoat_hub.ui.access import effective_agent, resolve_access
 from topcoat_hub.ui.store import TemplateStore
@@ -25,7 +26,7 @@ async def ceiling(db: AsyncSession, user: CurrentUser, application: str | None) 
     """The most a conversation of ``application`` may use, in the shape of a tool scope
     (``groups`` None = every group the person may use; ``internet`` None = allowed)."""
     if application is None:
-        return {"nodes": None, "groups": None, "internet": None}
+        return await of_profile(db, user) or {"nodes": None, "groups": None, "internet": None}
     key = memory_scope.clean_application(application)
     template = None if key is None else await TemplateStore(db).get(key)
     access = await resolve_access(db, user.uuid, user.role)
@@ -39,14 +40,34 @@ async def ceiling(db: AsyncSession, user: CurrentUser, application: str | None) 
     groups = scope.get("groups")
     if isinstance(groups, list):
         # the program's own tools are the reason it exists: no choice of groups takes them away
-        # (issue 2.70: Sheets stood at groups [] and its chat had not one tool)
-        own = [g for g in tool_loading.APPLICATION_GROUPS.get(key or "", ()) if g not in groups]
-        groups = [*groups, *own]
+        # (issue 2.70: Sheets stood at groups [] and its chat had not one tool). The profile of the
+        # person decides on them like on every other group
+        own = tool_loading.APPLICATION_GROUPS.get(key or "", ())
+        groups = [*groups, *(g for g in own if g not in groups and access.tool_allowed(g))]
     return {
         "nodes": scope.get("nodes"),
         "groups": groups,
         "internet": scope.get("internet"),
     }
+
+
+async def of_profile(db: AsyncSession, user: CurrentUser) -> dict[str, Any] | None:
+    """What the person's profile alone leaves, in the shape of a tool scope; None = everything.
+    For a run that works for no application, or for one without a ceiling of its own."""
+    access = await resolve_access(db, user.uuid, user.role)
+    left = [g for g in tool_groups.SELECTABLE if access.tool_allowed(g)]
+    # no group is taken away: no choice of groups, which would drop the tools that are in none
+    groups = None if len(left) == len(tool_groups.SELECTABLE) else left
+    web = access.tool_allowed(tool_groups.WEB)
+    if web and groups is None:
+        return None
+    return {"nodes": None, "groups": groups, "internet": None if web else False}
+
+
+async def web_left(db: AsyncSession, user: CurrentUser) -> bool:
+    """Whether the person's profile leaves the web, for the hub's own runs that read it outside a
+    tool scope (an incognito tab, the research for a chord sheet)."""
+    return (await resolve_access(db, user.uuid, user.role)).tool_allowed(tool_groups.WEB)
 
 
 def cap(scope: dict[str, Any], limit: dict[str, Any]) -> dict[str, Any]:
@@ -63,6 +84,18 @@ def cap(scope: dict[str, Any], limit: dict[str, Any]) -> dict[str, Any]:
     if limit.get("internet") is False:
         out["internet"] = False
     return out
+
+
+def named_groups(agent: dict[str, Any], key: str) -> dict[str, Any]:
+    """The agent of the application ``key`` for a copy of it. Its own tools go by its key, which the
+    copy does not have, so the copy names them among its groups."""
+    scope = agent.get("tool_scope") or {}
+    groups = scope.get("groups")
+    own = tool_loading.APPLICATION_GROUPS.get(key, ())
+    if not isinstance(groups, list) or not own:
+        return agent
+    named = [*groups, *(g for g in own if g not in groups)]
+    return {**agent, "tool_scope": {**scope, "groups": named}}
 
 
 def groups_within(keys: list[str], limit: dict[str, Any]) -> list[str]:

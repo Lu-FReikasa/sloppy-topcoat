@@ -1146,7 +1146,7 @@ ISSUE_STEPS: dict[str, Any] = {
             "b": "ask",
             "role": "planner",
             "schema": "plan_v2",  # the server enforces the form (1.12)
-            "think": False,
+            "think": True,  # bounded by block_planner_think_tokens (blocks/service.py)
             "max_tokens": 2500,
             "system": (
                 "You plan the fix of a software problem as small steps. You write no code: each "
@@ -1312,7 +1312,7 @@ INVESTIGATE_ROUND: dict[str, Any] = {
             "b": "ask",
             "role": "planner",
             "schema": "investigate",  # questions or the report, enforced (1.12)
-            "think": False,
+            "think": True,  # bounded by block_planner_think_tokens (blocks/service.py)
             "max_tokens": 3500,
             "system": (
                 "You lead the investigation of a software problem in Topcoat. You do not read "
@@ -1401,7 +1401,9 @@ REVIEW_PLAN: dict[str, Any] = {
                 "Does each step change the code at a place where it does what the checks want? "
                 "Wrong is: a step at code that serves something else (read the comments and names "
                 "around the place), a step that uses a value the code there does not have, a "
-                "check no step serves. Go through every name a step uses (a field such as "
+                'check no step serves, a step "before" or "after" a symbol that changes '
+                "the symbol or a call inside it (such a step only adds new code next to it, so it "
+                'must be "in"). Go through every name a step uses (a field such as '
                 "n.childCount, a variable, a function): it must stand in the code shown, or an "
                 "earlier step must add it; a field of an object must be in the type the code shows "
                 "for it (live 2026-11-21: a plan used n.childCount, ProjectNode has no such field, "

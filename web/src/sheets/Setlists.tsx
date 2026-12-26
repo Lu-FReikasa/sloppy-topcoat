@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { sheetsHref } from "../route";
+import { markDirections } from "../shell/directionMarks";
 import { canReorder, moveItem, resolveSetlist, SETLIST_VIEWS, viewOrder, type SetlistView } from "./setlist";
 import type { Setlist, SetlistItem, SheetSummary } from "./types";
 
@@ -140,7 +141,7 @@ export function Setlists({ api, list, openId, onOpen, onPlay, onPrint, onError }
     sending.current = send();
   };
   const remove = async (s: Setlist) => {
-    if (!window.confirm(t("sheets.setlists.deleteConfirm", { name: s.name }))) return;
+    if (!window.confirm(markDirections(t("sheets.setlists.deleteConfirm", { name: s.name })))) return;
     try {
       await api.setlistDelete(s.id);
       forgetView(s.id);

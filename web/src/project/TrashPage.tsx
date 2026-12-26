@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
+import { markDirections } from "../shell/directionMarks";
 import { TrustedSurface } from "../shell/TrustedSurface";
 import { nodeRef } from "./ablagen";
 import type { Project, ProjectPurgeMode, ProjectTrash } from "./types";
@@ -45,11 +46,17 @@ export function TrashPage({
     void Promise.resolve().then(load);
   }, [load, tick]);
 
+  // every question starts anew: what was typed or chosen for another one does not count here
+  const ask = (target: Target | null) => {
+    setPurging(target);
+    setTyped("");
+    setMode("keep_timeline");
+  };
+
   const act = async (run: () => Promise<unknown>, message: string) => {
     try {
       await run();
-      setPurging(null);
-      setTyped("");
+      ask(null);
       await load();
       onChanged(message);
     } catch (err) {
@@ -59,6 +66,9 @@ export function TrashPage({
 
   const empty =
     trash !== null && trash.projects.length === 0 && trash.nodes.length === 0;
+  // typed as it is stored, or as the form shows it
+  const named = purging !== null && [purging.title, markDirections(purging.title)].includes(typed);
+
   return (
     <section className="project-trash" aria-label={t("project.trash")}>
       <h2>{t("project.trash")}</h2>
@@ -81,7 +91,7 @@ export function TrashPage({
                 <button
                   type="button"
                   onClick={() =>
-                    setPurging({ kind: "project", id: p.id, title: p.title })
+                    ask({ kind: "project", id: p.id, title: p.title })
                   }
                 >
                   {t("project.deleteForGood")}: {p.title}
@@ -114,7 +124,7 @@ export function TrashPage({
                 <button
                   type="button"
                   onClick={() =>
-                    setPurging({ kind: "node", id: n.id, title: n.title })
+                    ask({ kind: "node", id: n.id, title: n.title })
                   }
                 >
                   {t("project.deleteForGood")}: {nodeRef(n, projects, t)}
@@ -129,12 +139,12 @@ export function TrashPage({
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (typed !== purging.title) return;
+              if (!named) return;
               void act(
                 () =>
                   purging.kind === "project"
-                    ? api.purgeProject(purging.id, typed, mode)
-                    : api.purgeProjectNode(purging.id, typed),
+                    ? api.purgeProject(purging.id, purging.title, mode)
+                    : api.purgeProjectNode(purging.id, purging.title),
                 t("project.purged"),
               );
             }}
@@ -172,15 +182,12 @@ export function TrashPage({
               </fieldset>
             )}
             <div className="dialog-actions">
-              <button type="submit" disabled={typed !== purging.title}>
+              <button type="submit" disabled={!named}>
                 {t("project.deleteForGood")}
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setPurging(null);
-                  setTyped("");
-                }}
+                onClick={() => ask(null)}
               >
                 {t("project.cancel")}
               </button>

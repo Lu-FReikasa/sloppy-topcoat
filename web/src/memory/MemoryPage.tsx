@@ -4,6 +4,7 @@ import { UnauthorizedError, type ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
 import { formatDateTime } from "../format";
 import { chatHref, memoryHref } from "../route";
+import { showDirections } from "../shell/directionMarks";
 import { QuestionCards } from "./QuestionCard";
 import { announceMemoryChange } from "./useQuestions";
 import { CareSection } from "./CareSection";
@@ -200,6 +201,8 @@ export function MemoryPage({ api, mode = "user", application }: Props) {
   };
   const tabLabel = (k: Tab): string =>
     k === "own" ? t("memory.tabs.own", { program: t(`inbox.apps.${program}`) }) : t(`memory.tabs.${k}`);
+  // on an application's page the two big buttons below act on its notes only
+  const names = { program: program ? t(`inbox.apps.${program}`) : "" };
   // the questions about this page's notes (a program's doubts stay with the program); one of the
   // cross-check is shown where the decision lies only (D74)
   const questions = overview.questions.filter((q) =>
@@ -368,13 +371,13 @@ export function MemoryPage({ api, mode = "user", application }: Props) {
         </button>
         {lastRun && <RunSummary run={lastRun} locale={i18n.language} />}
         <span className="spacer" />
-        {overview.counts.deleted > 0 && (
+        {(overview.purgeable ?? overview.counts.deleted) > 0 && (
           <button
             type="button"
             className="danger"
             onClick={async () => {
-              if (await askConfirm(t("memory.confirmPurge")))
-                void act(() => api.purgeDeletedMemory(), t("memory.purged"));
+              if (await askConfirm(t(program ? "memory.confirmPurgeOwn" : "memory.confirmPurge", names)))
+                void act(() => api.purgeDeletedMemory(program ?? undefined), t("memory.purged"));
             }}
           >
             {t("memory.purge")}
@@ -384,8 +387,11 @@ export function MemoryPage({ api, mode = "user", application }: Props) {
           type="button"
           className="danger"
           onClick={async () => {
-            if (await askConfirm(t("memory.confirmForget")))
-              void act(() => api.forgetAllMemory(), t("memory.forgotten"));
+            if (await askConfirm(t(program ? "memory.confirmForgetOwn" : "memory.confirmForget", names)))
+              void act(
+                () => api.forgetAllMemory(program ?? undefined),
+                t(program ? "memory.forgottenOwn" : "memory.forgotten", names),
+              );
           }}
         >
           {t("memory.forgetAll")}
@@ -462,7 +468,12 @@ function MemoryCard({ api, item, tags, partner, locale, act, onError }: CardProp
   }
 
   return (
-    <li className={`memory-item memory-${item.status}`} data-testid="memory-item">
+    // the click on a dispute keeps the note that stands here
+    <li
+      ref={item.status === "disputed" ? showDirections : undefined}
+      className={`memory-item memory-${item.status}`}
+      data-testid="memory-item"
+    >
       {editing === null ? (
         <p className="memory-text">{item.text}</p>
       ) : (

@@ -12,6 +12,7 @@ import { requestCompose, takeCompose } from "../desktop/compose";
 import { setPendingPrompt, takePendingPrompt } from "../chat/pending";
 import { takeShow } from "../files/bus";
 import { jsonResponse, mockFetch } from "../test/mockFetch";
+import { inOverlay } from "../test/overlay";
 import { controlledSse, sseResponse } from "../test/sse";
 import { FakeMicrophone, FakePlayer, FakeVoiceLink } from "../voice/fake";
 import { VoiceDepsContext } from "../voice/usePushToTalk";
@@ -1486,6 +1487,32 @@ describe("push to talk (D127)", () => {
     );
     expect(link.spoken[0]!.opts.conversationId).toBe("c1");
   }, SLOW_PATH_MS);
+
+  it.each(["the mouse", "Ctrl+Space"])("Esc in the overlay drops what is said while %s holds the key", async (by) => {
+    const mock = talkSetup({ transcribe: true, speak: true });
+    link.transcripts.push("Das war nicht für dich");
+    const key = await screen.findByRole("button", { name: "Gedrückt halten zum Sprechen" });
+    const overlay = inOverlay();
+    try {
+      const mouse = by === "the mouse";
+      if (mouse) fireEvent.pointerDown(key, { button: 0, pointerId: 1 });
+      else fireEvent.keyDown(window, { code: "Space", key: " ", ctrlKey: true });
+      await waitFor(() => expect(key.getAttribute("aria-pressed")).toBe("true"));
+      act(() => overlay.esc());
+      expect(key.getAttribute("aria-pressed")).toBe("false");
+      expect(overlay.hidden()).toBe(0);
+      if (mouse) fireEvent.pointerUp(key, { pointerId: 1 });
+      else fireEvent.keyUp(window, { code: "Space", key: " ", ctrlKey: true });
+      await act(() => new Promise((done) => setTimeout(done, 20)));
+      expect(link.transcripts).toHaveLength(1); // nobody asked for the text of it
+      expect(mock.calls.some((c) => c.method === "POST")).toBe(false);
+      // with nothing left to stop, Esc is the overlay's again
+      act(() => overlay.esc());
+      expect(overlay.hidden()).toBe(1);
+    } finally {
+      overlay.stop();
+    }
+  });
 
   it("live mode is a switch with a headphones hint; the hub's transcript reloads the chat (#251)", async () => {
     const mock = talkSetup({ transcribe: true, speak: true, dialogue: true });

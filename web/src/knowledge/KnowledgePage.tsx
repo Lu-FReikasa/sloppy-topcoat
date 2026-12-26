@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { UnauthorizedError, type ApiClient } from "../api/client";
+import { ApiError, UnauthorizedError, type ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
 import { formatDateTime, formatInt } from "../format";
 import type {
@@ -170,6 +170,8 @@ function SourceCard({
 }) {
   const { t, i18n } = useTranslation();
   const [detail, setDetail] = useState<KnowledgeSource | null>(null);
+  // the hub would undo at its next sync what a person changes in a source it writes itself
+  const byHand = admin && s.own && s.kind === "upload" && !s.automatic;
 
   async function act(run: () => Promise<unknown>) {
     try {
@@ -206,42 +208,58 @@ function SourceCard({
             })}`
           : ""}
         {s.own && s.kind === "upload"
-          ? ` · ${t("knowledge.uploaded", { count: s.files })}`
+          ? ` · ${t(s.automatic ? "knowledge.automatic" : "knowledge.uploaded", { count: s.files })}`
           : ""}
         {s.own && s.kind === "node"
           ? ` · ${s.node}${s.root ? `:${s.root}` : ""}`
           : ""}
       </p>
-      {(s.excluded > 0 || s.blocked > 0) && (
+      {s.excluded > 0 && (
         <p className="muted small">
-          {t("knowledge.kept", { excluded: s.excluded, blocked: s.blocked })}
+          {t("knowledge.keptExcluded", { count: s.excluded })}
         </p>
+      )}
+      {s.blocked > 0 && (
+        <p className="muted small">
+          {t("knowledge.keptBlocked", { count: s.blocked })}{" "}
+          {s.own && (
+            <button
+              type="button"
+              onClick={() =>
+                void api.knowledgeSource(s.id).then(setDetail, fail)
+              }
+            >
+              {t("knowledge.showBlocked")}
+            </button>
+          )}
+        </p>
+      )}
+      {detail?.blocked_files && s.blocked > 0 && (
+        <ul className="muted small" data-testid="knowledge-blocked">
+          {detail.blocked_files.map((f) => (
+            <li key={f.path}>
+              {f.path} — {f.rules.join(", ")}
+            </li>
+          ))}
+        </ul>
       )}
       {s.error && (
         <p className="error" role="alert">
           {s.error}
         </p>
       )}
-      {s.blocked > 0 && s.own && (
-        <div>
-          <button
-            type="button"
-            onClick={() => void api.knowledgeSource(s.id).then(setDetail, fail)}
-          >
-            {t("knowledge.showBlocked")}
-          </button>
-          {detail?.blocked_files && (
-            <ul className="muted small" data-testid="knowledge-blocked">
-              {detail.blocked_files.map((f) => (
-                <li key={f.path}>
-                  {f.path} — {f.rules.join(", ")}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+      {byHand && s.files > 0 && (
+        <UploadedFiles
+          api={api}
+          source={s}
+          onChanged={() => {
+            setDetail(null); // it may name the removed file
+            onChanged();
+          }}
+          fail={fail}
+        />
       )}
-      {admin && s.own && s.kind === "upload" && (
+      {byHand && (
         <UploadFiles api={api} source={s} onDone={onChanged} />
       )}
       {admin && s.own && (
@@ -258,7 +276,16 @@ function SourceCard({
             className="danger"
             onClick={async () => {
               if (
-                await askConfirm(t("knowledge.confirmDelete", { name: s.name }))
+                await askConfirm(
+                  t(
+                    s.automatic
+                      ? "knowledge.confirmDeleteAutomatic"
+                      : s.kind === "upload"
+                        ? "knowledge.confirmDeleteUpload"
+                        : "knowledge.confirmDelete",
+                    { name: s.name },
+                  ),
+                )
               )
                 void act(() => api.deleteKnowledgeSource(s.id));
             }}
@@ -268,6 +295,83 @@ function SourceCard({
         </div>
       )}
     </article>
+  );
+}
+
+/** The files of an upload source, each with its way out. They are read again when their number
+ *  changes (an upload, a removal). */
+function UploadedFiles({
+  api,
+  source: s,
+  onChanged,
+  fail,
+}: {
+  api: ApiClient;
+  source: KnowledgeSource;
+  onChanged: () => void;
+  fail: (e: unknown) => void;
+}) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [files, setFiles] = useState<string[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    api
+      .knowledgeSource(s.id)
+      .then((d) => live && setFiles(d.upload_files ?? []), fail);
+    return () => {
+      live = false;
+    };
+  }, [api, s.id, s.files, open, fail]);
+
+  async function remove(file: string) {
+    if (
+      !(await askConfirm(
+        t("knowledge.confirmRemoveFile", { file, name: s.name }),
+      ))
+    )
+      return;
+    setBusy(true);
+    try {
+      await api.deleteKnowledgeFile(s.id, file);
+      setFiles((all) => all && all.filter((f) => f !== file));
+      toggle.current?.focus(); // the pressed button goes with the file
+      onChanged();
+    } catch (err) {
+      fail(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div>
+      <button ref={toggle} type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {t(open ? "knowledge.hideFiles" : "knowledge.showFiles")}
+      </button>
+      {open && files && (
+        <ul className="history small" data-testid="knowledge-files">
+          {files.map((f) => (
+            <li key={f}>
+              <span>{f}</span>{" "}
+              <button
+                type="button"
+                className="small"
+                disabled={busy}
+                aria-label={t("knowledge.removeFile", { file: f })}
+                onClick={() => void remove(f)}
+              >
+                {t("knowledge.delete")}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -381,12 +485,21 @@ function UploadFiles({
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // the source a refused file left behind: the next press goes on in it instead of making another
+  const made = useRef<{ id: string; name: string; visibility: string } | null>(
+    null,
+  );
 
   async function send(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
-    let sourceId = source?.id;
+    const begun = made.current;
+    let sourceId =
+      source?.id ??
+      (begun?.name === name.trim() && begun.visibility === visibility
+        ? begun.id
+        : undefined);
     let current = "";
     try {
       for (const file of files) {
@@ -399,10 +512,15 @@ function UploadFiles({
           text: await file.text(),
         });
         sourceId = created.id;
+        if (!source)
+          made.current = { id: created.id, name: name.trim(), visibility };
       }
+      made.current = null;
       setFiles([]);
       if (!source) setName("");
     } catch (err) {
+      // somebody removed that source meanwhile: the next press makes a new one
+      if (err instanceof ApiError && err.status === 404) made.current = null;
       if (!(err instanceof UnauthorizedError))
         setError(
           t("knowledge.uploadFailed", {

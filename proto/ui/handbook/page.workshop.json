@@ -24,8 +24,8 @@
             "en": "Dev node",
             "de": "Dev-Node"
           },
-          "en": "The development node the buttons below use. Only \"Show the change\" takes the first connected one that can push. A local repository lives on one node; any other refuses its steps.",
-          "de": "Der Entwicklungs-Node, den die Knöpfe darunter benutzen. Nur „Änderung zeigen“ nimmt den ersten verbundenen, der pushen kann. Ein lokales Repository liegt auf einem Node; jeder andere lehnt seine Schritte ab."
+          "en": "The development node the buttons below use. A repository that lives on one node, itself or as a local clone, always uses that one. The choice is there only while a repository needs it.",
+          "de": "Der Entwicklungs-Node, den die Knöpfe darunter benutzen. Ein Repository, das selbst oder als lokaler Klon auf einem Node liegt, nimmt immer diesen. Die Auswahl gibt es nur, solange ein Repository sie braucht."
         },
         {
           "key": "workshop.sync",

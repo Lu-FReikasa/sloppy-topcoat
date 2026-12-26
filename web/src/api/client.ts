@@ -161,6 +161,7 @@ import type {
   WikiTakeOver,
   WikiTree,
   WizardState,
+  SystemRulesVersion,
   KnowledgeHit,
   KnowledgeSource,
   KnowledgeStatus,
@@ -307,6 +308,10 @@ export interface ResearchRun {
   error_args?: Record<string, string> | null;
   /** The report it filed in the shelf, once there is one. */
   report_id: string | null;
+}
+
+function ofApplication(key: string | undefined): string {
+  return key ? `?application=${encodeURIComponent(key)}` : "";
 }
 
 export class ApiClient {
@@ -1063,6 +1068,11 @@ export class ApiClient {
     return this.request("GET", "/api/voice");
   }
 
+  /** The names of the nodes' voices, to pick one from: for everybody (the node list is not). */
+  voiceNames(): Promise<string[]> {
+    return this.request<string[]>("GET", "/api/voice/names");
+  }
+
   /** Where the voice WebSocket is and what its first frame signs in with (a browser cannot put
    *  a header on a WebSocket). */
   voiceSocket(): { url: string; token: string } {
@@ -1137,11 +1147,36 @@ export class ApiClient {
     );
   }
 
+  /** Remove a removed rule or style for good, with its history. */
+  purgeCoreItem(id: string): Promise<void> {
+    return this.request<void>("POST", `/api/core/items/${encodeURIComponent(id)}/purge`);
+  }
+
+  householdItem(id: string): Promise<CoreItem & { versions: MemoryVersion[] }> {
+    return this.request("GET", `/api/core/household/items/${encodeURIComponent(id)}`);
+  }
+
+  restoreHouseholdItem(id: string): Promise<CoreItem> {
+    return this.request<CoreItem>(
+      "POST",
+      `/api/core/household/items/${encodeURIComponent(id)}/restore`,
+    );
+  }
+
+  purgeHouseholdItem(id: string): Promise<void> {
+    return this.request<void>("POST", `/api/core/household/items/${encodeURIComponent(id)}/purge`);
+  }
+
   deleteHouseholdItem(id: string): Promise<CoreItem> {
     return this.request<CoreItem>(
       "DELETE",
       `/api/core/household/items/${encodeURIComponent(id)}`,
     );
+  }
+
+  /** Every version of the fixed rules in one language, newest first; empty without rules. */
+  systemRulesVersions(lang: "en" | "de"): Promise<SystemRulesVersion[]> {
+    return this.request("GET", `/api/core/system/${lang}/versions`);
   }
 
   putSystemRules(
@@ -1454,12 +1489,13 @@ export class ApiClient {
     );
   }
 
-  forgetAllMemory(): Promise<{ forgotten: number }> {
-    return this.request("POST", "/api/memory/forget-all");
+  /** `application`: only the notes of that one; without it those of all of them. */
+  forgetAllMemory(application?: string): Promise<{ forgotten: number }> {
+    return this.request("POST", `/api/memory/forget-all${ofApplication(application)}`);
   }
 
-  purgeDeletedMemory(): Promise<{ purged: number }> {
-    return this.request("POST", "/api/memory/purge-deleted");
+  purgeDeletedMemory(application?: string): Promise<{ purged: number }> {
+    return this.request("POST", `/api/memory/purge-deleted${ofApplication(application)}`);
   }
 
   consolidateMemory(): Promise<{ started: boolean }> {
@@ -2713,7 +2749,7 @@ export class ApiClient {
 
   createProjectFromTemplate(
     id: string,
-    body: { title: string; start_at?: string },
+    body: { title: string; start_at?: string; parent_id?: string },
   ): Promise<Project> {
     return this.request(
       "POST",
@@ -2965,12 +3001,17 @@ export class ApiClient {
   }
 
   /** Step one of a push: the hub reads the workshop's diff and returns a proposal that shows it.
-   *  Nothing leaves the workshop until executeProposal is clicked. */
-  proposeDevPush(id: string, message: string): Promise<AgentProposal> {
+   *  Nothing leaves the workshop until executeProposal is clicked. Without a node the hub takes the
+   *  one a local repository lives on, or the first that can push. */
+  proposeDevPush(
+    id: string,
+    message: string,
+    nodeId?: string,
+  ): Promise<AgentProposal> {
     return this.request<AgentProposal>(
       "POST",
       `/api/dev/repos/${encodeURIComponent(id)}/push-proposal`,
-      { message },
+      { message, ...(nodeId ? { node_id: nodeId } : {}) },
     );
   }
 
@@ -3754,6 +3795,14 @@ export class ApiClient {
     return this.request<void>(
       "DELETE",
       `/api/knowledge/sources/${encodeURIComponent(id)}`,
+    );
+  }
+
+  /** Admin. Take one file out of an upload source; its text is gone. */
+  deleteKnowledgeFile(id: string, path: string): Promise<void> {
+    return this.request<void>(
+      "DELETE",
+      `/api/knowledge/sources/${encodeURIComponent(id)}/files?path=${encodeURIComponent(path)}`,
     );
   }
 
