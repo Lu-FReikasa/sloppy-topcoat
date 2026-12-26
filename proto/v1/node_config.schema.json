@@ -52,7 +52,7 @@
             "vulkan",
             "cpu"
           ],
-          "description": "llama.cpp backend; auto = NVIDIA->cuda, AMD/Intel GPU->vulkan, else cpu"
+          "description": "llama.cpp backend; auto = NVIDIA->cuda, AMD/Intel GPU or discrete NVIDIA and AMD cards together->vulkan, else cpu"
         },
         "llamacpp_release": {
           "type": "string",

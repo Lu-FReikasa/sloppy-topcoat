@@ -18,6 +18,9 @@ func marker(rule string) string { return "«masked:" + rule + "»" }
 // privateKey is a PEM block; one without an end line reaches to the end of the text.
 var privateKey = regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)`)
 
+// passwordPair is Password=…; or pwd=… in a connection string. In a program source it can be code.
+var passwordPair = regexp.MustCompile(`(?i)\b(?:password|passwd|pwd)\s*=\s*([^;&\s'"]+)`)
+
 // valueRules find secrets by their shape, wherever they stand (logs, compose files, command
 // lines). They mirror the deterministic patterns of the hub's secret filter (hub
 // memory_filter.py, D19); the two lists are kept in step by hand. The hub's "long token" rule is
@@ -40,8 +43,8 @@ var valueRules = []struct {
 	{"token", regexp.MustCompile(`(?i)\b(?:bearer|basic)\s+([A-Za-z0-9._~+/\-]{16,}=*)`), 1},
 	// scheme://user:password@host — the password only
 	{"url_credentials", regexp.MustCompile(`\b[a-zA-Z][a-zA-Z0-9+.\-]*://[^\s:/@]*:([^\s@]+)@`), 1},
-	// Password=…; / pwd=… in connection strings and --password=… on command lines
-	{"password", regexp.MustCompile(`(?i)\b(?:password|passwd|pwd)\s*=\s*([^;&\s'"]+)`), 1},
+	// … and --password=… on command lines
+	{"password", passwordPair, 1},
 	{"password", regexp.MustCompile(`(?i)--(?:password|passwd|token|secret|api-key|apikey)(?:=|\s+)([^\s'"]+)`), 1},
 }
 
@@ -92,7 +95,10 @@ func harmlessValue(v string) bool {
 
 // maskInline masks the values of secret keys anywhere in one line. A pair whose key is no secret
 // is not skipped as a whole: its value may hold more pairs (a JSON document inside a log field).
-func maskInline(line string, n *int) string {
+func maskInline(line string, n *int) string { return maskPairs(line, nil, n) }
+
+// maskPairs is maskInline. A pair is kept when keep says so of the line from its separator on.
+func maskPairs(line string, keep func(rest string) bool, n *int) string {
 	var b strings.Builder
 	last, pos := 0, 0
 	for pos < len(line) {
@@ -101,8 +107,9 @@ func maskInline(line string, n *int) string {
 			break
 		}
 		key := line[pos+m[6] : pos+m[7]]
+		sep := pos + m[10]
 		pos += m[1] // behind the separator
-		if !secretKey(key) {
+		if !secretKey(key) || keep != nil && keep(line[sep:]) {
 			continue
 		}
 		v := inlineValue.FindStringIndex(line[pos:])
@@ -145,10 +152,21 @@ func maskInline(line string, n *int) string {
 // Text that contains none comes back unchanged. The rules are deliberately on the cautious side:
 // a wrongly hidden value costs a question, a leaked one costs much more. The order is: secrets
 // by shape (whole text), then the value of every secret-looking key, whatever the value looks like.
-func Mask(text string) (string, int) {
+func Mask(text string) (string, int) { return mask(text, "") }
+
+// MaskSource is Mask for the file at path in a repository. In a program source an unquoted value
+// is code: in "token: str, repo: str" or "self.token = token" is no secret, and a mask there leaves
+// a text that no longer parses. See maskCode.
+func MaskSource(path, text string) (string, int) { return mask(text, sourceExt(path)) }
+
+// mask is Mask for a program source with the file extension ext, or for any other text ("").
+func mask(text, ext string) (string, int) {
 	n := 0
 	// shape-based rules over the whole text (a PEM block spans lines)
 	for _, r := range valueRules {
+		if ext != "" && r.re == passwordPair {
+			continue // maskCode finds the same pairs and tells code from text
+		}
 		text = r.re.ReplaceAllStringFunc(text, func(m string) string {
 			if r.group == 0 {
 				n++
@@ -169,6 +187,10 @@ func Mask(text string) (string, int) {
 	// key-based rules, line by line
 	lines := strings.Split(text, "\n")
 	for i, l := range lines {
+		if ext != "" {
+			lines[i] = maskCode(l, ext, &n)
+			continue
+		}
 		if m := keyLine.FindStringSubmatch(l); m != nil && secretKey(m[3]) && !harmlessValue(m[6]) && !strings.HasPrefix(strings.TrimSpace(m[6]), "\"") && !strings.HasPrefix(strings.TrimSpace(m[6]), "'") {
 			scheme := ""
 			rest := m[6]
@@ -218,5 +240,12 @@ func MaskKeyBlocks(text string) (string, int) {
 func MaskLines(text string) (string, int) {
 	text, keys := MaskKeyBlocks(text)
 	text, n := Mask(text)
+	return text, keys + n
+}
+
+// MaskLinesSource is MaskLines for the file at path in a repository (MaskSource).
+func MaskLinesSource(path, text string) (string, int) {
+	text, keys := MaskKeyBlocks(text)
+	text, n := MaskSource(path, text)
 	return text, keys + n
 }

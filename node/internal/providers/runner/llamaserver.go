@@ -127,7 +127,7 @@ type LlamaServer struct {
 
 	loadSem chan struct{} // loads are serialized (VRAM measurement, ports); a channel so a waiting load can be canceled
 
-	vramMB map[string]int64 // device memory of the last load per model, without its expert cache; guarded by mu
+	vramMB map[string]int64 // device memory of the last load per deviceKey, without its expert cache (figures.go); guarded by mu
 	repack map[string]int64 // weight buffers beyond the file of the last CPU load per model (repack.go); guarded by mu
 }
 
@@ -1131,12 +1131,7 @@ func (l *LlamaServer) launch(ctx context.Context, inst llamacpp.Installation, m 
 	if vram > 0 && !plan.cpu {
 		// only the figure of the log: it leaves the expert cache out, the measured difference below
 		// would hold it and make the next cache smaller for no reason
-		l.mu.Lock()
-		if l.vramMB == nil {
-			l.vramMB = map[string]int64{}
-		}
-		l.vramMB[name] = vram
-		l.mu.Unlock()
+		l.setDeviceMB(name, vram)
 	}
 	if vram == 0 {
 		vram = usedDelta(before, l.gpuUsed(ctx))
@@ -1185,8 +1180,9 @@ const minMoECacheMB = 512
 
 // capMoECache shrinks --moe-cache-mib to what the card has left. The configured size fits an empty
 // card; with another model beside it llama-server can run out of memory at its first request. What
-// the model itself needs is known from the log of its last load. Without that figure (the first load
-// after a start of the node, or a log without buffer sizes) the configured size is used unchecked.
+// the model itself needs is known from the log of its last load with the same settings, also across
+// a restart of the node. Without that figure (the first load with these settings, or a log without
+// buffer sizes) the configured size is used unchecked.
 //
 // UNVERIFIED on real hardware.
 func (l *LlamaServer) capMoECache(ctx context.Context, name string, args []string) []string {
@@ -1194,9 +1190,7 @@ func (l *LlamaServer) capMoECache(ctx context.Context, name string, args []strin
 	if i < 0 || l.opts.GPU == nil {
 		return args
 	}
-	l.mu.Lock()
-	need := l.vramMB[name]
-	l.mu.Unlock()
+	need := l.deviceMB(name)
 	var free int64
 	gpus, _ := l.opts.GPU.GPUs(ctx)
 	for _, g := range gpus {
@@ -1403,10 +1397,48 @@ func (l *LlamaServer) fillContext(ctx context.Context, m modelFile, name string,
 		}
 	}
 	in.DeviceReserveMB = vramReserve
+	if in.Model.GPU && vramReserve > in.VRAMMarginMB {
+		// the pressure guard watches every card, so each one keeps the reserve, not the pool once
+		free, _ := l.cardsFreeMB(ctx, backend)
+		if len(free) > 1 {
+			in.DeviceReserveMB = max(in.Model.FreeVRAMMB-memfit.SplitRoomMB(free, vramReserve), vramReserve)
+		}
+	}
 	in.KeepOnDevice = true
 	r := memfit.AutoContext(in)
 	l.log.Info("fill load sized by the node", "model", name, "min", min, "ctx", r.Context, "slots", slots, "on_device", r.OnDevice, "why", r.Reason)
 	return r.Context, r.Reason
+}
+
+// defaultFitMarginMB is llama.cpp's own default for --fit-target.
+const defaultFitMarginMB = 1024
+
+// deviceMemory fills in the device side of a memory estimate: the free memory of all discrete
+// cards the backend can use, since llama.cpp splits a model's layers over them. An integrated GPU
+// counts only on a machine without a discrete one.
+//
+// UNVERIFIED on real hardware: no machine with two cards yet.
+func (l *LlamaServer) deviceMemory(ctx context.Context, mm *memfit.Model, backend string, marginMB int64) {
+	free, integrated := l.cardsFreeMB(ctx, backend)
+	mm.FreeVRAMMB = memfit.PoolFreeMB(free, marginMB)
+	mm.Integrated = integrated && mm.FreeVRAMMB <= 0 // a discrete GPU exists: the model goes there first
+}
+
+// cardsFreeMB lists the free memory of each discrete card the backend can use, and tells whether
+// the machine has an integrated GPU.
+func (l *LlamaServer) cardsFreeMB(ctx context.Context, backend string) (free []int64, integrated bool) {
+	if l.opts.GPU == nil {
+		return nil, false
+	}
+	gpus, _ := l.opts.GPU.GPUs(ctx)
+	for _, g := range gpus {
+		if g.Integrated {
+			integrated = true
+		} else if llamacpp.UsesCard(backend, g.Vendor) {
+			free = append(free, g.VRAMTotalMB-g.VRAMUsedMB)
+		}
+	}
+	return free, integrated
 }
 
 // fitInput collects what memfit.AutoContext needs for the plan a load tries first; false when the
@@ -1429,26 +1461,16 @@ func (l *LlamaServer) fitInput(ctx context.Context, m modelFile, floor, slots in
 	if !mm.GPU {
 		mm.ExtraHostMB = l.repackMB(m.Name)
 	}
-	if mm.GPU && l.opts.GPU != nil {
-		gpus, _ := l.opts.GPU.GPUs(ctx)
-		for _, g := range gpus {
-			if g.Integrated {
-				mm.Integrated = true
-			} else if free := g.VRAMTotalMB - g.VRAMUsedMB; free > mm.FreeVRAMMB {
-				mm.FreeVRAMMB = free
-			}
-		}
-		if mm.Integrated && mm.FreeVRAMMB > 0 {
-			mm.Integrated = false // a discrete GPU exists too: the model goes there first
-		}
+	margin := plan.fitMargin
+	if margin <= 0 {
+		margin = defaultFitMarginMB
+	}
+	if mm.GPU {
+		l.deviceMemory(ctx, &mm, backend, margin)
 	}
 	reserve := l.opts.GuardReserveMB
 	if reserve <= 0 {
 		reserve = memfit.AutoReserveMB(info.RAMTotalMB)
-	}
-	margin := plan.fitMargin
-	if margin <= 0 {
-		margin = 1024 // llama.cpp's own default for --fit-target
 	}
 	return memfit.AutoInput{Model: mm, FreeRAMMB: info.RAMTotalMB - info.RAMUsedMB, ReserveMB: reserve, VRAMMarginMB: margin}, true
 }
@@ -1471,20 +1493,13 @@ func (l *LlamaServer) checkMemory(ctx context.Context, m modelFile, name string,
 	if !mm.GPU {
 		mm.ExtraHostMB = l.repackMB(name)
 	}
-	if mm.GPU && l.opts.GPU != nil {
-		gpus, _ := l.opts.GPU.GPUs(ctx)
-		for _, g := range gpus {
-			if g.Integrated {
-				mm.Integrated = true
-			} else if free := g.VRAMTotalMB - g.VRAMUsedMB; free > mm.FreeVRAMMB {
-				mm.FreeVRAMMB = free
-			}
+	if mm.GPU {
+		margin := plan.fitMargin
+		if margin <= 0 {
+			margin = defaultFitMarginMB
 		}
-		if mm.Integrated && mm.FreeVRAMMB == 0 {
-			// only an iGPU: its memory is system memory
-		} else if mm.Integrated {
-			mm.Integrated = false // a discrete GPU exists too: the model goes there first
-		}
+		backend, _ := l.backendFor(name)
+		l.deviceMemory(ctx, &mm, backend, margin)
 	}
 	reserve := l.opts.GuardReserveMB
 	if reserve <= 0 {

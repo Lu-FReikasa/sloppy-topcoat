@@ -272,7 +272,8 @@ background, and the agent prepares a **proper hand-over** instead of forwarding 
 4. **Result.** A **summary** arrives in the inbox, marked with the application it comes from; the
    person may open the application for the details. The receiving agent writes the summary and
    keeps sensitive details out of it. The item belongs to the Akte the turns are filed in that the
-   dossier was written from: a confidential one if any of them is, else the last one.
+   dossier was written from: a confidential one if any of them is, else the last one. The
+   hand-over keeps these Akten (`handovers.akten`) when the chat or a message is deleted.
 5. **Structural guard.** The agent's care is not the only protection: a result stays an item of
    the receiving application and does **not** enter the sending application's memory or context
    unless the person pins it. Separation holds even when a model slips.
