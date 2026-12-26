@@ -31,11 +31,15 @@ const POLL_MS = 5000;
 export function IssuePanel({
   api,
   task,
+  isAdmin,
   onChanged,
   onError,
 }: {
   api: ApiClient;
   task: ProjectNode;
+  /** The issue programs, their scopes and the clicks on a fix are an administrator's: what starts
+   *  or gives one shows only then. */
+  isAdmin: boolean;
   onChanged: () => void;
   onError: (err: unknown) => void;
 }) {
@@ -97,37 +101,41 @@ export function IssuePanel({
   return (
     <section className="project-issue" aria-label={t("issues.panel")}>
       <h4>{t("issues.panel")}</h4>
-      <div className="project-form">
-        <label>
-          {t("issues.hint")}
-          <textarea rows={2} value={hint} maxLength={4000} onChange={(e) => setHint(e.target.value)} />
-        </label>
-        <div className="project-actions">
-          <button
-            type="button"
-            disabled={busy || running}
-            onClick={() =>
-              void act(async () => {
-                await api.iterateProjectNode(task.id, { feedback: hint.trim(), keep: false, program: "issue_investigate" });
-                setHint("");
-              })
-            }
-          >
-            {t("issues.draftFix")}
-          </button>
-          <button
-            type="button"
-            disabled={busy || running}
-            onClick={() => {
-              setPlanError(null);
-              setOwnPlan(ownPlan === null ? JSON.stringify(plan ? planForm(plan) : PLAN_TEMPLATE, null, 2) : null);
-            }}
-          >
-            {t("issues.ownPlan")}
-          </button>
+      {isAdmin ? (
+        <div className="project-form">
+          <label>
+            {t("issues.hint")}
+            <textarea rows={2} value={hint} maxLength={4000} onChange={(e) => setHint(e.target.value)} />
+          </label>
+          <div className="project-actions">
+            <button
+              type="button"
+              disabled={busy || running}
+              onClick={() =>
+                void act(async () => {
+                  await api.iterateProjectNode(task.id, { feedback: hint.trim(), keep: false, program: "issue_investigate" });
+                  setHint("");
+                })
+              }
+            >
+              {t("issues.draftFix")}
+            </button>
+            <button
+              type="button"
+              disabled={busy || running}
+              onClick={() => {
+                setPlanError(null);
+                setOwnPlan(ownPlan === null ? JSON.stringify(plan ? planForm(plan) : PLAN_TEMPLATE, null, 2) : null);
+              }}
+            >
+              {t("issues.ownPlan")}
+            </button>
+          </div>
         </div>
-      </div>
-      {ownPlan !== null && (
+      ) : (
+        <p className="project-muted small">{t("issues.adminOnly")}</p>
+      )}
+      {isAdmin && ownPlan !== null && (
         <div className="project-form" data-testid="issue-own-plan">
           <label>
             {t("issues.ownPlanHelp")}
@@ -172,9 +180,9 @@ export function IssuePanel({
         </div>
       )}
       {running && <p className="project-muted small">{t("issues.running")}</p>}
-      <BriefPanel api={api} task={task} busy={busy} act={act} onError={onError} />
+      {isAdmin && <BriefPanel api={api} task={task} busy={busy} act={act} onError={onError} />}
 
-      {probeScope && (
+      {isAdmin && probeScope && (
         // the scope card of the investigation's tries (hub issue_probes.py, D83): the whole scope
         // is shown before the click, and the click is the only way a probe mandate comes to be
         <TrustedSurface>
@@ -199,7 +207,7 @@ export function IssuePanel({
         </TrustedSurface>
       )}
 
-      {selfTest && (
+      {isAdmin && selfTest && (
         // the self-test scope of this issue (hub fix_selftest.py, D144): what it covers and what
         // it never covers stands before the click, and the click is the only way it comes to be
         <TrustedSurface>
@@ -257,19 +265,21 @@ export function IssuePanel({
               <code>{plan.test.path}</code> ({t("issues.newFile")}): {plan.test.do}
             </li>
           </ol>
-          <div className="project-actions">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void act(() => api.iterateProjectNode(task.id, { feedback: "", keep: false, program: "issue_plan" }))}
-            >
-              {t("issues.runPlan")}
-            </button>
-          </div>
+          {isAdmin && (
+            <div className="project-actions">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void act(() => api.iterateProjectNode(task.id, { feedback: "", keep: false, program: "issue_plan" }))}
+              >
+                {t("issues.runPlan")}
+              </button>
+            </div>
+          )}
         </div>
       )}
 
-      {shown.some((f) => f.diff) && (
+      {isAdmin && shown.some((f) => f.diff) && (
         // the local review (hub local_review.py, B3): read-only, its findings land as an iteration
         <div className="project-form" data-testid="issue-review">
           <p className="small">{t("issues.reviewLocalHelp")}</p>
@@ -291,6 +301,7 @@ export function IssuePanel({
             <FixHistoryRow
               key={row.fix.id}
               row={row}
+              isAdmin={isAdmin}
               busy={busy}
               onApply={(id) => void act(() => api.applyFix(id))}
               onRollout={(id, digest) => void act(() => api.rolloutFix(id, digest))}
@@ -308,17 +319,21 @@ export function IssuePanel({
               {t("issues.works")}
             </button>
           </div>
-          <label>
-            {t("issues.stillFails")}
-            <textarea rows={2} value={notWorking} maxLength={4000} onChange={(e) => setNotWorking(e.target.value)} />
-          </label>
-          <button
-            type="button"
-            disabled={busy || running}
-            onClick={() => void act(() => api.confirmIssue(task.id, { works: false, feedback: notWorking.trim() }))}
-          >
-            {t("issues.notWorks")}
-          </button>
+          {isAdmin && (
+            <>
+              <label>
+                {t("issues.stillFails")}
+                <textarea rows={2} value={notWorking} maxLength={4000} onChange={(e) => setNotWorking(e.target.value)} />
+              </label>
+              <button
+                type="button"
+                disabled={busy || running}
+                onClick={() => void act(() => api.confirmIssue(task.id, { works: false, feedback: notWorking.trim() }))}
+              >
+                {t("issues.notWorks")}
+              </button>
+            </>
+          )}
         </div>
       )}
     </section>
@@ -331,12 +346,14 @@ const DISCARDABLE = new Set(["draft", "failed", "passed", "refused", "rolled_bac
  *  a row that stands for several equal attempts says how many and keeps the older ones folded. */
 function FixHistoryRow({
   row,
+  isAdmin,
   busy,
   onApply,
   onRollout,
   onDiscard,
 }: {
   row: FixRow;
+  isAdmin: boolean;
   busy: boolean;
   onApply: (id: string) => void;
   onRollout: (id: string, diffSha256: string) => void;
@@ -443,12 +460,12 @@ function FixHistoryRow({
         )}
       </details>
       <div className="project-actions">
-        {f.state === "draft" && (
+        {isAdmin && f.state === "draft" && (
           <button type="button" disabled={busy} onClick={() => onApply(f.id)}>
             {t("issues.apply")}
           </button>
         )}
-        {f.state === "passed" && core.length === 0 && f.diff_sha256 && (
+        {isAdmin && f.state === "passed" && core.length === 0 && f.diff_sha256 && (
           <button type="button" disabled={busy} onClick={() => onRollout(f.id, f.diff_sha256 ?? "")}>
             {t("issues.rolloutButton")}
           </button>

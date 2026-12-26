@@ -390,22 +390,29 @@ def is_issue(node: ProjectNode) -> bool:
 
 
 def filed_answer(
-    language: str, task: ProjectNode, project: str, alike: Sequence[ProjectNode]
+    language: str, task: ProjectNode, project: str, alike: Sequence[ProjectNode], admin: bool
 ) -> str:
+    """The hub's answer once an issue is filed. ``admin``: the person can start its programs."""
     de = language == "de"
     if de:
         text = (
             f"Als Issue {task.number} in {project} angelegt: „{task.title}“. Den Kontext (Build, "
-            "Fenster, Knoten, Hub-Log) habe ich angehängt. Geprüft wird es mit „Issue prüfen“ "
-            "oder mit allen offenen Issues zusammen."
+            "Fenster, Knoten, Hub-Log) habe ich angehängt. "
+        ) + (
+            "Geprüft wird es mit „Issue prüfen“ oder mit allen offenen Issues zusammen."
+            if admin
+            else "Die Ursache untersucht der Hub nur für Admins."
         )
         if alike:
             text += " Ähnlich: " + ", ".join(f"{n.number} „{n.title}“" for n in alike) + "."
     else:
         text = (
             f"Filed as issue {task.number} in {project}: “{task.title}”. The context (build, "
-            "window, nodes, hub log) is attached. It is checked with “Check issue” or with all "
-            "open issues together."
+            "window, nodes, hub log) is attached. "
+        ) + (
+            "It is checked with “Check issue” or with all open issues together."
+            if admin
+            else "The hub investigates its cause for administrators only."
         )
         if alike:
             text += " Similar: " + ", ".join(f"{n.number} “{n.title}”" for n in alike) + "."

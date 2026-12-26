@@ -21,6 +21,7 @@ export function IterationPanel({
   api,
   node,
   task,
+  canStart = true,
   onChanged,
   onError,
 }: {
@@ -28,6 +29,8 @@ export function IterationPanel({
   node: ProjectNode;
   /** the task the node is (a task) or belongs to (a result) */
   task: ProjectNode;
+  /** false: this person cannot start the task, so there is no form for the next iteration */
+  canStart?: boolean;
   onChanged: () => void;
   onError: (err: unknown) => void;
 }) {
@@ -167,7 +170,7 @@ export function IterationPanel({
         </form>
       </div>
 
-      {(iterations.length > 0 || isResult) && (
+      {canStart && (iterations.length > 0 || isResult) && (
         <form
           className="project-form"
           onSubmit={(e) => {

@@ -14,10 +14,11 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from topcoat_hub import agent_contract, card_nonce, vorhaben, work_repo
 from topcoat_hub.api.mandate_answers import Decomposed, LargeTaskView, MandateGiven, Ticked
 from topcoat_hub.api.mandates import _person
-from topcoat_hub.api.project import _refused, _sets, _store
-from topcoat_hub.auth import CurrentUser, api_user
+from topcoat_hub.api.project import _refused, _run_refused, _sets, _store
+from topcoat_hub.auth import CurrentUser, admin_user, api_user
 from topcoat_hub.models import User
 from topcoat_hub.project_mandates import WORKSHOP, mandate_view
+from topcoat_hub.project_runs import RunError
 from topcoat_hub.project_store import ProjectError
 from topcoat_hub.services import services
 
@@ -94,12 +95,18 @@ async def read_large_task(
         raise _refused(exc) from exc
 
 
-@router.post("/nodes/{node_id}/decompose", status_code=201, response_model=Decomposed)
+@router.post(
+    "/nodes/{node_id}/decompose",
+    status_code=201,
+    response_model=Decomposed,
+    dependencies=[Depends(admin_user)],
+)
 async def decompose_large_task(
     node_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
     """Cut the task into sub-tasks (one run of ``decompose``, checked by the hub). Filed at once
-    under the grant ``project: {decompose}`` at level free, otherwise a change set to confirm."""
+    under the grant ``project: {decompose}`` at level free, otherwise a change set to confirm.
+    For an administrator."""
     coord = coordinator(request)
     try:
         large = await coord.store.get_node(user.uuid, node_id)
@@ -151,17 +158,24 @@ async def give_workshop_scope(
     return {"mandate": mandate_view(mandate)}
 
 
-@router.post("/nodes/{node_id}/large-task/tick", response_model=Ticked)
+@router.post(
+    "/nodes/{node_id}/large-task/tick",
+    response_model=Ticked,
+    dependencies=[Depends(admin_user)],
+)
 async def tick_large_task(
     node_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
     """One step of the run: replan a stopped branch, start what is ready. Starts nothing that
-    writes without the workshop scope; the scope is checked on every step."""
+    writes without the workshop scope; the scope is checked on every step. For an
+    administrator."""
     coord = coordinator(request)
     try:
         large = await coord.store.get_node(user.uuid, node_id)
         ask, read, _ = _ports(request, user.uuid, large)
         done = await coord.tick(user.uuid, node_id, ask, read)
+    except RunError as exc:
+        raise _run_refused(exc) from exc
     except ProjectError as exc:
         raise _refused(exc) from exc
     return {

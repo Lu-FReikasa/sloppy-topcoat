@@ -18,6 +18,7 @@ import {
   hasSubtasks,
   isIssue,
   isSubtask,
+  runsForAdminsOnly,
   type Project,
   type ProjectNode,
   type ProjectNodePatch,
@@ -66,6 +67,7 @@ export function NodeDetail({
   nodes,
   projects,
   planning,
+  isAdmin,
   zone,
   onSave,
   saveNotice,
@@ -84,6 +86,7 @@ export function NodeDetail({
   projects: Project[] | null;
   /** Start, end, estimate and reminders show (the person's switch); their values stay either way. */
   planning: boolean;
+  isAdmin: boolean;
   zone: string;
   onSave: (patch: Patch) => void;
   saveNotice?: SaveNotice;
@@ -162,7 +165,10 @@ export function NodeDetail({
   };
 
   const canRun =
-    isTask && !!onRun && (node.status === "todo" || node.status === "blocked");
+    isTask &&
+    !!onRun &&
+    (isAdmin || !runsForAdminsOnly(node)) &&
+    (node.status === "todo" || node.status === "blocked");
   const canComplete =
     isTask && node.status !== "done" && node.status !== "dropped";
 
@@ -179,6 +185,7 @@ export function NodeDetail({
         <IssuePanel
           api={api}
           task={node}
+          isAdmin={isAdmin}
           onChanged={onChanged}
           onError={onError}
         />
@@ -400,11 +407,12 @@ export function NodeDetail({
         <LargeTaskPanel
           api={api}
           nodeId={node.id}
+          isAdmin={isAdmin}
           open={hasSubtasks(node, nodes)}
           onChanged={onChanged}
         />
       )}
-      {node.kind === "topic" && node.title === "Issues" && (
+      {isAdmin && node.kind === "topic" && node.title === "Issues" && (
         <CheckOpenIssues
           api={api}
           projectId={node.project_id}
@@ -418,6 +426,7 @@ export function NodeDetail({
           api={api}
           node={node}
           task={iterTask}
+          canStart={isAdmin || !runsForAdminsOnly(iterTask)}
           onChanged={onChanged}
           onError={onError}
         />

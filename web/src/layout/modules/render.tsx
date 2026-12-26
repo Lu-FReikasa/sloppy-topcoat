@@ -275,6 +275,7 @@ export function renderModule(
           project={str(props.project) ?? undefined}
           node={str(props.node) ?? undefined}
           inboxTick={ctx.inboxTick}
+          isAdmin={ctx.isAdmin}
           planning={win.boot?.prefs.planning === true}
         />
       );

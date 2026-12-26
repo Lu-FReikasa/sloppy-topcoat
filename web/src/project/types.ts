@@ -272,6 +272,12 @@ export function isIssue(node: Pick<ProjectNode, "kind" | "body">): boolean {
   return node.kind === "task" && /^Art: issue$/m.test(node.body ?? "");
 }
 
+/** A task whose program starts only for an administrator: every issue program (hub
+ *  project_programs.admin_only). */
+export function runsForAdminsOnly(node: Pick<ProjectNode, "run">): boolean {
+  return /^issue_/.test(node.run?.program ?? "");
+}
+
 export interface ProjectRequirement {
   id: string;
   text: string;
