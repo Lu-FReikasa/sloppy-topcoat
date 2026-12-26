@@ -101,6 +101,19 @@ way back). Chords are spelled with sharps or flats by the key, and German names 
 exactly where they differ: transposition, capo, form (parts and their order), chords and lyrics, line by
 line; a chord placed one word earlier or later counts as the same place.
 
+## Doubts about a sheet
+
+`checks.py` computes them on every read, so a pasted or old sheet is checked too; the GUI shows them
+above the sheet ("Please check"): only one source, no matching reference lyrics, every source ruled out,
+words that differ from the reference, a placeholder artist, umlauts written out, lines that are no lyrics,
+chords in the lyrics, verses cut into single lines, a chorus a verse may have run into, and more than four
+verses.
+
+**Verses** (`verses.py`). A research shortens a sheet of more than four verses to those most recordings
+on lrclib.net sing, when at least three recordings speak clearly; the full text is version 1 in the
+history. Otherwise the person is asked which verses stay. The answer is written into the sheet
+(`{x_verses}`), so the question is not asked again.
+
 ## The research profile `sheets`
 
 `POST /api/sheets/research` searches the web for a song's chord sheets and keeps the best one. It is a

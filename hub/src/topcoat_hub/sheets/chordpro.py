@@ -61,6 +61,7 @@ def kind_of(label: str) -> str | None:
     """The part a heading names (``"Refrain 2"`` → ``chorus``), or ``None``."""
     t = label.strip().strip("[]():").strip().lower()
     t = re.sub(r"\s*\(?(?:x\s?\d+|\d+\s?x)\)?$", "", t)  # "Chorus x2"
+    t = re.sub(r"^\d+\.\s*", "", t)  # "1. Strophe"
     # "Verse 2", "Verse 1, 2", "Verse 1 & 2", "Strophe II"
     t = re.sub(r"[\s.]*(?:(?:\d+|[ivx]+)(?:\s*[,&+/]\s*(?:\d+|[ivx]+))*)?\s*[:.]?$", "", t).strip()
     for part in (t, t.split("/")[0].strip()):  # "Verse/Chorus 1": a verse that runs into it

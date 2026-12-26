@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
 import { sheetsHref } from "../route";
+import { Checks } from "./Checks";
 import type { Instrument, SheetComparison, SheetDetail, SheetSummary } from "./types";
 import { PrintDialog } from "./PrintSheets";
 import { asWritten, collapseRepeats } from "./collapse";
@@ -71,6 +72,12 @@ export function OpenSheet({
       api.sheet(id, { instrument: instrument ?? undefined, transpose: transpose ?? undefined }).then(setSheet, fail);
       onChanged();
     }, fail);
+  const keepVerses = (sections: number[]) => {
+    api.sheetKeepVerses(id, sections, sheet.version).then(() => {
+      api.sheet(id, { instrument: instrument ?? undefined, transpose: transpose ?? undefined }).then(setSheet, fail);
+      onChanged();
+    }, fail);
+  };
   const changeTranspose = (n: number) => {
     setTranspose(n);
     saveTranspose(id, n);
@@ -159,6 +166,7 @@ export function OpenSheet({
         />
       )}
       {error && <p className="error">{error}</p>}
+      {tab === "sheet" && <Checks checks={sheet.checks} choice={sheet.verse_choice} onKeep={keepVerses} />}
       {tab === "sheet" && <Body items={collapse ? collapseRepeats(v.sections) : asWritten(v.sections)} />}
       {tab === "sources" && <Sources api={api} sheet={sheet} />}
       {tab === "versions" && <Versions api={api} id={id} versions={versions} />}

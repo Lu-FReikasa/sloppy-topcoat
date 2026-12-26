@@ -1,0 +1,123 @@
+"""Which verses of a song are usually sung.
+
+A page prints every verse a song has; an old song has eight and is sung with three or four. What
+is usual is read from the recordings lrclib.net has of the title: a verse most of them sing stays.
+The sheet is only shortened when at least three recordings speak clearly; otherwise the person is
+asked (``checks.py``). The full text stays in the sheet's history.
+"""
+
+import itertools
+import re
+from collections.abc import Iterable
+from dataclasses import dataclass
+from difflib import SequenceMatcher
+from typing import Any
+
+from topcoat_hub.sheets.chordpro import Section, Sheet
+
+MANY = 4  # more verses than this are questioned
+MIN_RECORDINGS = 3
+CLOSE = 0.75  # how alike a sung line must be to the verse's first line
+
+
+def wants_all(wish: str) -> bool:
+    """Whether the person asked for every verse ("bitte alle Strophen")."""
+    return bool(
+        re.search(r"\b(?:all|alle|every|sämtliche)\b.*\b(?:verses?|strophen)\b", wish, re.I)
+    )
+
+
+def unnamed(sec: Section) -> bool:
+    return (
+        sec.kind == "other"
+        and re.fullmatch(r"(?:other\s*\d*)?", sec.label.strip(), re.I) is not None
+    )
+
+
+def sung_lines(sec: Section) -> int:
+    return sum(1 for ln in sec.lines if ln.comment is None and _key(ln.lyrics))
+
+
+def verse_parts(sheet: Sheet) -> list[int]:
+    """The indices of the sheet's sung verses, in order. A page that names no verse has them as
+    unnamed parts; one whose first line comes again is its chorus."""
+    parts = [(i, s) for i, s in enumerate(sheet.sections) if s.repeat_of is None and first_line(s)]
+    named = [i for i, s in parts if s.kind == "verse"]
+    if named:
+        return named
+    plain = [(i, _key(first_line(s))) for i, s in parts if unnamed(s) and sung_lines(s) >= 3]
+    firsts = [line for _, line in plain]
+    return [i for i, line in plain if firsts.count(line) == 1]
+
+
+def first_line(sec: Section) -> str:
+    return next(
+        (ln.lyrics.strip() for ln in sec.lines if ln.comment is None and _key(ln.lyrics)), ""
+    )
+
+
+def _key(text: str) -> str:
+    return " ".join(re.findall(r"[a-z0-9äöüß]+", text.lower().replace("'", "")))
+
+
+def _sings(lines: list[str], verse: str) -> bool:
+    # a recording breaks its lines as it likes: one line, or two joined
+    spans = [*lines, *(f"{a} {b}" for a, b in itertools.pairwise(lines))]
+    return any(SequenceMatcher(None, verse, s, autojunk=False).ratio() >= CLOSE for s in spans)
+
+
+@dataclass
+class Use:
+    recordings: int
+    sung: list[int]  # per verse of ``verse_parts``: how many recordings sing it
+
+    def usual(self) -> list[int] | None:
+        """The places (in ``verse_parts``) of the usual verses, or ``None``: not clear."""
+        n = self.recordings
+        if len(self.sung) <= MANY or n < MIN_RECORDINGS or any(2 * s == n for s in self.sung):
+            return None
+        kept = [i for i, s in enumerate(self.sung) if 2 * s > n]
+        return kept if 2 <= len(kept) < len(self.sung) and kept[0] == 0 else None
+
+
+def use(sheet: Sheet, references: list[dict[str, Any]]) -> Use:
+    """A recording counts when it sings at least two of the verses, each artist once."""
+    firsts = [_key(first_line(sheet.sections[i])) for i in verse_parts(sheet)]
+    seen: set[str] = set()
+    sung = [0] * len(firsts)
+    for ref in references:
+        artist = _key(str(ref.get("artist") or ""))
+        lines = [k for k in map(_key, str(ref.get("lyrics") or "").split("\n")) if k]
+        which = [_sings(lines, f) for f in firsts]
+        if artist in seen or sum(which) < 2:
+            continue
+        seen.add(artist)
+        sung = [a + b for a, b in zip(sung, which, strict=True)]
+    return Use(len(seen), sung)
+
+
+def keep(sheet: Sheet, sections: Iterable[int], note: str) -> Sheet:
+    """The sheet with, of its verses, only those at the section indices ``sections``. A repeat
+    that follows a dropped verse goes with it. ``note`` (``"4/8"`` or ``"all"``) is written into
+    the sheet: the question is answered."""
+    wanted = set(sections)
+    drop = set(verse_parts(sheet)) - wanted
+    out: list[Section] = []
+    new_index: dict[int, int] = {}
+    dropping = False
+    for i, sec in enumerate(sheet.sections):
+        if i in drop or (dropping and sec.repeat_of is not None):
+            dropping = True
+            continue
+        dropping = False
+        new_index[i] = len(out)
+        out.append(sec)
+    result = sheet.transpose(0)
+    result.sections = []
+    for sec in out:
+        copy = Section(sec.kind, sec.label, list(sec.lines), sec.repeat_of)
+        if copy.repeat_of is not None:
+            copy.repeat_of = new_index.get(copy.repeat_of)
+        result.sections.append(copy)
+    result.meta["x_verses"] = note
+    return result

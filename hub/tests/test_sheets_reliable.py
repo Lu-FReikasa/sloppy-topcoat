@@ -3,10 +3,17 @@ lose what a page said, or keep a page's noise in the sheet (invented texts only)
 
 import asyncio
 import json
+import uuid
 from typing import Any
 
+from fastapi.testclient import TestClient
+
+from tests.conftest import AUTH
+from tests.test_sheets_checks import recording
 from tests.test_sheets_research import REFERENCE, UG1, VERSE, FakeWeb, run, ug_page, world
+from topcoat_hub.models import DEV_ADMIN_ID
 from topcoat_hub.sheets import chordpro, plaintext, research, rules, sources
+from topcoat_hub.sheets.research import Job
 
 
 def hits(*items: tuple[str, str, str]) -> str:
@@ -100,3 +107,37 @@ def test_tips_separators_and_rating_pleas_go() -> None:
     )
     assert "Tip for" not in out and "====" not in out and "RATE" not in out
     assert "first words" in out and "please stay with me" in out
+
+
+def test_a_research_shortens_to_the_usual_verses_and_keeps_all_in_the_history(
+    client: TestClient,
+) -> None:
+    lines = recording("A", *range(6))["lyrics"].split("\n")[::2]
+    page = "".join(f"[tab][ch]C[/ch]   [ch]G[/ch]\n{ln}[/tab]\n\n" for ln in lines)
+    page = "".join(f"[Verse {i + 1}]\n{p}\n\n" for i, p in enumerate(page.split("\n\n")[:6]))
+    web = FakeWeb({UG1: ug_page(page, song="Invented", artist="Someone")}, [UG1])
+    answer = json.dumps([
+        {"trackName": "Invented", "artistName": a, "plainLyrics": recording(a, 0, 1, 2)["lyrics"]}
+        for a in ("A", "B", "C")
+    ])  # fmt: skip
+    plain = web.fetch
+
+    async def fetch(url: str, markup: bool, built: bool = False) -> dict[str, Any]:
+        if url.startswith("https://lrclib.net/"):
+            return {"url": url, "text": answer}
+        return await plain(url, markup, built)
+
+    web.fetch = fetch  # type: ignore[method-assign]
+    service = client.app.state.sheet_research
+    job = Job(uuid.uuid4(), DEV_ADMIN_ID, research.Request("Invented", "", "guitar"))
+
+    async def go() -> None:
+        out = await research.research(web, job.request)
+        await service.file(job, out, "de")
+
+    client.portal.call(go)
+    sheet = client.get(f"/api/sheets/{job.sheet_id}", headers=AUTH).json()
+    assert sheet["version"] == 2
+    assert [f["code"] for f in sheet["checks"]] == ["single_source", "shortened"]
+    first = client.get(f"/api/sheets/{job.sheet_id}/history/1", headers=AUTH).json()
+    assert "river freezes by the mill" in json.dumps(first)

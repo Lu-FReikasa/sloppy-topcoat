@@ -197,7 +197,7 @@ const DATA = {
   "/api/sheets/setlists": { setlists: [] },
   "/api/sheets/research": { jobs: [] },
   [`/api/sheets/${SHEET.id}`]: {
-    ...SHEET, source_list: [],
+    ...SHEET, source_list: [], checks: [], verse_choice: null,
     view: {
       ...SONG, key_estimated: false, shown_key: "G", capo: 0, capo_view: true, transpose: 0, original_key: "G", chordpro: "",
       flow: SECTIONS.map(({ lines: _lines, ...s }) => s), sections: SECTIONS,

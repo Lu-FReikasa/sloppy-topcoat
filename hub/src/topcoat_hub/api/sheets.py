@@ -27,7 +27,7 @@ from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.db import get_db
 from topcoat_hub.models import SetlistItemRow, SetlistRow, SheetRow, SheetVersionRow
 from topcoat_hub.services import services
-from topcoat_hub.sheets import changes, chordpro
+from topcoat_hub.sheets import changes, checks, chordpro, verses
 from topcoat_hub.sheets.render import render
 from topcoat_hub.sheets.research import Request as ResearchRequest
 from topcoat_hub.sheets.setlists import MAX_ITEMS, Item, SetlistStore
@@ -89,7 +89,14 @@ def full(
         row.view_transpose if transpose is None else transpose,
     )
     sources = [_source_view(s) for s in (row.sources or [])]
-    return {**summary(row), "view": shown, "source_list": sources}
+    sheet = chordpro.parse(row.chordpro)
+    return {
+        **summary(row),
+        "view": shown,
+        "source_list": sources,
+        "checks": checks.findings(sheet, row.sources or []),
+        "verse_choice": checks.verse_choice(sheet, row.sources or []),
+    }
 
 
 @router.get("", response_model=SheetList)
@@ -401,6 +408,41 @@ async def update_sheet(
         raise _refused(exc) from exc
     await db.commit()
     await db.refresh(row)
+    return full(row)
+
+
+class VerseChoice(BaseModel):
+    """Which of the sheet's verses stay (section indices, ``verse_choice``)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    keep: list[int] = Field(min_length=1, max_length=100)
+    base_version: int = Field(ge=1)
+
+
+@router.post("/{sheet_id}/verses", response_model=SheetOut)
+async def keep_verses(
+    sheet_id: uuid.UUID,
+    body: VerseChoice,
+    user: CurrentUser = Depends(api_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    store = SheetStore(db, user.uuid)
+    try:
+        sheet = chordpro.parse((await store.get(sheet_id)).chordpro)
+        parts = verses.verse_parts(sheet)
+        if not set(body.keep) <= set(parts):
+            raise SheetError(422, "invalid", "there is no such verse")
+        note = "all" if len(set(body.keep)) == len(parts) else f"{len(set(body.keep))}/{len(parts)}"
+        row = await store.update(
+            sheet_id,
+            text=chordpro.write(verses.keep(sheet, body.keep, note)),
+            base_version=body.base_version,
+            by=By(),
+        )
+    except SheetError as exc:
+        raise _refused(exc) from exc
+    await db.commit()
     return full(row)
 
 

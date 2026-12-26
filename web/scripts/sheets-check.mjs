@@ -80,6 +80,14 @@ const DETAIL = {
     chordpro: "{title: x}\n",
   },
   source_list: [],
+  checks: [
+    { code: "lyrics_differ", detail: ["tonight → today"] },
+    { code: "many_verses", detail: ["6"] },
+  ],
+  verse_choice: {
+    recordings: 2,
+    verses: [1, 2, 3, 4, 5, 6].map((n) => ({ index: n - 1, label: `Verse ${n}`, line: "Walking down the road tonight and every night again", sung: n < 4 ? 2 : 0, keep: n < 4 })),
+  },
 };
 const entry = (number, author, reason, more = {}) => ({
   number, title: SHEETS[0].title, artist: SHEETS[0].artist, key: "C", capo: 0, version_note: "", author, reason, restored_from: null,

@@ -14,9 +14,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import app_scope, web_access
 from topcoat_hub.auth import CurrentUser
-from topcoat_hub.models import User
+from topcoat_hub.models import SheetRow, User
 from topcoat_hub.report_store import ReportStore
-from topcoat_hub.sheets import chordpro, research
+from topcoat_hub.sheets import chordpro, research, verses
 from topcoat_hub.sheets.research import Job, Request
 from topcoat_hub.sheets.store import By, SheetError, SheetStore
 from topcoat_hub.tools import Caller, ToolError, ToolService
@@ -185,7 +185,8 @@ class SheetResearchService:
                 main = out.main
                 stored = out.stored()
                 version = main.judgement.get("version") or main.found.version_note or ""
-                row = await SheetStore(db, job.user_id).create(
+                store = SheetStore(db, job.user_id)
+                row = await store.create(
                     chordpro.write(main.sheet),
                     req.instrument,
                     # the names as the source writes them ("Red Hot Chili Peppers"), not as typed
@@ -197,4 +198,25 @@ class SheetResearchService:
                     by=By("research", req.wish),
                 )
                 job.sheet_id = row.id
+                await self._usual_verses(store, row, out, job)
             await db.commit()
+
+    async def _usual_verses(
+        self, store: SheetStore, row: SheetRow, out: research.Outcome, job: Job
+    ) -> None:
+        """Shortened to the verses usually sung, when the recordings are clear about it: a second
+        version, so the full text stays in the history."""
+        if verses.wants_all(out.request.wish):
+            return
+        use = out.verse_use()
+        usual = use.usual() if use else None
+        if use is None or usual is None:
+            return
+        sheet = chordpro.parse(row.chordpro)
+        parts = verses.verse_parts(sheet)
+        if len(parts) != len(use.sung):
+            return
+        note = f"{len(usual)}/{len(parts)}"
+        text = chordpro.write(verses.keep(sheet, [parts[i] for i in usual], note))
+        await store.update(row.id, text=text, base_version=row.version, by=By("research"))
+        job.steps.append(f"usual verses: {note} (all of them in the history)")

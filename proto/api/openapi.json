@@ -22756,6 +22756,29 @@
     "title": "SheetCreate",
     "type": "object"
    },
+   "SheetFinding": {
+    "additionalProperties": false,
+    "description": "One doubt about the sheet (``sheets.checks``).",
+    "properties": {
+     "code": {
+      "title": "Code",
+      "type": "string"
+     },
+     "detail": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Detail",
+      "type": "array"
+     }
+    },
+    "required": [
+     "code",
+     "detail"
+    ],
+    "title": "SheetFinding",
+    "type": "object"
+   },
    "SheetHistory": {
     "additionalProperties": false,
     "properties": {
@@ -22805,6 +22828,13 @@
      "capo_view": {
       "title": "Capo View",
       "type": "boolean"
+     },
+     "checks": {
+      "items": {
+       "$ref": "#/components/schemas/SheetFinding"
+      },
+      "title": "Checks",
+      "type": "array"
      },
      "created_at": {
       "anyOf": [
@@ -22873,6 +22903,16 @@
       ],
       "title": "Updated At"
      },
+     "verse_choice": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/VerseChoiceView"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "version": {
       "title": "Version",
       "type": "integer"
@@ -22907,7 +22947,9 @@
      "updated_at",
      "created_at",
      "view",
-     "source_list"
+     "source_list",
+     "checks",
+     "verse_choice"
     ],
     "title": "SheetOut",
     "type": "object"
@@ -27567,6 +27609,95 @@
      "extra"
     ],
     "title": "VariantOut",
+    "type": "object"
+   },
+   "VerseChoice": {
+    "additionalProperties": false,
+    "description": "Which of the sheet's verses stay (section indices, ``verse_choice``).",
+    "properties": {
+     "base_version": {
+      "minimum": 1.0,
+      "title": "Base Version",
+      "type": "integer"
+     },
+     "keep": {
+      "items": {
+       "type": "integer"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "title": "Keep",
+      "type": "array"
+     }
+    },
+    "required": [
+     "keep",
+     "base_version"
+    ],
+    "title": "VerseChoice",
+    "type": "object"
+   },
+   "VerseChoiceView": {
+    "additionalProperties": false,
+    "properties": {
+     "recordings": {
+      "title": "Recordings",
+      "type": "integer"
+     },
+     "verses": {
+      "items": {
+       "$ref": "#/components/schemas/VerseOption"
+      },
+      "title": "Verses",
+      "type": "array"
+     }
+    },
+    "required": [
+     "recordings",
+     "verses"
+    ],
+    "title": "VerseChoiceView",
+    "type": "object"
+   },
+   "VerseOption": {
+    "additionalProperties": false,
+    "properties": {
+     "index": {
+      "title": "Index",
+      "type": "integer"
+     },
+     "keep": {
+      "title": "Keep",
+      "type": "boolean"
+     },
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "line": {
+      "title": "Line",
+      "type": "string"
+     },
+     "sung": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sung"
+     }
+    },
+    "required": [
+     "index",
+     "label",
+     "line",
+     "sung",
+     "keep"
+    ],
+    "title": "VerseOption",
     "type": "object"
    },
    "VersionList": {
@@ -48246,6 +48377,56 @@
      }
     },
     "summary": "Restore Version"
+   }
+  },
+  "/api/sheets/{sheet_id}/verses": {
+   "post": {
+    "operationId": "keep_verses_api_sheets__sheet_id__verses_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "sheet_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Sheet Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/VerseChoice"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SheetOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Keep Verses"
    }
   },
   "/api/stream": {

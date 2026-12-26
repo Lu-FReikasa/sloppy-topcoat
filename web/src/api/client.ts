@@ -887,6 +887,14 @@ export class ApiClient {
 
   /** The sheet against one of its sources (by index) or another sheet of the person (an older or
    *  newer version of the song): what differs from `id` to the other. */
+  sheetKeepVerses(id: string, keep: number[], base_version: number): Promise<SheetDetail> {
+    return this.request<SheetDetail>(
+      "POST",
+      `/api/sheets/${encodeURIComponent(id)}/verses`,
+      { keep, base_version },
+    );
+  }
+
   sheetCompare(
     id: string,
     against: { source: number } | { other: string },

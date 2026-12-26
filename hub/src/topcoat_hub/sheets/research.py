@@ -32,7 +32,7 @@ from difflib import SequenceMatcher
 from typing import Any, Protocol
 from urllib.parse import quote, urlparse
 
-from topcoat_hub.sheets import chordpro, compare, plaintext, rules, sources, tidy
+from topcoat_hub.sheets import chordpro, compare, plaintext, rules, sources, tidy, verses
 from topcoat_hub.sheets.chordpro import Sheet
 from topcoat_hub.sheets.sources import Found
 
@@ -109,6 +109,10 @@ class Outcome:
     reference: dict[str, Any] | None
     log: list[str]
     failed: list[str]  # pages that could not be read, with the reason
+    references: list[dict[str, Any]] = field(default_factory=list)  # all recordings of the title
+
+    def verse_use(self) -> verses.Use | None:
+        return verses.use(self.main.sheet, self.references) if self.main else None
 
     @property
     def unverified(self) -> bool:
@@ -123,6 +127,14 @@ class Outcome:
             entry = {**s.stored(c), "chosen": s is self.main}
             if s is self.main:
                 entry["reference"] = self.reference
+                use = self.verse_use()
+                if use is not None and use.recordings:
+                    lines = [verses.first_line(s.sheet.sections[i])
+                             for i in verses.verse_parts(s.sheet)]  # fmt: skip
+                    entry["verses"] = {
+                        "recordings": use.recordings,
+                        "sung": dict(zip(lines, use.sung, strict=True)),
+                    }
             out.append(entry)
         return out
 
@@ -379,7 +391,7 @@ async def research(
         say(f"chosen: {main.found.url}")
         if main.excluded:
             say("unverified: every source was ruled out")
-    return Outcome(req, main, srcs, comparisons, reference, log, failed)
+    return Outcome(req, main, srcs, comparisons, reference, log, failed, references)
 
 
 def _cmp(a: Sheet, b: Sheet) -> dict[str, Any]:
