@@ -204,11 +204,14 @@ async def test_the_sub_tasks_run_on_the_models_of_the_large_task(
 
 
 @pytest.mark.asyncio
-async def test_a_refused_decomposition_files_nothing(client: TestClient) -> None:
+async def test_a_refused_decomposition_files_nothing(
+    client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
     _, large, coord, _ = await _setup(client)
     with pytest.raises(vh.DecomposeError) as err:
         await coord.decompose(USER, large.id, asker("{}"), read)
     assert err.value.problems == ["the answer has no sub-tasks"]
+    assert f"large task {large.id}" in caplog.text
     assert (await coord.view(USER, large.id))["subtasks"] == []
 
 
