@@ -2991,12 +2991,13 @@ export class ApiClient {
     return this.request<DevRepo>("POST", "/api/dev/repos/local", body);
   }
 
-  /** D76: a local clone of an external repository, to edit and test it in the workshop. */
+  /** D76: a local clone of an external repository, to edit and test it in the workshop. A large
+   *  one takes minutes: `running` says that it goes on, the same call again waits for it. */
   cloneLocalRepo(
     id: string,
     body: { name: string; node_id?: string },
-  ): Promise<DevRepo> {
-    return this.request<DevRepo>(
+  ): Promise<DevRepo | { running: true; name: string }> {
+    return this.request<DevRepo | { running: true; name: string }>(
       "POST",
       `/api/dev/repos/${encodeURIComponent(id)}/clone`,
       body,

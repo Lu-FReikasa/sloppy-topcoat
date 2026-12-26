@@ -6,6 +6,7 @@ the tools named in ``review_before_answer_tools`` by a second model."""
 import dataclasses
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
 from tests import test_dev_workshop as workshop
@@ -193,6 +194,32 @@ def test_a_waiting_time_that_is_no_number_does_not_end_the_run(
     t = wait_for(client, start(client, ASK).json()["id"], "done")
     assert t["summary"] == "3 passed.", t
     assert node.capability_calls[-1]["input"]["wait_seconds"] == 15
+
+
+def test_a_step_that_goes_on_is_waited_for_and_asking_again_is_no_repeat(
+    client: TestClient, connect, repos, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repos("app", "acme/app", "test-branch", "pytest")
+    inventory = workshop.dev_inventory()
+    sync = next(c for c in inventory["capabilities"] if c["name"] == "repo.sync")
+    sync["input_schema"]["properties"]["job_id"] = {"type": "string"}
+    monkeypatch.setattr(workshop, "dev_inventory", lambda: inventory)
+    _, node = dev_node(client, connect, "dev-node")
+    running = [{"repo": "app", "running": True, "job_id": JOB, "elapsed_ms": ms} for ms in range(4)]
+    answers: list[dict[str, Any]] = [*running, {"repo": "app", "head": "abc1234"}]
+    node.capability_answers["repo.sync"] = lambda _in: answers.pop(0)
+    ask = tool("dev-node", "repo.sync", repo="app")
+    again = tool("dev-node", "repo.sync", repo="app", job_id=JOB)
+    done = finish("Fetched.", [{"claim": "fetched", "tag": "live", "evidence": ["E1"]}])
+    use(client, ask, again, again, again, again, done, test_wait_seconds=0)
+    t = wait_for(client, start(client, ASK).json()["id"], "done")
+    assert t["stop_reason"] is None and answers == [], t
+    # within one step: the hub asks with the job id until it is over
+    answers += [*running[:2], {"repo": "app", "head": "abc1234"}]
+    node.capability_calls.clear()
+    use(client, ask, done, test_wait_seconds=60)
+    wait_for(client, start(client, ASK).json()["id"], "done")
+    assert [c["input"].get("job_id") for c in node.capability_calls] == [None, JOB, JOB]
 
 
 # --- the pure parts -------------------------------------------------------------------------

@@ -52,6 +52,12 @@ export function DevRepos({ api }: Props) {
 
   useEffect(reload, [reload]);
 
+  /** A step on a card worked: the error of an earlier one goes. */
+  const changed = useCallback(() => {
+    setError(null);
+    reload();
+  }, [reload]);
+
   async function add(e: FormEvent) {
     e.preventDefault();
     if (!name.trim() || !repo.trim() || !token.trim()) return;
@@ -172,8 +178,9 @@ export function DevRepos({ api }: Props) {
                   key={r.id}
                   api={api}
                   repo={r}
+                  templates={templates}
                   all={list.repos}
-                  onChanged={reload}
+                  onChanged={changed}
                   onError={fail}
                 />
               ))}

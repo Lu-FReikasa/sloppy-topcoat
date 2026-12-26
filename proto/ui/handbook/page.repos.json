@@ -149,8 +149,8 @@
             "en": "Test command",
             "de": "Testbefehl"
           },
-          "en": "The command the tests run with. With \"None\" no tests can run. A clone takes it over from the external repository, and for a local one it cannot be changed later.",
-          "de": "Der Befehl, mit dem die Tests laufen. Bei „Keiner“ gibt es keine Tests. Ein Klon übernimmt ihn vom externen Repository, und bei einem lokalen lässt er sich später nicht ändern."
+          "en": "The command the tests run with. With \"None\" no tests can run. A clone starts with that of the external repository; after that, each has its own. A change counts from the next test run.",
+          "de": "Der Befehl, mit dem die Tests laufen. Bei „Keiner“ gibt es keine Tests. Ein Klon beginnt mit dem des externen Repositorys, danach hat jedes seinen eigenen. Eine Änderung gilt ab dem nächsten Testlauf."
         },
         {
           "key": "repos.title",
@@ -218,8 +218,8 @@
             "en": "Clone",
             "de": "Klonen"
           },
-          "en": "Copies the repository with all its branches to the development node and connects the two. Name the external one to the assistant, and it works in the copy; with several copies, in the first by name.",
-          "de": "Kopiert das Repository mit allen Branches auf den Entwicklungs-Node und verbindet beide. Nennst du dem Assistenten das externe, arbeitet er in der Kopie; bei mehreren Kopien in der, die dem Namen nach die erste ist."
+          "en": "Copies the repository with all branches to the development node and connects the two; the assistant then works in the copy. A large one takes minutes and goes on if you leave the page.",
+          "de": "Kopiert das Repository mit allen Branches auf den Entwicklungs-Node und verbindet beide; der Assistent arbeitet dann in der Kopie. Ein großes braucht Minuten und läuft weiter, wenn du die Seite verlässt."
         },
         {
           "key": "repos.refresh",

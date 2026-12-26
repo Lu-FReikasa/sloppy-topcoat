@@ -13,20 +13,30 @@ import (
 
 const (
 	gitTimeout     = 120 * time.Second
-	gitOutputLimit = 4 << 20 // git may print a lot (a diff of a big change); callers cut it down
+	gitStopWait    = 5 * time.Second // for git's own helper processes, once git has ended or was stopped
+	gitOutputLimit = 4 << 20         // git may print a lot (a diff of a big change); callers cut it down
 )
 
 // git runs one git command with a fixed argument list. dir is the working directory ("" = the
 // workshop directory). The environment is built from nothing: no user or system configuration, no
 // prompts, only https (and file in tests), no hooks.
 func (w *Workshop) git(ctx context.Context, dir string, auth *authHeader, stdin string, args ...string) (string, error) {
+	return w.gitWithin(ctx, gitTimeout, dir, auth, stdin, args...)
+}
+
+// gitWithin is git with a time limit of its own (a first clone).
+func (w *Workshop) gitWithin(ctx context.Context, limit time.Duration, dir string, auth *authHeader, stdin string, args ...string) (string, error) {
 	if dir == "" {
 		dir = w.dir
 	}
-	ctx, cancel := context.WithTimeout(ctx, gitTimeout)
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, w.o.GitBin, args...) //nolint:gosec // G204: the git binary from the node's config, argument lists built in this package, no shell
 	cmd.Dir = dir
+	stopWithHelpers(cmd)
+	// a helper that outlives git keeps the output open: without this a stopped git would never
+	// return
+	cmd.WaitDelay = gitStopWait
 	protocols := "https"
 	if w.o.allowFileURLs || localCall(ctx) {
 		// a local repository (D76) is cloned from and pushed to its origin in this workshop
@@ -62,7 +72,7 @@ func (w *Workshop) git(ctx context.Context, dir string, auth *authHeader, stdin 
 	err := cmd.Run()
 	if err != nil {
 		if ctx.Err() == context.DeadlineExceeded {
-			return "", fmt.Errorf("git %s did not finish in %s", args[0], gitTimeout)
+			return "", fmt.Errorf("git %s did not finish in %s", args[0], limit)
 		}
 		var ee *exec.ExitError
 		msg := strings.TrimSpace(stderr.String())

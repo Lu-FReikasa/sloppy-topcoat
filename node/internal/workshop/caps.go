@@ -105,11 +105,13 @@ func (w *Workshop) capabilities() []capability.Capability {
 func (w *Workshop) capSync() capability.Capability {
 	return wcap{
 		name:   "repo.sync",
-		desc:   "Clone the repository into the workshop or fetch its default branch. Run it first; it fast-forwards the worktree only when you are on the default branch with no changes. Changes only the workshop's scratch area.",
-		schema: `{"type":"object","additionalProperties":false,"required":["repo"],"properties":{` + repoProp + `}}`,
+		desc:   "Clone the repository into the workshop or fetch its default branch. Run it first; it fast-forwards the worktree only when you are on the default branch with no changes. Changes only the workshop's scratch area. Only the first call for a repository clones." + longDesc,
+		schema: `{"type":"object","additionalProperties":false,"required":["repo"],"properties":{` + repoProp + `,` + longProps + `}}`,
 		run: func(ctx context.Context, raw json.RawMessage) (any, error) {
 			var in struct {
-				Repo string `json:"repo"`
+				Repo  string `json:"repo"`
+				Wait  int    `json:"wait_seconds"`
+				JobID string `json:"job_id"`
 			}
 			if err := decode(raw, &in); err != nil {
 				return nil, err
@@ -122,8 +124,6 @@ func (w *Workshop) capSync() capability.Capability {
 			if err != nil {
 				return nil, err
 			}
-			unlock := w.lock(in.Repo)
-			defer unlock()
 			auth := authFor(spec)
 			source := spec.URL
 			if spec.Local { // the origin in this workshop (D76), never a path from the hub
@@ -132,42 +132,72 @@ func (w *Workshop) capSync() capability.Capability {
 				}
 				auth = nil
 			}
-			if _, err := os.Stat(filepath.Join(dir, ".git")); errors.Is(err, fs.ErrNotExist) {
-				if _, err := w.git(ctx, "", auth, "", "clone", "--depth", "200", "--no-tags", "--single-branch",
-					"--branch", spec.Branch, "--", source, dir); err != nil {
-					_ = os.RemoveAll(dir)
-					return nil, fmt.Errorf("clone failed: %w", err)
-				}
-				if mb := dirSizeMB(dir); mb > w.o.MaxRepoMB {
-					_ = os.RemoveAll(dir)
-					return nil, inputErr("the repository is %d MB, more than the %d MB this workshop keeps", mb, w.o.MaxRepoMB)
-				}
-				for _, kv := range [][2]string{{"user.name", "Topcoat Workshop"}, {"user.email", cloneEmail}} {
-					if _, err := w.git(ctx, dir, nil, "", "config", kv[0], kv[1]); err != nil {
-						return nil, err
-					}
-				}
-				return w.syncResult(ctx, dir, in.Repo, spec, true)
+			_, err = os.Stat(filepath.Join(dir, ".git"))
+			if in.JobID != "" || errors.Is(err, fs.ErrNotExist) {
+				c := longCall{kind: "repo.sync", repo: in.Repo, key: remoteKey(source, auth) + " " + spec.Branch, jobID: in.JobID, wait: in.Wait}
+				return w.long(ctx, c, func(ctx context.Context, _ *longStep) (any, error) {
+					return w.firstClone(ctx, in.Repo, dir, source, spec, auth)
+				})
 			} else if err != nil {
 				return nil, err
 			}
-			origin, err := w.git(ctx, dir, nil, "", "remote", "get-url", "origin")
-			if err != nil || strings.TrimSpace(origin) != source {
-				return nil, inputErr("the clone %q belongs to another URL; remove it on the node first", in.Repo)
-			}
-			if _, err := w.git(ctx, dir, auth, "", "fetch", "--depth", "200", "--no-tags", "origin", spec.Branch); err != nil {
-				return nil, fmt.Errorf("fetch failed: %w", err)
-			}
-			updated := false
-			cur := w.currentBranch(ctx, dir)
-			if cur == spec.Branch && w.clean(ctx, dir) {
-				if _, err := w.git(ctx, dir, nil, "", "merge", "--ff-only", "FETCH_HEAD"); err == nil {
-					updated = true
-				}
-			}
-			return w.syncResult(ctx, dir, in.Repo, spec, updated)
+			unlock := w.lock(in.Repo)
+			defer unlock()
+			return w.fetchClone(ctx, in.Repo, dir, source, spec, auth)
 		},
 	}
+}
+
+// firstClone makes the scratch copy of a repository. The lock is taken only for the last step.
+func (w *Workshop) firstClone(ctx context.Context, name, dir, source string, spec Spec, auth *authHeader) (any, error) {
+	aside, err := w.cloneAside(ctx, name, auth, "clone", "--quiet", "--depth", "200", "--no-tags", "--single-branch",
+		"--branch", spec.Branch, "--", source)
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(aside) // nothing is left there once it has its place
+	for _, kv := range [][2]string{{"user.name", "Topcoat Workshop"}, {"user.email", cloneEmail}} {
+		if _, err := w.git(ctx, aside, nil, "", "config", kv[0], kv[1]); err != nil {
+			return nil, err
+		}
+	}
+	unlock := w.lock(name)
+	defer unlock()
+	if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
+		return nil, inputErr("a copy of %q appeared meanwhile: fetch again", name)
+	}
+	if spec.Local { // removed while its copy was made: no copy of it stays
+		if _, err := w.localOrigin(name); err != nil {
+			return nil, err
+		}
+	}
+	// a folder without .git under this name is a rest, never a copy
+	if err := os.RemoveAll(dir); err != nil {
+		return nil, err
+	}
+	if err := os.Rename(aside, dir); err != nil {
+		return nil, err
+	}
+	return w.syncResult(ctx, dir, name, spec, true)
+}
+
+// fetchClone brings an existing copy up to date. Caller holds the repository's lock.
+func (w *Workshop) fetchClone(ctx context.Context, name, dir, source string, spec Spec, auth *authHeader) (any, error) {
+	origin, err := w.git(ctx, dir, nil, "", "remote", "get-url", "origin")
+	if err != nil || strings.TrimSpace(origin) != source {
+		return nil, inputErr("the clone %q belongs to another URL; remove it on the node first", name)
+	}
+	if _, err := w.git(ctx, dir, auth, "", "fetch", "--depth", "200", "--no-tags", "origin", spec.Branch); err != nil {
+		return nil, fmt.Errorf("fetch failed: %w", err)
+	}
+	updated := false
+	cur := w.currentBranch(ctx, dir)
+	if cur == spec.Branch && w.clean(ctx, dir) {
+		if _, err := w.git(ctx, dir, nil, "", "merge", "--ff-only", "FETCH_HEAD"); err == nil {
+			updated = true
+		}
+	}
+	return w.syncResult(ctx, dir, name, spec, updated)
 }
 
 func (w *Workshop) syncResult(ctx context.Context, dir, name string, spec Spec, updated bool) (any, error) {

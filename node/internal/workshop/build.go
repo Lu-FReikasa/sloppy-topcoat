@@ -17,7 +17,6 @@ import (
 
 	"topcoat/node/internal/protocol"
 	"topcoat/node/internal/providers/capability"
-	"topcoat/node/internal/tools"
 )
 
 // repo.build_node and repo.build_list (E6-01 S3): cross-build topcoat-node from the worktree in a
@@ -101,13 +100,15 @@ func (w *Workshop) outDir(repo, version string) string {
 func (w *Workshop) capBuildNode() capability.Capability {
 	return wcap{
 		name: "repo.build_node",
-		desc: "Cross-build topcoat-node (Linux and Windows) from the worktree in a throw-away container and keep the UNSIGNED binaries in the workshop's output folder. Needs a node/ directory in the repository. Returns file names, sizes and SHA-256. Signing, uploading and rolling out stay with the maintainer.",
+		desc: "Cross-build topcoat-node (Linux and Windows) from the worktree in a throw-away container and keep the UNSIGNED binaries in the workshop's output folder. Needs a node/ directory in the repository. Returns file names, sizes and SHA-256. Signing, uploading and rolling out stay with the maintainer. One build at a time per node." + longDesc,
 		schema: `{"type":"object","additionalProperties":false,"required":["repo","version"],"properties":{` + repoProp + `,` +
-			`"version":{"type":"string","minLength":1,"maxLength":40,"pattern":"` + versionPatternS + `","description":"the version string built in, e.g. 0.1.6-dev1"}}}`,
+			`"version":{"type":"string","minLength":1,"maxLength":40,"pattern":"` + versionPatternS + `","description":"the version string built in, e.g. 0.1.6-dev1"},` + longProps + `}}`,
 		run: func(ctx context.Context, raw json.RawMessage) (any, error) {
 			var in struct {
 				Repo    string `json:"repo"`
 				Version string `json:"version"`
+				Wait    int    `json:"wait_seconds"`
+				JobID   string `json:"job_id"`
 			}
 			if err := decode(raw, &in); err != nil {
 				return nil, err
@@ -135,87 +136,102 @@ func (w *Workshop) capBuildNode() capability.Capability {
 			if rc.Network != "" && slices.Contains(rc.NetworkTemplates, buildKey) {
 				network = rc.Network // for the module step only
 			}
-			unlock := w.lock(in.Repo)
-			defer unlock()
-			run := filepath.Join(w.dir, ".runs", fmt.Sprintf("%s-build-%d", in.Repo, w.o.Now().UnixNano()))
-			defer os.RemoveAll(run)
-			if err := w.copyWorktree(ctx, dir, run); err != nil {
-				return nil, err
-			}
-			if err := os.MkdirAll(filepath.Join(run, ".out"), 0o755); err != nil { //nolint:gosec // G301: mounted into the build container like the worktree copy (copyWorktree, 0755)
-				return nil, err
-			}
-			limits := func(j Job) Job {
-				j.Template, j.Image = buildKey, image
-				j.MemoryMB, j.CPUMilli = orDefault(rc.MemoryMB, defaultTestMemoryMB), orDefault(rc.CPUMilli, defaultTestCPUMilli)
-				j.TmpMB = orDefault(rc.TmpMB, defaultTestTmpMB)
-				j.Timeout = time.Duration(orDefault(rc.TimeoutSeconds, buildSeconds)) * time.Second
-				return j
-			}
-			reply := map[string]any{
-				"repo": in.Repo, "version": in.Version, "branch": w.currentBranch(ctx, dir),
-				"built": false, "signed": false, "network": network != "", "base": spec.Branch,
-			}
-			masked := func(s string) string {
-				out, _ := tools.Mask(s)
-				if len(out) > testOutputBytes {
-					out = "[… earlier output left out]\n" + out[len(out)-testOutputBytes:]
-				}
-				return out
-			}
-			job := limits(Job{Cmd: append(append([]string{}, buildCmd...), in.Version), Dir: w.hostPath(run)})
-			if network != "" {
-				// step 1: the default branch's modules, with the network; nothing of the worktree
-				deps := run + "-modules"
-				defer os.RemoveAll(deps)
-				changed, err := w.defaultModules(ctx, dir, spec.Branch, deps)
-				if err != nil {
-					return nil, err
-				}
-				res, err := w.o.Runner.Run(ctx, limits(Job{Cmd: modDownloadCmd, Dir: w.hostPath(deps), Network: network, Env: modEnv}))
-				if err != nil {
-					return nil, fmt.Errorf("the module download could not start: %w", err)
-				}
-				if res.ExitCode != 0 || res.TimedOut {
-					reply["step"] = "modules"
-					reply["exit_code"], reply["timed_out"] = res.ExitCode, res.TimedOut
-					reply["duration_ms"], reply["output"] = res.Duration.Milliseconds(), masked(res.Output)
-					return reply, nil
-				}
-				// a .gomodcache of the worktree's own is replaced by the one just downloaded
-				if err := os.RemoveAll(filepath.Join(run, modCacheDir)); err != nil {
-					return nil, err
-				}
-				if err := os.Rename(filepath.Join(deps, modCacheDir), filepath.Join(run, modCacheDir)); err != nil {
-					return nil, fmt.Errorf("the module cache could not be moved: %w", err)
-				}
-				defer os.RemoveAll(filepath.Join(run, modCacheDir))
-				// step 2: the build, without a network
-				job.Env = offlineBuildEnv
-				if changed {
-					reply["modules_note"] = "node/go.mod or node/go.sum differ from " + spec.Branch +
-						": the build gets only the default branch's modules (a module it does not list fails the build)"
-				}
-			}
-			res, err := w.o.Runner.Run(ctx, job)
-			if err != nil {
-				return nil, fmt.Errorf("the build could not start: %w", err)
-			}
-			reply["exit_code"], reply["timed_out"] = res.ExitCode, res.TimedOut
-			reply["duration_ms"], reply["output"] = res.Duration.Milliseconds(), masked(res.Output)
-			if res.ExitCode != 0 || res.TimedOut {
-				return reply, nil
-			}
-			files, err := w.keepArtifacts(filepath.Join(run, ".out"), w.outDir(in.Repo, in.Version))
-			if err != nil {
-				return nil, err
-			}
-			reply["built"] = len(files) > 0
-			reply["artefacts"] = files //nolint:misspell // wire field read by the web GUI (DevWorkshop.tsx)
-			reply["folder"] = filepath.ToSlash(filepath.Join(outDirName, in.Repo, in.Version))
-			return reply, nil
+			c := longCall{kind: "repo.build_node", repo: in.Repo, key: in.Version, jobID: in.JobID, wait: in.Wait, alone: true}
+			return w.long(ctx, c, func(ctx context.Context, step *longStep) (any, error) {
+				return w.buildNode(ctx, step, spec, dir, in.Version, image, network)
+			})
 		},
 	}
+}
+
+// buildNode is the build itself. The repository is locked only while its files are read: the build
+// works on a copy.
+func (w *Workshop) buildNode(ctx context.Context, step *longStep, spec Spec, dir, version, image, network string) (any, error) {
+	repo, rc := step.repo, w.o.RunnerConfig
+	run := filepath.Join(w.dir, ".runs", fmt.Sprintf("%s-build-%d", repo, w.o.Now().UnixNano()))
+	defer os.RemoveAll(run)
+	deps := run + "-modules" // step 1: the default branch's modules
+	defer os.RemoveAll(deps)
+	branch, changed, err := w.buildSources(ctx, repo, dir, spec.Branch, run, deps, network != "")
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(filepath.Join(run, ".out"), 0o755); err != nil { //nolint:gosec // G301: mounted into the build container like the worktree copy (copyWorktree, 0755)
+		return nil, err
+	}
+	limits := func(j Job) Job {
+		j.Template, j.Image, j.OnOutput = buildKey, image, step.setLog
+		j.MemoryMB, j.CPUMilli = orDefault(rc.MemoryMB, defaultTestMemoryMB), orDefault(rc.CPUMilli, defaultTestCPUMilli)
+		j.TmpMB = orDefault(rc.TmpMB, defaultTestTmpMB)
+		j.Timeout = time.Duration(orDefault(rc.TimeoutSeconds, buildSeconds)) * time.Second
+		return j
+	}
+	reply := map[string]any{
+		"repo": repo, "version": version, "branch": branch,
+		"built": false, "signed": false, "network": network != "", "base": spec.Branch,
+	}
+	job := limits(Job{Cmd: append(append([]string{}, buildCmd...), version), Dir: w.hostPath(run)})
+	if network != "" {
+		// step 1: the default branch's modules, with the network; nothing of the worktree
+		res, err := w.o.Runner.Run(ctx, limits(Job{Cmd: modDownloadCmd, Dir: w.hostPath(deps), Network: network, Env: modEnv}))
+		if err != nil {
+			return nil, fmt.Errorf("the module download could not start: %w", err)
+		}
+		if res.ExitCode != 0 || res.TimedOut {
+			reply["step"] = "modules"
+			reply["exit_code"], reply["timed_out"] = res.ExitCode, res.TimedOut
+			reply["duration_ms"], reply["output"] = res.Duration.Milliseconds(), maskedTail(res.Output)
+			return reply, nil
+		}
+		// a .gomodcache of the worktree's own is replaced by the one just downloaded
+		if err := os.RemoveAll(filepath.Join(run, modCacheDir)); err != nil {
+			return nil, err
+		}
+		if err := os.Rename(filepath.Join(deps, modCacheDir), filepath.Join(run, modCacheDir)); err != nil {
+			return nil, fmt.Errorf("the module cache could not be moved: %w", err)
+		}
+		defer os.RemoveAll(filepath.Join(run, modCacheDir))
+		// step 2: the build, without a network
+		job.Env = offlineBuildEnv
+		if changed {
+			reply["modules_note"] = "node/go.mod or node/go.sum differ from " + spec.Branch +
+				": the build gets only the default branch's modules (a module it does not list fails the build)"
+		}
+	}
+	res, err := w.o.Runner.Run(ctx, job)
+	if err != nil {
+		return nil, fmt.Errorf("the build could not start: %w", err)
+	}
+	reply["exit_code"], reply["timed_out"] = res.ExitCode, res.TimedOut
+	reply["duration_ms"], reply["output"] = res.Duration.Milliseconds(), maskedTail(res.Output)
+	if res.ExitCode != 0 || res.TimedOut {
+		return reply, nil
+	}
+	files, err := w.keepArtifacts(filepath.Join(run, ".out"), w.outDir(repo, version))
+	if err != nil {
+		return nil, err
+	}
+	reply["built"] = len(files) > 0
+	reply["artefacts"] = files //nolint:misspell // wire field read by the web GUI (DevWorkshop.tsx)
+	reply["folder"] = filepath.ToSlash(filepath.Join(outDirName, repo, version))
+	return reply, nil
+}
+
+// buildSources copies what a build reads from the worktree, in one piece: the worktree to run and,
+// for a build with a network, the default branch's module files to deps (changed: the worktree's
+// differ from them).
+func (w *Workshop) buildSources(ctx context.Context, repo, dir, def, run, deps string, modules bool) (branch string, changed bool, err error) {
+	unlock := w.lock(repo)
+	defer unlock()
+	if err := w.copyWorktree(ctx, dir, run); err != nil {
+		return "", false, err
+	}
+	if modules {
+		if changed, err = w.defaultModules(ctx, dir, def, deps); err != nil {
+			return "", false, err
+		}
+	}
+	return w.currentBranch(ctx, dir), changed, nil
 }
 
 // keepArtifacts moves the regular files of a finished build to the output folder of the version
