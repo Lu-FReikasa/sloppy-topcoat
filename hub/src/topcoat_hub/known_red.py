@@ -43,6 +43,10 @@ _VARIES = re.compile(
     r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b",
     re.I,
 )
+# What the logging module prints when a task still logs after the tests closed its stream. It is in
+# the whole run's error list, not in a few files' run, and no test is red for it: each red test is
+# compared by its own words.
+_LOG_NOISE = "ValueError: I/O operation on closed file."
 _COUNT = re.compile(r"\b(\d+) (?:failed|errors?)\b")
 _ENDED = re.compile(r"^.*\b\d+ (?:passed|failed|errors?)\b.* in \d.*$", re.MULTILINE)
 
@@ -86,7 +90,7 @@ def new_errors(output: str, live: str) -> bool:
     there = {
         _same(m[1]) for ln in live.splitlines() if (m := _ERROR.match(re.sub(r"^\s*\d+ ", "", ln)))
     }
-    return any(_same(ln) not in there for ln in listed)
+    return any(_same(ln) not in there for ln in listed if ln != _LOG_NOISE)
 
 
 def file_of(test: str) -> str:
@@ -136,5 +140,6 @@ async def without_the_draft(
     known = [t for t, said in red.items() if said and there.get(t) == said]
     every = len(known) == len(red)
     if every and new_errors(output, live):
+        log.info("fixes: the red run shows an error the live code does not, nothing is excused")
         return [], False  # one of them fails for the draft's reason, and nothing says which
     return [t.split(" ", 1)[1] for t in known], every
