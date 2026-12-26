@@ -434,4 +434,82 @@ describe("local and external repositories (D76)", () => {
     fireEvent.change(screen.getByLabelText("Modus"), { target: { value: "read" } });
     expect(screen.getByText(/keinen Weg zurück/)).toBeTruthy();
   });
+
+  it("changes the test command of a local repository on its card", async () => {
+    let template = "make-check";
+    const mock = mockFetch({
+      "GET /api/dev/repos": () =>
+        jsonResponse({ ...BOTH, repos: [BOTH.repos[0], { ...LOCAL, test_template: template }] }),
+      "PATCH /api/dev/repos/l1": () => {
+        template = "none";
+        return jsonResponse(LOCAL);
+      },
+    });
+    render(<DevRepos api={api(mock)} />);
+    const card = await screen.findByTestId("local-repo");
+    const choice = within(card).getByLabelText("Testbefehl") as HTMLSelectElement;
+    expect(choice.value).toBe("make-check");
+    fireEvent.change(choice, { target: { value: "none" } });
+    await waitFor(() => expect(choice.value).toBe("none"));
+    expect(mock.calls.find((c) => c.method === "PATCH")?.body).toEqual({ test_template: "none" });
+  });
+
+  it("keeps the last test command when the choice changes faster than the hub answers", async () => {
+    let template = "make-check";
+    const waiting: (() => void)[] = [];
+    const mock = mockFetch({
+      "GET /api/dev/repos": () =>
+        jsonResponse({ ...BOTH, repos: [BOTH.repos[0], { ...LOCAL, test_template: template }] }),
+    });
+    const client = api(mock);
+    const edit = vi.spyOn(client, "editDevRepo").mockImplementation(
+      (_id, body) =>
+        new Promise((done) =>
+          waiting.push(() => {
+            template = body.test_template ?? template;
+            done(LOCAL as never);
+          }),
+        ),
+    );
+    render(<DevRepos api={client} />);
+    const card = await screen.findByTestId("local-repo");
+    const choice = within(card).getByLabelText("Testbefehl") as HTMLSelectElement;
+    fireEvent.change(choice, { target: { value: "none" } });
+    expect(choice.value).toBe("none"); // at once, not the old one until the answer
+    fireEvent.change(choice, { target: { value: "make-check" } });
+    fireEvent.change(choice, { target: { value: "none" } });
+    fireEvent.change(choice, { target: { value: "make-check" } });
+    expect(edit).toHaveBeenCalledTimes(1); // one after the other: none overtakes a later one
+    waiting.shift()?.();
+    await waitFor(() => expect(edit).toHaveBeenCalledTimes(2));
+    expect(edit.mock.calls[1]?.[1]).toEqual({ test_template: "make-check" });
+    waiting.shift()?.();
+    await waitFor(() => expect(mock.calls.filter((c) => c.method === "GET").length).toBe(2));
+    expect(template).toBe("make-check");
+    expect(choice.value).toBe("make-check");
+  });
+
+  it("goes back to the stored test command on an error, which a later choice clears", async () => {
+    let refuse = true;
+    let template = "make-check";
+    const mock = mockFetch({
+      "GET /api/dev/repos": () =>
+        jsonResponse({ ...BOTH, repos: [BOTH.repos[0], { ...LOCAL, test_template: template }] }),
+      "PATCH /api/dev/repos/l1": () => {
+        if (refuse) return jsonResponse({ detail: { code: "invalid", message: "no" } }, 502);
+        template = "none";
+        return jsonResponse(LOCAL);
+      },
+    });
+    render(<DevRepos api={api(mock)} />);
+    const card = await screen.findByTestId("local-repo");
+    const choice = within(card).getByLabelText("Testbefehl") as HTMLSelectElement;
+    fireEvent.change(choice, { target: { value: "none" } });
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(choice.value).toBe("make-check");
+    refuse = false;
+    fireEvent.change(choice, { target: { value: "none" } });
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(choice.value).toBe("none");
+  });
 });
