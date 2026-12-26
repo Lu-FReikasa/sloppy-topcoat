@@ -227,6 +227,8 @@ async def test_the_hubs_own_feedback_names_no_test_the_draft_was_asked_for(
     [
         (run_of(OLD), False),
         (run_of(OLD, errors=(YEAR, "KeyError: 'x'")), True),
+        (run_of(OLD, errors=(YEAR, "ValueError: I/O operation on closed file.")), False),
+        (run_of(OLD, errors=(YEAR, "ValueError: I/O operation on the socket")), True),
         (run_of(OLD).replace(kr.ERRORS_MARK, "=== the errors behind them (times seen)"), True),
         (run_of(OLD, errors=(YEAR,) * kr.MAX_ERRORS), True),
         (run_of(OLD, errors=("KeyError: " + "x" * 290,)), True),
