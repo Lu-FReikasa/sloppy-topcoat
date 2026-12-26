@@ -13,7 +13,7 @@ const task = {
 const TEXT =
   "# Brief for Claude: Scroll\n\n## Open questions\n\n- which store?\n";
 
-function setup(ready: boolean, isAdmin = true) {
+function setup(ready: boolean) {
   const api = {
     issueBrief: vi.fn().mockResolvedValue({ text: TEXT }),
     checkIssueBrief: vi.fn().mockResolvedValue({
@@ -40,7 +40,6 @@ function setup(ready: boolean, isAdmin = true) {
     <BriefPanel
       api={api as unknown as ApiClient}
       task={task}
-      isAdmin={isAdmin}
       busy={false}
       act={act}
       onError={vi.fn()}

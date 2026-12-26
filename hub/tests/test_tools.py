@@ -298,6 +298,7 @@ def test_the_read_only_shell_is_off_by_default_and_never_covered_by_a_star_grant
     assert r.status_code == 403 and r.json()["detail"]["code"] == "not_granted"
     d = client.get(f"/api/nodes/{node_id}/capabilities", headers=who).json()
     assert "shell.read" not in d["usable"] and "system.info" in d["usable"]
+    assert d["named_only"] == ["shell.read"]  # the grants table does not tick it with "*"
     grant(client, node_id, uid, ["*", "shell.read"])
     assert run(client, node_id, "shell.read", body, who=who).status_code == 200
     d = client.get(f"/api/nodes/{node_id}/capabilities", headers=who).json()

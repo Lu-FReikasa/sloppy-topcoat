@@ -382,6 +382,21 @@ def test_the_embedding_model_chosen_in_the_gui_wins_over_the_first_bge_m3() -> N
     assert switched == ["bge-m3-FP16", "bge-m3-q8_0"]
 
 
+def test_back_to_automatic_takes_the_first_bge_m3_again_without_a_restart() -> None:
+    gateway = FakeGateway()
+    gateway.models = [{"id": "nomic-embed"}]
+    gateway.policy = NodePolicy(embedding_model="nomic-embed")
+    auto = AutoEmbedder(gateway)  # type: ignore[arg-type]
+    assert asyncio.run(auto.refresh()) == "nomic-embed"
+    gateway.policy = NodePolicy()
+    assert asyncio.run(auto.refresh()) is None  # no bge-m3 yet: the notes stay searchable
+    assert auto.switched_to == "nomic-embed"
+    gateway.models.append({"id": "bge-m3-FP16"})
+    assert asyncio.run(auto.refresh()) == "bge-m3-FP16"
+    gateway.models.insert(0, {"id": "bge-m3-q8_0"})
+    assert asyncio.run(auto.refresh()) is None  # automatic never moves on from what it took
+
+
 def test_a_chosen_embedding_model_that_is_not_served_changes_nothing_yet() -> None:
     gateway = FakeGateway()
     gateway.policy = NodePolicy(embedding_model="bge-m3-q8_0")
@@ -412,19 +427,23 @@ def test_make_embedder_picks_the_configured_one_the_auto_one_or_the_transitional
     assert isinstance(make_embedder(gateway, "", auto=False), HashingEmbedder)
 
 
-def test_the_watch_task_ends_after_the_switch() -> None:
+def test_the_watch_goes_on_so_a_later_choice_counts_once_its_node_is_there() -> None:
     gateway = FakeGateway()
     auto = AutoEmbedder(gateway)  # type: ignore[arg-type]
 
     async def run() -> None:
+        switched: asyncio.Queue[str] = asyncio.Queue()
+        auto.on_switch = switched.put
         task = asyncio.create_task(auto.watch(interval=0.01))
-        await asyncio.sleep(0.05)
-        assert not task.done()
         gateway.models = [{"id": "bge-m3"}]
-        await asyncio.wait_for(task, 2)
+        assert await asyncio.wait_for(switched.get(), 2) == "bge-m3"
+        gateway.policy = NodePolicy(embedding_model="nomic-embed")  # its node is off
+        await asyncio.sleep(0.05)
+        gateway.models.append({"id": "nomic-embed"})
+        assert await asyncio.wait_for(switched.get(), 2) == "nomic-embed"
+        task.cancel()
 
     asyncio.run(run())
-    assert auto.switched_to == "bge-m3"
 
 
 def test_the_watch_looks_often_until_the_nodes_of_a_fresh_start_are_there() -> None:
@@ -432,13 +451,17 @@ def test_the_watch_looks_often_until_the_nodes_of_a_fresh_start_are_there() -> N
     auto = AutoEmbedder(gateway)  # type: ignore[arg-type]
 
     async def run() -> None:
+        switched: asyncio.Queue[str] = asyncio.Queue()
+        auto.on_switch = switched.put
         task = asyncio.create_task(auto.watch(interval=60, first=0.01))
         await asyncio.sleep(0.05)
         gateway.models = [{"id": "bge-m3"}]
-        await asyncio.wait_for(task, 2)  # not after the minute of the interval
+        assert (
+            await asyncio.wait_for(switched.get(), 2) == "bge-m3"
+        )  # not after the minute of the interval
+        task.cancel()
 
     asyncio.run(run())
-    assert auto.switched_to == "bge-m3"
 
 
 def test_the_hub_uses_the_auto_embedder_and_tests_do_not_start_its_watch(

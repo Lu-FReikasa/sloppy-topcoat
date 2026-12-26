@@ -5,6 +5,7 @@ import { askConfirm } from "../components/askConfirm";
 import { describeError, toActionError } from "../errors";
 import { formatDateTime } from "../format";
 import type { PolicyChange } from "../types";
+import { announcePolicyReplaced, onPolicyReplaced } from "./policyReplaced";
 
 /** The class of one diff line: an added or removed setting, or context. */
 export function lineClass(line: string): string | undefined {
@@ -18,13 +19,7 @@ export function lineClass(line: string): string | undefined {
  * its diff on demand, and a button that puts that state back (which is a new change itself).
  * Pauses of background work are changes too, hidden unless asked for.
  */
-export function PolicyHistoryPanel({
-  api,
-  onRestored,
-}: {
-  api: ApiClient;
-  onRestored?: () => void;
-}) {
+export function PolicyHistoryPanel({ api }: { api: ApiClient }) {
   const { t, i18n } = useTranslation();
   const [changes, setChanges] = useState<PolicyChange[] | null>(null);
   const [pauses, setPauses] = useState(false);
@@ -52,6 +47,8 @@ export function PolicyHistoryPanel({
     };
   }, [api, pauses, tick, t, i18n]);
 
+  useEffect(() => onPolicyReplaced(() => setTick((n) => n + 1)), []);
+
   async function restore(change: PolicyChange) {
     if (
       !(await askConfirm(
@@ -63,8 +60,7 @@ export function PolicyHistoryPanel({
     try {
       await api.restorePolicy(change.id, reason.trim());
       setReason("");
-      setTick((n) => n + 1);
-      onRestored?.();
+      announcePolicyReplaced();
     } catch (err) {
       setError(describeError(toActionError(err), t, i18n));
     } finally {

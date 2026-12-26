@@ -407,6 +407,7 @@ export function NodeDetail({
         <LargeTaskPanel
           api={api}
           nodeId={node.id}
+          isAdmin={isAdmin}
           open={hasSubtasks(node, nodes)}
           onChanged={onChanged}
         />
