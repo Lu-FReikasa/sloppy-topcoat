@@ -731,17 +731,26 @@
             "en": "Remove",
             "de": "Entfernen"
           },
-          "en": "Removes an entry at once. For a persona it asks first: it cannot be brought back, its conversations go on without it, and with \"Your own text\" your system prompt goes too.",
-          "de": "Entfernt einen Eintrag sofort. Bei einer Persona wird erst gefragt: Sie lässt sich nicht zurückholen, ihre Chats laufen ohne sie weiter, und mit „Eigener Text“ verschwindet auch dein System-Prompt."
+          "en": "An entry goes to \"Removed\" and can be brought back. A persona cannot, so it asks first: its conversations go on without it, and with \"Your own text\" your system prompt goes too.",
+          "de": "Ein Eintrag landet unter „Entfernt“ und lässt sich zurückholen. Eine Persona nicht, deshalb wird erst gefragt: Ihre Chats laufen ohne sie weiter, und mit „Eigener Text“ verschwindet auch dein System-Prompt."
         },
         {
-          "key": "instructions.undo",
+          "key": "instructions.bringBack",
           "label": {
-            "en": "Undo",
-            "de": "Rückgängig"
+            "en": "Bring back",
+            "de": "Zurückholen"
           },
-          "en": "Brings back the rule or style you just removed. The button goes as soon as the list has loaded again, often at once. For the household it only gives an error.",
-          "de": "Holt die Regel oder den Stil zurück, den du gerade entfernt hast. Der Knopf verschwindet, sobald die Liste neu geladen ist, oft sofort. Beim Haushalt bringt er nur einen Fehler."
+          "en": "Puts a removed rule, style or household entry back into use. Removed ones stand below their list, under \"Removed\".",
+          "de": "Nimmt eine entfernte Regel, einen Stil oder eine Angabe des Haushalts wieder in Gebrauch. Entferntes steht unter seiner Liste, bei „Entfernt“."
+        },
+        {
+          "key": "instructions.purge",
+          "label": {
+            "en": "Remove for good",
+            "de": "Endgültig entfernen"
+          },
+          "en": "Asks first, then deletes a removed entry with its history. There is no way back. The two rules the hub writes itself, language and form of address, have no such button.",
+          "de": "Fragt nach und löscht dann einen entfernten Eintrag samt Verlauf. Einen Weg zurück gibt es nicht. Bei den zwei Regeln, die der Hub selbst schreibt (Sprache und Anrede), fehlt der Knopf."
         },
         {
           "key": "instructions.history",
@@ -749,8 +758,8 @@
             "en": "History",
             "de": "Verlauf"
           },
-          "en": "Shows every version of the rule or style, with the reason for the change. For household entries it only gives an error.",
-          "de": "Zeigt jede Fassung der Regel oder des Stils, mit dem Grund der Änderung. Bei Angaben des Haushalts bringt der Knopf nur einen Fehler."
+          "en": "Shows every version of the rule, the style or the household entry, with the reason for the change.",
+          "de": "Zeigt jede Fassung der Regel, des Stils oder der Angabe des Haushalts, mit dem Grund der Änderung."
         },
         {
           "key": "instructions.revert",
@@ -853,8 +862,8 @@
             "en": "Archive",
             "de": "Archiv"
           },
-          "en": "Notes that were put away, by you or because nobody needed them. The assistant no longer uses them. The number counts those of all applications.",
-          "de": "Notizen, die weggelegt sind, von dir oder weil sie niemand brauchte. Der Assistent benutzt sie nicht mehr. Die Zahl zählt die aller Anwendungen."
+          "en": "Notes that were put away, by you or because nobody needed them. The assistant no longer uses them.",
+          "de": "Notizen, die weggelegt sind, von dir oder weil sie niemand brauchte. Der Assistent benutzt sie nicht mehr."
         },
         {
           "key": "memory.search",
@@ -871,8 +880,8 @@
             "en": "Status",
             "de": "Status"
           },
-          "en": "Shows notes of one status only. This is the way to deleted ones. The numbers count the notes of all applications, so the list can be shorter.",
-          "de": "Zeigt nur Notizen mit einem Status. So kommst du an gelöschte. Die Zahlen zählen die Notizen aller Anwendungen, die Liste kann also kürzer sein."
+          "en": "Shows notes of one status only. This is the way to deleted ones. The number says how many there are on this page.",
+          "de": "Zeigt nur Notizen mit einem Status. So kommst du an gelöschte. Die Zahl sagt, wie viele es auf dieser Seite gibt."
         },
         {
           "key": "memory.filterTag",
@@ -913,16 +922,16 @@
           "key": "memory.placement.addTag",
           "label": {
             "en": "Add a tag",
-            "de": "Schlagwort hinzufügen"
+            "de": "Tag hinzufügen"
           },
-          "en": "Type a tag and press Enter; a note takes up to six. A new one needs the tag above it: \"health/allergy\". An unknown word alone is ignored.",
-          "de": "Tipp einen Tag und drück Enter; eine Notiz trägt höchstens sechs. Ein neuer braucht den Tag darüber: „health/allergie“. Ein unbekanntes Wort allein wird übergangen."
+          "en": "Type a tag and press Enter; a note takes up to six. A new one needs the tag above it: \"Health/allergy\". An unknown word alone is refused, and a line below the field says so.",
+          "de": "Tipp einen Tag und drück Enter; eine Notiz trägt höchstens sechs. Ein neuer braucht den Tag darüber: „Gesundheit/Allergie“. Ein unbekanntes Wort allein wird abgelehnt; das steht dann unter dem Feld."
         },
         {
           "key": "memory.placement.removeTag",
           "label": {
             "en": "Remove the tag {{tag}}",
-            "de": "Schlagwort {{tag}} entfernen"
+            "de": "Tag {{tag}} entfernen"
           },
           "en": "Takes this tag off the note. If it was the last one, the note gets a general tag instead.",
           "de": "Nimmt der Notiz diesen Tag. War es der letzte, bekommt sie stattdessen einen allgemeinen."
@@ -1253,8 +1262,8 @@
             "en": "Remove deleted notes permanently",
             "de": "Gelöschte Notizen endgültig entfernen"
           },
-          "en": "Asks first, then removes all deleted notes with their history for good, in all applications, and also the rules and styles you removed. There is no way back.",
-          "de": "Fragt nach und entfernt dann alle gelöschten Notizen samt Verlauf endgültig, in allen Anwendungen, dazu auch entfernte Regeln und Stile. Einen Weg zurück gibt es nicht."
+          "en": "Asks first, then deletes the deleted notes for good: on the page of an application only its own, under \"Memory\" those of all. Removed rules and styles stay. There is no way back.",
+          "de": "Fragt nach und löscht dann die gelöschten Notizen samt Verlauf endgültig. Bei einer Anwendung nur ihre eigenen, unter „Gedächtnis“ die aller Anwendungen. Entfernte Regeln und Stile bleiben. Einen Weg zurück gibt es nicht."
         },
         {
           "key": "memory.forgetAll",
@@ -1262,8 +1271,8 @@
             "en": "Forget everything",
             "de": "Alles vergessen"
           },
-          "en": "Asks first, then deletes the notes of all applications. Archived notes, rules and styles stay. You can restore each note until deleted ones are removed permanently.",
-          "de": "Fragt nach und löscht dann die Notizen aller Anwendungen. Archivierte Notizen, Regeln und Stile bleiben. Du kannst jede Notiz wiederherstellen, bis gelöschte endgültig entfernt sind."
+          "en": "Asks first, then deletes the notes: on the page of an application only its own, under \"Memory\" those of all. Archived notes, rules and styles stay. You can still restore each one.",
+          "de": "Fragt nach und löscht dann die Notizen: bei einer Anwendung nur ihre eigenen, unter „Gedächtnis“ die aller Anwendungen. Archivierte Notizen, Regeln und Stile bleiben. Du kannst jede Notiz wiederherstellen, bis gelöschte endgültig entfernt sind."
         }
       ]
     },
@@ -1367,8 +1376,8 @@
             "en": "All off",
             "de": "Alle aus"
           },
-          "en": "Takes all ticks away, so you can pick a few. Saved without any tick, the node offers every model again, not none.",
-          "de": "Nimmt alle Haken weg, damit du einige wählen kannst. Ohne einen Haken gespeichert, bietet der Node wieder alle Modelle an, nicht keines."
+          "en": "Takes all ticks away, so you can pick a few. Without any tick the pools cannot be saved.",
+          "de": "Nimmt alle Haken weg, damit du einige wählen kannst. Ganz ohne Haken lassen sich die Pools nicht speichern."
         },
         {
           "key": "pools.available",
@@ -1385,8 +1394,8 @@
             "en": "Kind",
             "de": "Art"
           },
-          "en": "What the model is for. The first entry leaves that to what the hub finds out. Any other replaces it with this one kind, on every node that has the model.",
-          "de": "Wofür das Modell da ist. Der erste Eintrag überlässt das dem, was der Hub herausfindet. Jeder andere ersetzt es durch diese eine Art, auf jedem Node mit diesem Modell."
+          "en": "What the model is for. The first entry names what the hub found and leaves it to that. \"set by hand\" shows a tick per kind; it counts on every node that has the model.",
+          "de": "Wofür das Modell da ist. Der erste Eintrag nennt, was der Hub gefunden hat, und überlässt es ihm. „von Hand gesetzt“ zeigt einen Haken je Art; das gilt auf jedem Node mit diesem Modell."
         },
         {
           "key": "pools.probe",
@@ -1394,8 +1403,8 @@
             "en": "Prove",
             "de": "Prüfen"
           },
-          "en": "Tests whether the model can call a tool and compute embeddings; for that it may be loaded. It needs its tick and a save first: the test drops most unsaved changes in this card.",
-          "de": "Testet, ob das Modell ein Werkzeug aufrufen und Einbettungen berechnen kann; dafür wird es vielleicht geladen. Es braucht vorher seinen Haken und ein Speichern: Der Test verwirft die meisten ungespeicherten Änderungen dieser Karte."
+          "en": "Tests whether the model can call a tool and compute embeddings; for that it may be loaded. Only for a model that is saved as available. Changes you have not saved stay.",
+          "de": "Testet, ob das Modell ein Werkzeug aufrufen und Einbettungen berechnen kann; dafür wird es vielleicht geladen. Nur für ein Modell, das als verfügbar gespeichert ist. Ungespeicherte Änderungen bleiben."
         },
         {
           "key": "pools.save",
@@ -1481,8 +1490,8 @@
             "en": "Add to {{name}}",
             "de": "Zu {{name}} hinzufügen"
           },
-          "en": "Adds a node, in some rows also the model of the answer. Nodes that are not in the list are then not used for this work. \"all other machines\" allows them, but not while a node has a house model.",
-          "de": "Fügt einen Node hinzu, in manchen Zeilen auch das Modell der Antwort. Nodes, die nicht in der Liste stehen, werden für diese Arbeit dann nicht genutzt. „alle übrigen Nodes“ erlaubt sie, aber nicht, solange ein Node ein Hausmodell hat."
+          "en": "Adds a node, or a model in any version; some rows also offer the model of the answer. A row with nodes uses only those. \"all other machines\" allows the rest, but not while a node has a house model.",
+          "de": "Fügt einen Node hinzu oder ein Modell in jeder Fassung (jede Quantisierung davon), in manchen Zeilen auch das Modell der Antwort. Nodes, die nicht in der Liste stehen, werden für diese Arbeit dann nicht genutzt. „alle übrigen Nodes“ erlaubt sie, aber nicht, solange ein Node ein Hausmodell hat."
         },
         {
           "key": "scheduling.save",
@@ -1516,14 +1525,14 @@
             "en": "Embedding model (notes and knowledge search)",
             "de": "Embedding-Modell (Notizen und Wissenssuche)"
           },
-          "en": "The model that makes notes and documents searchable by meaning. \"Automatic\" takes the first bge-m3 a node offers; going back to it from another model counts only after the hub has restarted.",
-          "de": "Das Modell, mit dem sich Notizen und Dokumente nach ihrem Sinn durchsuchen lassen. „Automatisch“ nimmt das erste bge-m3, das ein Node anbietet; der Wechsel dorthin zurück gilt erst nach einem Neustart des Hubs."
+          "en": "The model that makes notes and documents searchable by meaning. \"Automatic\" takes the first bge-m3 a node offers; until one does, the model used so far stays.",
+          "de": "Das Modell, mit dem sich Notizen und Dokumente nach ihrem Sinn durchsuchen lassen. „Automatisch“ nimmt das erste bge-m3, das ein Node anbietet; bis dahin bleibt das bisherige Modell."
         },
         {
           "key": "scheduling.saveRules",
           "label": {
             "en": "Save embedding model",
-            "de": "Einbettungsmodell speichern"
+            "de": "Embedding-Modell speichern"
           },
           "en": "Saves only the embedding model. After a change, notes and documents are computed again in the background.",
           "de": "Speichert nur das Embedding-Modell. Nach einer Änderung werden Notizen und Dokumente im Hintergrund neu berechnet."
@@ -1597,8 +1606,8 @@
             "en": "Restore this state",
             "de": "Diesen Stand wiederherstellen"
           },
-          "en": "Asks first, then puts all settings of this page back to how they were right after this change; a running pause stays. Open the page again to see the pools.",
-          "de": "Fragt nach und setzt dann alle Einstellungen dieser Seite auf den Stand direkt nach dieser Änderung zurück; eine laufende Pause bleibt. Öffne die Seite neu, um die Pools zu sehen."
+          "en": "Asks first, then puts all settings of this page back to how they were right after this change; a running pause stays. Changes on the page you have not saved are gone.",
+          "de": "Fragt nach und setzt dann alle Einstellungen dieser Seite auf den Stand direkt nach dieser Änderung zurück; eine laufende Pause bleibt. Was auf der Seite noch nicht gespeichert war, ist weg."
         },
         {
           "key": "scheduling.reset",
@@ -1606,8 +1615,8 @@
             "en": "Reset to hub configuration",
             "de": "Auf Hub-Konfiguration zurücksetzen"
           },
-          "en": "Asks first, then clears the whole page: table, pools, house models, limits, kinds and embedding model; a pause ends. The policy history can bring it back.",
-          "de": "Fragt nach und leert dann die ganze Seite: Tabelle, Pools, Hausmodelle, Grenzen, Arten und Embedding-Modell; eine Pause endet. Die Policy-Historie kann alles zurückholen."
+          "en": "Asks first, then clears the whole page: table, pools, house models, limits, kinds, embedding model; a pause ends. Nodes let go of their house models. The policy history can bring it back.",
+          "de": "Fragt nach und leert dann die ganze Seite: Tabelle, Pools, Hausmodelle, Grenzen, Arten und Embedding-Modell; eine Pause endet. Die Nodes halten ihre Hausmodelle nicht mehr geladen. Die Policy-Historie kann alles zurückholen."
         }
       ]
     },
@@ -1720,8 +1729,8 @@
             "en": "Floor of {{application}}",
             "de": "Untergrenze von {{application}}"
           },
-          "en": "The share of green looks, in percent, below which a model is marked red, once it has 10 looks. The saved value stands there in grey. No model is switched because of it.",
-          "de": "Der Anteil grüner Blicke in Prozent, unter dem ein Modell rot markiert wird, sobald es 10 Blicke hat. Der gespeicherte Wert steht grau da. Gewechselt wird deswegen kein Modell."
+          "en": "The share of green looks, in percent, below which a model is marked red, once it has 10 looks. Empty means no floor. No model is switched because of it.",
+          "de": "Der Anteil grüner Blicke in Prozent, unter dem ein Modell rot markiert wird, sobald es 10 Blicke hat. Leer heißt: keine Untergrenze. Gewechselt wird deswegen kein Modell."
         },
         {
           "key": "secondLook.saveFloor",
@@ -1729,8 +1738,8 @@
             "en": "Save",
             "de": "Speichern"
           },
-          "en": "Saves the floor of this application. With an empty field it removes the floor, also if a grey value stands there.",
-          "de": "Speichert die Untergrenze dieser Anwendung. Bei leerem Feld entfernt es sie, auch wenn ein grauer Wert dasteht."
+          "en": "Saves the floor of this application once you have changed it. With an emptied field it removes the floor.",
+          "de": "Speichert die Untergrenze dieser Anwendung, sobald du sie geändert hast. Mit geleertem Feld entfernt es sie."
         }
       ]
     },
@@ -1878,8 +1887,8 @@
             "en": "Write notes from the conversation",
             "de": "Notizen aus dem Gespräch schreiben"
           },
-          "en": "Off: an answer no longer leaves notes or a summary right away, for any user. The care at night still goes over the chats, and can write both then.",
-          "de": "Aus: Eine Antwort hinterlässt nicht mehr gleich Notizen oder eine Zusammenfassung, bei keinem Nutzer. Die Pflege in der Nacht geht die Chats trotzdem durch und kann dann beides schreiben."
+          "en": "Off: no answer leaves notes or a summary, for any user, and the care at night leaves these chats alone too. \"Digest chats now\" on the memory page still works.",
+          "de": "Aus: Keine Antwort hinterlässt Notizen oder eine Zusammenfassung, bei keinem Nutzer, und auch die Pflege in der Nacht lässt diese Chats in Ruhe. „Chats jetzt zusammenfassen“ auf der Seite des Gedächtnisses geht weiterhin."
         },
         {
           "key": "chatPolicy.field.review",
@@ -1923,8 +1932,8 @@
             "en": "Back to the hub's rules",
             "de": "Zurück zu den Regeln des Hubs"
           },
-          "en": "Empties the whole form and saves that at once, without a question. There is no way back.",
-          "de": "Leert das ganze Formular und speichert das sofort, ohne Rückfrage. Einen Weg zurück gibt es nicht."
+          "en": "Empties the whole form and saves that at once, for all users. It asks first, because there is no way back.",
+          "de": "Leert das ganze Formular und speichert das sofort, für alle Nutzer. Es fragt vorher, denn einen Weg zurück gibt es nicht."
         }
       ]
     },
@@ -2099,8 +2108,8 @@
             "en": "Undo",
             "de": "Rückgängig"
           },
-          "en": "Undoes the last change made with the blocks, up to 50 of them. What you typed into the source after that is lost with it.",
-          "de": "Nimmt die letzte Änderung an den Blöcken zurück, bis zu 50 davon. Was du danach in den Quelltext getippt hast, geht dabei verloren."
+          "en": "Undoes the last change, up to 50 of them: one made with the blocks, or what you typed into the source since then.",
+          "de": "Nimmt die letzte Änderung zurück, bis zu 50 davon: eine an den Blöcken oder das, was du seitdem in den Quelltext getippt hast."
         },
         {
           "key": "blocksPage.field.askAs",
@@ -2170,8 +2179,8 @@
             "en": "Source",
             "de": "Quelltext"
           },
-          "en": "The same flow as text. What you change here changes the blocks above and the other way round. Choosing another flow drops unsaved changes without a question.",
-          "de": "Derselbe Flow als Text. Was du hier änderst, ändert die Blöcke oben und umgekehrt. Wählst du einen anderen Flow, gehen ungespeicherte Änderungen ohne Rückfrage verloren."
+          "en": "The same flow as text. What you change here changes the blocks above and the other way round. Choosing another flow asks before it drops unsaved changes.",
+          "de": "Derselbe Flow als Text. Was du hier änderst, ändert die Blöcke oben und umgekehrt. Wählst du einen anderen Flow, fragt die Seite, bevor ungespeicherte Änderungen verloren gehen."
         },
         {
           "key": "blocksPage.validate",
@@ -2206,8 +2215,8 @@
             "en": "Delete",
             "de": "Löschen"
           },
-          "en": "Deletes a flow saved here for good, without a question. While the hub runs it for a task, that is refused.",
-          "de": "Löscht einen hier gespeicherten Flow endgültig und ohne Rückfrage. Solange der Hub ihn für eine Aufgabe ausführt, wird das abgelehnt."
+          "en": "Deletes a flow saved here for good; it asks first. While the hub runs it for a task, that is refused.",
+          "de": "Löscht einen hier gespeicherten Flow endgültig; es fragt vorher. Solange der Hub ihn für eine Aufgabe ausführt, wird das abgelehnt."
         },
         {
           "key": "blocksPage.start",
@@ -2396,8 +2405,8 @@
             "en": "Duplicate",
             "de": "Kopieren"
           },
-          "en": "For admins: copies the application with its pages and ticked tool groups, under a key that you type. A copy of \"Knowledge\" lacks the wiki tools. Others see it only once their profile offers it.",
-          "de": "Für Admins: kopiert die Anwendung mit ihren Seiten und angekreuzten Werkzeuggruppen, unter einem Schlüssel, den du eintippst. Einer Kopie von „Wissen“ fehlen die Wiki-Werkzeuge. Andere sehen sie erst, wenn ihr Profil sie anbietet."
+          "en": "For admins: copies the application with its pages and tool groups, under a key you type. The tools for cases, sheets and infrastructure notes stay with the originals. Others need it in their profile.",
+          "de": "Für Admins: kopiert die Anwendung mit Seiten und Werkzeuggruppen, unter einem Schlüssel, den du eintippst. Werkzeuge für Akten, Sheets und Infrastruktur-Wissen bleiben beim Original. Andere brauchen sie im Profil."
         },
         {
           "key": "layout.admin.copyAs",
@@ -2414,8 +2423,8 @@
             "en": "Delete",
             "de": "Löschen"
           },
-          "en": "For admins: deletes the application after a question, or the profile at once without one. People with a deleted profile get the profile for those who have none.",
-          "de": "Für Admins: löscht die Anwendung nach einer Rückfrage, das Profil sofort und ohne. Wer ein gelöschtes Profil hatte, bekommt das Profil für Personen ohne eigenes."
+          "en": "For admins: deletes the application after a question, with its lines in the profiles, or the profile at once without one. People with a deleted profile get the profile for those who have none.",
+          "de": "Für Admins: löscht die Anwendung nach einer Rückfrage, samt ihren Zeilen in den Profilen, das Profil sofort und ohne. Wer ein gelöschtes Profil hatte, bekommt das Profil für Personen ohne eigenes."
         },
         {
           "key": "layout.admin.newWorkspace",
@@ -2432,8 +2441,8 @@
             "en": "Key",
             "de": "Schlüssel"
           },
-          "en": "For admins: the fixed short name of the application: lower-case letters, digits and dashes. The key of any application that is not built in replaces that one without a question.",
-          "de": "Für Admins: der feste Kurzname der Anwendung: Kleinbuchstaben, Ziffern und Bindestriche. Der Schlüssel einer vorhandenen Anwendung, die nicht eingebaut ist, ersetzt diese ohne Rückfrage."
+          "en": "For admins: the fixed short name: lower-case letters, digits, dashes. The key of an application not built in replaces it without asking; only what this form does not show, like tone and rules, stays.",
+          "de": "Für Admins: der feste Kurzname der Anwendung: Kleinbuchstaben, Ziffern und Bindestriche. Der Schlüssel einer vorhandenen Anwendung, die nicht eingebaut ist, ersetzt diese ohne Rückfrage; nur was dieses Formular nicht zeigt, etwa Ton und Regeln, bleibt."
         },
         {
           "key": "layout.admin.title",
@@ -2566,8 +2575,8 @@
             "en": "Take away: {{group}}",
             "de": "Wegnehmen: {{group}}"
           },
-          "en": "For admins: people with this profile do not get these tools. One exception: an application always keeps its own, such as the sheet tools in Sheets. To keep people out of it, do not offer it to them.",
-          "de": "Für Admins: Wer dieses Profil hat, bekommt diese Werkzeuge nicht. Ausnahme: Eine Anwendung behält immer ihre eigenen, etwa Sheets die für Sheets. Soll jemand sie nicht nutzen, biete ihm die Anwendung nicht an."
+          "en": "For admins: people with this profile do not get these tools, in any application.",
+          "de": "Für Admins: Wer dieses Profil hat, bekommt diese Werkzeuge nicht, in keiner Anwendung."
         }
       ]
     },
@@ -2929,8 +2938,8 @@
             "en": "Open in the workshop",
             "de": "In der Werkstatt öffnen"
           },
-          "en": "For admins: opens the theme in the theme workshop, where you change it by talking about it. If this browser still has a draft of it, you see the draft.",
-          "de": "Für Admins: öffnet das Theme in der Theme-Werkstatt, wo du es im Gespräch änderst. Hat dieser Browser noch einen Entwurf davon, siehst du den Entwurf."
+          "en": "For admins: opens the theme in the theme workshop, where you change it by talking about it. If this browser still has changes to it that you have not saved, you see those.",
+          "de": "Für Admins: öffnet das Theme in der Theme-Werkstatt, wo du es im Gespräch änderst. Hat dieser Browser noch Änderungen daran, die du nicht gespeichert hast, siehst du diese."
         },
         {
           "key": "themes.delete",
@@ -2956,8 +2965,8 @@
             "en": "New theme in the workshop",
             "de": "Neues Theme in der Werkstatt"
           },
-          "en": "For admins: opens the theme workshop for a new theme. The first time it begins empty; later this browser shows the last one you made this way again.",
-          "de": "Für Admins: öffnet die Theme-Werkstatt für ein neues Theme. Beim ersten Mal beginnt es leer; später zeigt dieser Browser wieder das letzte, das du so gebaut hast."
+          "en": "For admins: opens the theme workshop for a new theme. It begins empty, unless this browser still keeps a new theme that you have not saved.",
+          "de": "Für Admins: öffnet die Theme-Werkstatt für ein neues Theme. Sie beginnt leer, außer dieser Browser hat noch ein neues Theme, das du nicht gespeichert hast."
         }
       ]
     },
