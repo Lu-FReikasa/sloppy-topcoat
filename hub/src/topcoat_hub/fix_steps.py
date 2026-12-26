@@ -608,8 +608,16 @@ def settle_symbol(step: Step, text: str) -> str:
 MAX_FREE_NAMES = 9  # test_x_2 … test_x_9
 
 
+# the end of a Go test file's name, with the systems it is built for: "_windows_test.go" keeps its
+# meaning only at the very end
+_GO_TEST_END = re.compile(r"(?:_(?:linux|windows|darwin|unix|amd64|arm64))*_test\.go$")
+
+
 def _numbered(path: str, n: int) -> str:
-    """``hub/tests/test_x.py`` → ``hub/tests/test_x_2.py``; ``a/B.test.tsx`` → ``a/B2.test.tsx``."""
+    """``hub/tests/test_x.py`` → ``hub/tests/test_x_2.py``; ``a/B.test.tsx`` → ``a/B2.test.tsx``;
+    ``node/a/x_test.go`` → ``node/a/x_2_test.go`` (Go runs only files that end with _test.go)."""
+    if m := _GO_TEST_END.search(path):
+        return f"{path[: m.start()]}_{n}{m[0]}"
     for ext in (".test.tsx", ".test.ts", ".py"):
         if path.endswith(ext):
             stem = path[: -len(ext)]
@@ -962,6 +970,7 @@ Ask = Callable[[str, dict[str, Any]], Awaitable[tuple[str, str]]]
 SIGNATURES_SHOWN = 40  # signature lines of a changed file shown to the test step
 TEST_HEAD_LINES = 60  # lines of the nearest existing test file shown to the test step
 _SIGNATURE = re.compile(r"^\s*(?:async\s+def|def|class)\s|^export\s")
+_GO_SIGNATURE = re.compile(r"^(?:func|type)\s")
 
 
 SHAPES_SHOWN = 12  # data classes of a changed file shown to the test step with their fields
@@ -1047,6 +1056,19 @@ def nearest_tests(path: str) -> list[str]:
     return []
 
 
+def _reuse(test_path: str) -> str:
+    """How a new test takes over what the existing test file beside it has."""
+    if test_path.endswith(".go"):
+        return (
+            "its helpers can be called as they are from a test of the same package; do not "
+            "declare them again"
+        )
+    return (
+        "reuse its imports, fakes and helpers; import a helper from a test file (tests.<name>), "
+        "never from the module under test"
+    )
+
+
 async def test_context(
     plan: "Plan",
     state: dict[str, str | None],
@@ -1063,7 +1085,8 @@ async def test_context(
     changed = list(dict.fromkeys(s.path for s in plan.steps))
     for path in changed:
         text = state.get(path) or ""
-        sigs = [ln.rstrip() for ln in text.splitlines() if _SIGNATURE.match(ln)]
+        sig = _GO_SIGNATURE if path.endswith(".go") else _SIGNATURE
+        sigs = [ln.rstrip() for ln in text.splitlines() if sig.match(ln)]
         if sigs:
             shown = "\n".join(sigs[:SIGNATURES_SHOWN])
             parts.append(f"### Signatures in {path} (as the steps left it)\n{shown}")
@@ -1092,11 +1115,7 @@ async def test_context(
             existing = found.get(cand)
             if existing:
                 head = "\n".join(existing.splitlines()[:TEST_HEAD_LINES])
-                parts.append(
-                    f"### The head of the existing test {cand}: reuse its imports, fakes and "
-                    "helpers; import a helper from a test file (tests.<name>), never from the "
-                    f"module under test\n{head}"
-                )
+                parts.append(f"### The head of the existing test {cand}: {_reuse(cand)}\n{head}")
                 cards = await _helper_cards(cand, existing, read)
                 if cards:
                     parts.append(
@@ -1116,6 +1135,15 @@ Read = Callable[[list[str]], Awaitable[dict[str, str | None]]]
 
 def test_step_text(plan: Plan, total: int) -> str:
     """What the last step, the new test file, is told to do."""
+    if plan.test_path.endswith(".go"):
+        how = (
+            "A Go test file of the node: the package clause of the folder's other files, plain "
+            "func TestXxx(t *testing.T) with the standard library, formatted by gofmt (tabs). All "
+            "test files of a folder are one package: give functions and helpers names the folder "
+            "does not have yet. No network, no real device or service: use t.TempDir(), httptest "
+            "and the package's fakes; test what the steps changed."
+        )
+        return f"Step {total} of {total}: the NEW test file {plan.test_path}\n{plan.test_do}\n{how}"
     how = (
         'A vitest file of the GUI: import { describe, expect, it } from "vitest", '
         "render with @testing-library/react, import the changed module by its relative "

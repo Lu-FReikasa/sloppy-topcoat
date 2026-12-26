@@ -118,6 +118,29 @@ async def test_the_nodes_checks_after_the_hubs_change_nothing_for_a_hub_draft(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(("end", "state"), [(fx.NODE_OK, "passed"), (fx.NODE_FAILED, "failed")])
+async def test_a_node_draft_is_not_failed_by_the_images_web_part(
+    client: TestClient, end: str, state: str
+) -> None:
+    """The node's own lines must not push the hub's summary and the web part out of what is read."""
+    noise = "".join(f"ok  \ttopcoat/node/internal/p{i}\t0.004s\n" for i in range(400))
+    log = (
+        f"40 passed in 61.20s\n{fx.WEB_MARK}\na.tsx(3,1): error TS2307\n"
+        f"=== node: gofmt, vet, test\n{noise}=== hub failures (again)\n40 passed in 61.20s\n"
+        f"{kr.ERRORS_MARK}\n{end}\n"
+    )
+    service = _service(client, TwoRuns(log, ""))
+    files = [{"path": "node/internal/gguf/a_test.go", "content": "package gguf\n"}]
+    issue = await _issue(client)
+    fix = await service.create(USER, issue.id, None, "x", GOOD["edits"], files)
+    await service.apply(ADMIN, fix.id)
+    await settled(service)
+    fix = await service.get(USER, fix.id)
+    assert fix.state == state
+    assert ("TS2307" in fix.tests.get("web", "")) == (state == "passed")
+
+
+@pytest.mark.asyncio
 async def test_a_repair_is_told_which_red_tests_are_not_the_drafts(client: TestClient) -> None:
     other = "ERROR tests/test_other.py::test_b[a b] - KeyError: 'x'"
     tools = TwoRuns(run_of(OLD, other), run_of(OLD))

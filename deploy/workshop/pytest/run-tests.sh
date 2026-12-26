@@ -185,8 +185,8 @@ if [ -f "$WORK/node/go.mod" ] && [ -x /usr/local/go/bin/go ]; then
     && export HOME=/tmp GOCACHE=/tmp/go-build GOMODCACHE=/opt/gomod GOPROXY=off GOTOOLCHAIN=local \
          PATH="/usr/local/go/bin:$PATH" \
     && unformatted=$(gofmt -l .) && echo "$unformatted" && [ -z "$unformatted" ] \
-    && echo "go vet (linux, windows)" && go vet ./... && GOOS=windows go vet ./... \
-    && go test ./... ); echo $? > /tmp/node-rc; } 2>&1 | tee /tmp/node.log | stdbuf -oL cut -c1-300
+    && echo "go vet (linux)" && go vet ./... && echo "go vet (windows)" && GOOS=windows go vet ./... \
+    && echo "go test" && go test ./... ); echo $? > /tmp/node-rc; } 2>&1 | tee /tmp/node.log | stdbuf -oL cut -c1-300
   node=$(cat /tmp/node-rc 2>/dev/null)
   if [ "$node" != 0 ]; then
     # again and short, after the logs of the tests: the lines a repair needs

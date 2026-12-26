@@ -2278,7 +2278,8 @@ class FixService:
             tests["output"] = text[-6000:]
         if not touches_web(_draft_paths(fix)):
             # a fix of the hub alone: a red web part is the image's (older packages), not the fix's
-            web = web_only_failure(tests["output"])
+            # the node was judged above; its lines would push the hub's summary out of what is read
+            web = web_only_failure(without_node(text)[-6000:])
             if web is not None and not node:
                 tests["web"] = f"the web checks of the workshop failed, not part of this fix: {web}"
                 await self._set(fix_id, state="passed", tests=tests)
