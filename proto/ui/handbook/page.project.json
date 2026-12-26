@@ -1536,8 +1536,8 @@
             "en": "Create the case",
             "de": "Akte anlegen"
           },
-          "en": "Creates the case from the template and opens it. It belongs to no area: the list shows it as an area of its own.",
-          "de": "Legt die Akte aus der Vorlage an und öffnet sie. Sie gehört zu keiner Ablage, sondern steht in der Liste selbst als Ablage."
+          "en": "Creates the case from the template and opens it. With an area chosen it goes in there; with \"none: a new area\" it becomes an area itself.",
+          "de": "Legt die Akte aus der Vorlage an und öffnet sie. Mit einer gewählten Ablage kommt sie dort hinein; mit „keine: neue Ablage“ wird sie selbst eine Ablage."
         },
         {
           "key": "project.deleteTemplate",
