@@ -932,7 +932,7 @@ copy and run their tests. It never merges, signs or uploads anything.
    dependencies; it also holds Node and the packages of `web/`, so the same run ends with the web
    checks (lint, typecheck, tests). It is built on the dev node, as the dedicated user, from the
    repository root (build context: `hub/pyproject.toml`, `hub/uv.lock`, `hub/README.md`,
-   `web/package.json`, `web/package-lock.json`, `deploy/workshop/`) and has to be rebuilt when
+   `web/package.json`, `web/package-lock.json`, `node/go.mod`, `node/go.sum`, `deploy/workshop/`) and has to be rebuilt when
    `hub/uv.lock` or `web/package-lock.json` changes:
 
    ```sh

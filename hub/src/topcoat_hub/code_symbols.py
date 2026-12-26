@@ -363,14 +363,58 @@ _GO_DECL = re.compile(r"^(type|var|const)\s+(\w+)")
 _GO_GROUPED = re.compile(r"^\t(\w+)")
 
 
-def _go_end(lines: list[str], start: int) -> int:
-    """A declaration that opens a block ends at the next ``}`` or ``)`` at the start of a line."""
-    if not lines[start].rstrip().endswith(("{", "(")):
-        return start + 1
+# what may hold a backquote or a bracket that is no code: a text, a character, a comment
+_GO_QUOTED = re.compile(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])+\'|//.*|/\*.*?\*/')
+
+
+def _go_end(lines: list[str], start: int, raw: list[bool]) -> int:
+    """A declaration ends before the next line that starts at the left edge and is no closing
+    bracket (``) error {`` goes on). ``raw``: the lines that begin inside a raw text."""
+    end = start + 1
+    # a bracket at the end of the line opens a block, but not as the first line of a raw text
+    opened = lines[start].rstrip().endswith(("{", "(")) and not any(raw[end : end + 1])
     for i in range(start + 1, len(lines)):
-        if lines[i].startswith(("}", ")")):
-            return i + 1
-    return len(lines)
+        if raw[i] or lines[i].startswith((" ", "\t")):
+            end = i + 1
+        elif lines[i].startswith(("}", ")")):
+            end = i + 1
+            if not lines[i].rstrip().endswith(("{", "(")):
+                break
+        elif lines[i].strip() and not opened:
+            break
+    return end
+
+
+def _go_raw(lines: list[str]) -> list[bool]:
+    """For every line whether it begins inside a raw text (between backquotes)."""
+    out: list[bool] = []
+    inside = False
+    for line in lines:
+        out.append(inside)
+        rest = line
+        while True:
+            if inside:
+                _, closed, rest = rest.partition("`")
+                if not closed:
+                    break
+                inside = False
+            else:
+                tick = _go_tick(rest)
+                if tick < 0:
+                    break
+                rest, inside = rest[tick + 1 :], True
+    return out
+
+
+def _go_tick(text: str) -> int:
+    """Where the next backquote that opens a raw text stands, or -1."""
+    at = 0
+    while (tick := text.find("`", at)) >= 0:
+        quoted = next((m for m in _GO_QUOTED.finditer(text, at) if m.end() > tick), None)
+        if quoted is None or quoted.start() > tick:
+            return tick
+        at = quoted.end()
+    return -1
 
 
 def _go_start(lines: list[str], start: int) -> int:
@@ -381,22 +425,31 @@ def _go_start(lines: list[str], start: int) -> int:
 
 def _go(text: str) -> list[Symbol]:
     lines = text.splitlines()
+    raw = _go_raw(lines)
     out: list[Symbol] = []
     for i, line in enumerate(lines):
+        if raw[i]:
+            continue
         if f := _GO_FUNC.match(line):
             receiver, name = f.groups()
             full = f"{receiver}.{name}" if receiver else name
             kind = "method" if receiver else "function"
-            out.append(Symbol(full, kind, _go_start(lines, i), _go_end(lines, i)))
+            out.append(Symbol(full, kind, _go_start(lines, i), _go_end(lines, i, raw)))
         elif d := _GO_DECL.match(line):
             kind = "type" if d.group(1) == "type" else "const"
-            out.append(Symbol(d.group(2), kind, _go_start(lines, i), _go_end(lines, i)))
+            out.append(Symbol(d.group(2), kind, _go_start(lines, i), _go_end(lines, i, raw)))
         elif line.rstrip() in ("var (", "const (", "type ("):
-            for j in range(i + 1, _go_end(lines, i) - 1):
-                if g := _GO_GROUPED.match(lines[j]):
-                    out.append(Symbol(g.group(1), "const", j, j + 1))
+            last = _go_end(lines, i, raw) - 1
+            for j in range(i + 1, last):
+                if not raw[j] and (g := _GO_GROUPED.match(lines[j])):
+                    end = j + 1
+                    while end < last and (
+                        raw[end] or lines[end].startswith(("\t\t", "\t}", "\t)"))
+                    ):
+                        end += 1
+                    out.append(Symbol(g.group(1), "const", j, end))
         elif line.startswith("import "):
-            out.append(Symbol(IMPORTS, IMPORTS, i, _go_end(lines, i)))
+            out.append(Symbol(IMPORTS, IMPORTS, i, _go_end(lines, i, raw)))
     return out
 
 

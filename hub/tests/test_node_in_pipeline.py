@@ -43,6 +43,48 @@ def test_go_files_have_named_places() -> None:
     assert found["Settings.Empty"] == (20, 21)
 
 
+def test_a_go_declaration_is_found_whole() -> None:
+    """Its end decides what a step replaces and where "after" puts new code."""
+    text = """package x
+
+func Long(
+\ta int,
+) error {
+\treturn nil
+}
+
+const sample = `{
+}
+func inText() {
+}
+`
+
+var names = []string{"a", // it's `quoted`
+\t"b"}
+
+var (
+\tone = map[string]int{
+\t\t"a": 1,
+\t}
+\ttwo = 2
+)
+
+func Short() int { return 1 }
+func Next() {}
+"""
+    found = {s.name: (s.start, s.end) for s in code_symbols.symbols("node/x.go", text)}
+    assert found.pop("imports") == (0, 1)
+    assert found == {
+        "Long": (2, 7),
+        "sample": (8, 13),
+        "names": (14, 16),
+        "one": (18, 21),
+        "two": (21, 22),
+        "Short": (24, 25),
+        "Next": (25, 26),
+    }
+
+
 def test_a_node_path_is_inside_with_its_test() -> None:
     assert issue_fixes._path_ok("node/internal/reaper/parse.go")
     assert not issue_fixes._path_ok("desktop/src-tauri/src/main.rs")
