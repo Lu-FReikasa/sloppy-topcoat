@@ -678,6 +678,8 @@ export interface MemoryItem {
     conversation_id?: string;
     message_id?: number;
     correction?: boolean;
+    /** A rule the hub took over from the chat settings (`language`, `address`). */
+    legacy?: string;
   };
   version: number;
   /** How often the user said it again (no new version) and when the last time was. */
@@ -818,7 +820,11 @@ export interface MemoryOverview {
   items: MemoryItem[];
   /** Live notes per application; `shared` = about the person, in every application. */
   applications?: Record<string, number>;
+  /** Per status, for the application (or the core) that was asked for. */
   counts: Record<MemoryStatus, number>;
+  /** How many deleted notes the purge of this page removes (the person's own page: of every
+   *  application). */
+  purgeable?: number;
   blocked: number;
   enabled: boolean;
   /** `transitional`: the model-free hashing embedder (search by shared words). */
@@ -1349,6 +1355,9 @@ export interface CoreOverview {
   rules: CoreItem[];
   profile: CoreItem[];
   household: CoreItem[];
+  /** Removed rules and styles, and (for an admin) removed household entries: they can come back. */
+  removed?: CoreItem[];
+  household_removed?: CoreItem[];
   system: CoreSystemRules[];
   /** The latest chats of the program as a new chat reads them: key terms, oldest first. */
   recent: CoreRecentChat[];
