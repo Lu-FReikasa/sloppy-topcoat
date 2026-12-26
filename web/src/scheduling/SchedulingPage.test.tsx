@@ -25,14 +25,15 @@ const node = (name: string, extra: Record<string, unknown> = {}) => ({
   kind: "compute" as const,
   loaded: [],
   models: ["gemma-12b", "qwen-30b"],
+  families: ["family:gemma-12b", "family:qwen-30b"],
   ...extra,
 });
 
 const VIEW: SchedulingView = {
   nodes: [
     node("node-amd", { loaded: ["gemma-12b"] }),
-    node("node-laptop", { models: ["qwen-30b"] }),
-    node("tools-alpha", { kind: "tools", models: [] }),
+    node("node-laptop", { models: ["qwen-30b"], families: ["family:qwen-30b"] }),
+    node("tools-alpha", { kind: "tools", models: [], families: [] }),
   ],
   paused_until: null,
   embedding_model: "",
@@ -77,6 +78,7 @@ const TABLE: ApplicationsView = {
     check: { model: null, node: null, reason: "" },
     api: { model: null, node: null, reason: "requests name their model", why: "made_up" },
   },
+  house_rows: [],
 };
 
 function api(
@@ -171,6 +173,24 @@ describe("the table of programs", () => {
     });
   });
 
+  it("adds a model in any version and shows it by its name", async () => {
+    const a = api();
+    await shown(a);
+    const row = within(screen.getByTestId("row-chat"));
+    fireEvent.change(row.getByLabelText(/^Zu .*Chat: Modelle.* hinzufügen/), {
+      target: { value: "family:qwen-30b" },
+    });
+    expect(
+      within(row.getByTestId("row-chat-models")).getByText("qwen-30b (jede Fassung)"),
+    ).toBeTruthy();
+    expect(row.queryByRole("status")).toBeNull(); // the row's machines have it
+    fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(a.putApplications).toHaveBeenCalled());
+    expect(a.putApplications.mock.calls[0]![0].chat).toMatchObject({
+      models: ["family:qwen-30b"],
+    });
+  });
+
   it("moves an entry by keyboard and removes one", async () => {
     const a = api();
     await shown(a);
@@ -200,6 +220,24 @@ describe("the table of programs", () => {
     expect(a.putApplications.mock.calls[0]![0].chat).toEqual({
       priority: "low",
     });
+  });
+
+  it("says what a row cannot decide while a node has a house model", async () => {
+    const all = { research: { models: ["gemma-12b"], nodes: ["node-amd", "all"] }, chat: { nodes: ["all"] } };
+    const table = { ...TABLE, rows: all, house_rows: ["chat", "research", "background"] };
+    await shown(api({ getApplications: vi.fn().mockResolvedValue(table) }));
+    const text = (key: string) => screen.getByTestId(`row-${key}`).textContent;
+    expect(text("research")).toContain("entscheiden diese Modelle gerade nicht");
+    expect(text("research")).toContain("wirkt nicht, solange ein Node ein Hausmodell hat");
+    expect(text("chat")).toContain("entscheiden diese Modelle gerade nicht");
+    expect(text("chat")).not.toContain("solange ein Node ein Hausmodell hat");
+    // a flow works for an application, so only those rows speak of flows
+    expect(text("chat")).toContain("welche Hausmodelle ein Flow");
+    expect(text("background")).toContain("entscheiden diese Modelle gerade nicht");
+    expect(text("background")).not.toContain("Flow");
+    // the hub says which rows: one with only machines without a house model decides itself
+    expect(text("check")).not.toContain("Hausmodell");
+    expect(text("api")).not.toContain("Hausmodell");
   });
 
   it("offers 'same as the answer' to the second look and not to a program", async () => {
@@ -268,7 +306,7 @@ describe("the rules that stay", () => {
       target: { value: "bge-m3-q8_0" },
     });
     fireEvent.click(
-      screen.getByRole("button", { name: "Einbettungsmodell speichern" }),
+      screen.getByRole("button", { name: "Embedding-Modell speichern" }),
     );
     await waitFor(() => expect(a.putScheduling).toHaveBeenCalledTimes(1));
     expect(a.putScheduling.mock.calls[0]![0]).toEqual({
@@ -344,6 +382,9 @@ describe("helpers", () => {
       [],
     );
     expect(problemsOf({ models: ["gemma-12b"] }, nodes)).toEqual([]);
+    expect(
+      problemsOf({ models: ["family:gemma-12b", "family:gone"], nodes: ["node-amd"] }, nodes),
+    ).toEqual(["family:gone"]);
     // the model of the answer is not a name to look for, and a tools machine has no models
     expect(problemsOf({ models: ["same_as_answer"], nodes: ["tools-alpha"] }, nodes)).toEqual([]);
   });

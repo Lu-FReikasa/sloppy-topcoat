@@ -12,7 +12,7 @@ from topcoat_hub.blocks import service
 from topcoat_hub.blocks.engine import BlockFailure
 from topcoat_hub.gateway import CUT, GatewayError
 from topcoat_hub.model_resolver import ModelResolver
-from topcoat_hub.node_policy import NodePolicy
+from topcoat_hub.node_policy import AppRow, NodePolicy
 
 OK = {"choices": [{"message": {"content": "ok"}}]}
 
@@ -103,6 +103,17 @@ async def test_a_light_role_goes_to_the_fast_reader_a_code_role_to_a_big_model()
     # only the code role holds its model between steps (Gateway.hold): the reader must not keep
     # the big model's node from loading it
     assert gw.held == [("node-tower", "big-35b")]
+
+
+@pytest.mark.asyncio
+async def test_a_family_in_the_work_row_keeps_its_quantisations_and_drops_the_rest() -> None:
+    policy = NodePolicy(
+        house={"node-desk": "small-9b-Q8_0", "node-tower": "Big-35B-IQ4_XS"},
+        applications={"project": AppRow(models=("family:big-35b",))},
+    )
+    gw = Gateway(policy, [OK])
+    assert await ports(gw).ask(MSGS, None, 100, 0.0, role="author") == ("ok", "Big-35B-IQ4_XS")
+    assert gw.sent == ["Big-35B-IQ4_XS@node-tower"]
 
 
 @pytest.mark.asyncio

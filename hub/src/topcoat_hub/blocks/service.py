@@ -258,9 +258,8 @@ class HubBlockPorts:
         chain = [(n, m) for n, m in entries if n != without]
         if not light:
             row = self.gateway.policy.applications.get(key)
-            strong = set(row.models) if row is not None else set()
-            if strong:
-                chain = [(n, m) for n, m in chain if m in strong] or chain
+            if row is not None and row.models:
+                chain = [(n, m) for n, m in chain if row.names(m)] or chain
         if not chain:
             return None
         found = await node_chain.pick(self.gateway, chain)

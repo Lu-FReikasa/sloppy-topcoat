@@ -271,7 +271,8 @@ background, and the agent prepares a **proper hand-over** instead of forwarding 
    is not handed over, only the dossier.
 4. **Result.** A **summary** arrives in the inbox, marked with the application it comes from; the
    person may open the application for the details. The receiving agent writes the summary and
-   keeps sensitive details out of it.
+   keeps sensitive details out of it. The item belongs to the Akte the turns are filed in that the
+   dossier was written from: a confidential one if any of them is, else the last one.
 5. **Structural guard.** The agent's care is not the only protection: a result stays an item of
    the receiving application and does **not** enter the sending application's memory or context
    unless the person pins it. Separation holds even when a model slips.

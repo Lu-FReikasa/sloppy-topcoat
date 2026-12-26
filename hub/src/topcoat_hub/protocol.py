@@ -150,6 +150,7 @@ DEFAULT_ACTIONS = [
     "node.update",
     "models.send",
     "models.receive",
+    "models.cancel_transfer",
 ]
 DEFAULT_IDLE_TTL_SECONDS = 1800
 # a fill load (D135) holds the whole card: it goes after 5 minutes unused, not 30 (node default too)

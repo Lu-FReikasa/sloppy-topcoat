@@ -13,7 +13,7 @@ from sqlalchemy import create_engine, text
 
 from tests.conftest import AUTH, TEST_DB_URL
 from tests.fakenode import FakeNode, eventually, pair
-from tests.test_dev_workshop import TOKEN, _schema, dev_inventory
+from tests.test_dev_workshop import DIFF, TOKEN, _schema, dev_inventory
 from tests.test_tools import set_config
 from tests.users import make_user
 
@@ -412,3 +412,25 @@ def test_a_dev_node_is_paired_with_the_workshop_steps(client: TestClient) -> Non
     config = cfg.get("config") or cfg.get("desired_config") or {}
     assert "workshop.manage" in config["allowed_actions"]
     assert {"workshop.create", "repo.branches", "repo.commit"} <= set(config["capabilities"])
+
+
+def test_a_push_is_read_on_the_node_the_repository_lives_on(client: TestClient, connect) -> None:
+    """With two development nodes the card holds the change of the repository's own node, not of
+    the first one that can push."""
+    client.app.state.settings.proposals_enabled = True
+    try:
+        nodes = dict(dev_node(client, connect, name) for name in ("dev-alpha", "dev-beta"))
+        for node in nodes.values():
+            node.capability_answers["repo.diff"] = DIFF
+        for i, home in enumerate(nodes):
+            body = {"name": f"notes-{i}", "node_id": home}
+            assert client.post("/api/dev/repos/local", headers=AUTH, json=body).status_code == 201
+            r = client.post(
+                f"/api/dev/repos/notes-{i}/push-proposal", headers=AUTH, json={"message": "Add it"}
+            )
+            assert r.status_code == 200, r.text
+            asked = {n for n, node in nodes.items() if node.capability_calls}
+            assert asked == {home}
+            nodes[home].capability_calls.clear()
+    finally:
+        client.app.state.settings.proposals_enabled = False
