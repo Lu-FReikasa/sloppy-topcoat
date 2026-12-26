@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ApiClient } from "../api/client";
 import { jsonResponse, mockFetch } from "../test/mockFetch";
+import { announcePolicyReplaced } from "./policyReplaced";
 import { PoolsPanel } from "./PoolsPanel";
 
 const model = (name: string, available = true) => ({
@@ -10,6 +11,8 @@ const model = (name: string, available = true) => ({
   available,
   kinds: ["chat"],
   kinds_source: "detected" as const,
+  kinds_found: ["chat"],
+  kinds_found_source: "detected" as const,
   size_mb: 4096,
   tps: name === "big" ? 33.1 : null,
   tags: name === "big" ? ["chat", "26B", "moe"] : ["chat", "4B", "small"],
@@ -223,23 +226,70 @@ describe("PoolsPanel", () => {
     });
   });
 
-  it("sets the kind of a model by hand", async () => {
+  it("sets several kinds of a model by hand, starting from what the hub found", async () => {
     const { api, mock } = setup();
     render(<PoolsPanel api={api} />);
-    fireEvent.change(await screen.findByLabelText("small: Art"), {
-      target: { value: "embedding" },
-    });
+    const kind = await screen.findByLabelText<HTMLSelectElement>("small: Art");
+    fireEvent.change(kind, { target: { value: "manual" } });
+    const byHand = within(screen.getByRole("group", { name: "small: von Hand gesetzt" }));
+    expect(byHand.getByLabelText<HTMLInputElement>("Chat").checked).toBe(true);
+    fireEvent.click(byHand.getByLabelText("Bild"));
     fireEvent.click(screen.getByRole("button", { name: "Pools speichern" }));
-    await waitFor(() =>
-      expect(
-        mock.calls.some((c) => c.url === "/api/scheduling/model-kinds"),
-      ).toBe(true),
-    );
-    expect(
-      mock.calls.find((c) => c.url === "/api/scheduling/model-kinds")?.body,
-    ).toEqual({
-      model_kinds: { small: ["embedding"] },
+    const sent = () => mock.calls.find((c) => c.url === "/api/scheduling/model-kinds");
+    await waitFor(() => expect(sent()).toBeTruthy());
+    expect(sent()?.body).toEqual({ model_kinds: { small: ["chat", "vision"] } });
+  });
+
+  it("names what the hub found beside a kind set by hand", async () => {
+    const byHand = { ...model("small"), kinds: ["embedding"], kinds_source: "manual", kinds_found_source: "gguf" };
+    const mock = mockFetch({
+      "GET /api/scheduling/pools": { default_model: "", nodes: [{ ...NO_MODELS, models: [byHand] }] },
     });
+    render(<PoolsPanel api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} />);
+    const kind = await screen.findByLabelText<HTMLSelectElement>("small: Art");
+    expect(kind.value).toBe("manual");
+    expect(kind.options[0]?.textContent).toBe("aus der Datei: Chat");
+  });
+
+  it("refuses to save what the hub would read as something else, before anything is sent", async () => {
+    const { api, mock } = setup();
+    render(<PoolsPanel api={api} />);
+    const save = () => fireEvent.click(screen.getByRole("button", { name: "Pools speichern" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Alle aus" }));
+    save();
+    expect(screen.getByRole("alert").textContent).toContain("node-nvidia: Kein Modell ist an");
+    fireEvent.click(screen.getByRole("button", { name: "Alle an" }));
+    const limit = screen.getByLabelText("node-nvidia: Höchstens so viele Modelle gleichzeitig geladen");
+    for (const bad of ["0", "17", "two"]) {
+      fireEvent.change(limit, { target: { value: bad } });
+      save();
+      expect(screen.getByRole("alert").textContent).toContain("eine Zahl von 1 bis 16");
+    }
+    fireEvent.change(limit, { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("small: Art"), { target: { value: "manual" } });
+    fireEvent.click(within(screen.getByRole("group", { name: "small: von Hand gesetzt" })).getByLabelText("Chat"));
+    save();
+    expect(screen.getByRole("alert").textContent).toContain("small: Hake mindestens eine Art an");
+    expect(mock.calls.some((c) => c.method === "PUT")).toBe(false);
+  });
+
+  it("shows what is stored after the policy was replaced, so a save does not write the old view", async () => {
+    let limit: number | null = 3;
+    const mock = mockFetch({
+      "GET /api/scheduling/pools": () =>
+        jsonResponse({ default_model: "", nodes: [{ ...NO_MODELS, max_loaded: limit, models: [model("big")] }] }),
+    });
+    render(<PoolsPanel api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} />);
+    const field = await screen.findByLabelText<HTMLInputElement>(
+      "node-files: Höchstens so viele Modelle gleichzeitig geladen",
+    );
+    fireEvent.change(field, { target: { value: "50" } });
+    fireEvent.click(screen.getByRole("button", { name: "Pools speichern" }));
+    expect(screen.getByRole("alert")).toBeTruthy();
+    limit = null;
+    act(() => announcePolicyReplaced());
+    await waitFor(() => expect(field.value).toBe(""));
+    expect(screen.queryByRole("alert")).toBeNull(); // it was about the value that is gone
   });
 
   it("shows the speed measured in real answers, only where there is one", async () => {
@@ -252,6 +302,8 @@ describe("PoolsPanel", () => {
   it("proves a model on a node and shows what the probes found", async () => {
     const { api, mock } = setup();
     render(<PoolsPanel api={api} />);
+    // a change that is not saved yet stays through the test
+    fireEvent.click(await screen.findByLabelText("node-nvidia: small verfügbar"));
     fireEvent.click(
       await screen.findByRole("button", { name: "node-nvidia: big Prüfen" }),
     );
@@ -271,6 +323,21 @@ describe("PoolsPanel", () => {
         "Werkzeugaufruf: ja · Einbettung: nein",
       ),
     );
+    expect(screen.getByLabelText<HTMLInputElement>("node-nvidia: small verfügbar").checked).toBe(false);
+  });
+
+  it("offers no test for a model that is not saved as available: the hub refuses it", async () => {
+    const mock = mockFetch({
+      "GET /api/scheduling/pools": {
+        default_model: "",
+        nodes: [{ ...NO_MODELS, restricted: true, models: [model("big"), model("small", false)] }],
+      },
+    });
+    render(<PoolsPanel api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} />);
+    const probe = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
+    await screen.findByText("node-files");
+    expect(probe("node-files: big Prüfen").disabled).toBe(false);
+    expect(probe("node-files: small Prüfen").disabled).toBe(true);
   });
 
   it("sends no pool for a node where every model is on", async () => {

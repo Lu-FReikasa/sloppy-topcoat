@@ -238,6 +238,14 @@ describe("ReleasesPage", () => {
     expect(within(detail).getByText("linux/amd64")).toBeTruthy();
   });
 
+  it("writes sizes the German way in German", async () => {
+    await i18n.changeLanguage("de");
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: /0\.3\.0/ }));
+    expect(await screen.findByText("3,0 MB")).toBeTruthy();
+    expect(screen.queryByText("3.0 MB")).toBeNull();
+  });
+
   it("shows why a build failed", async () => {
     open(
       fakeApi(

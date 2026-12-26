@@ -86,8 +86,8 @@
             "en": "Earlier lines",
             "de": "Frühere Zeilen"
           },
-          "en": "Adds up to 400 lines before the first one shown. It is there when the assistant opened a place further down. In files with long lines, some are missing then and the line numbers no longer fit.",
-          "de": "Ergänzt bis zu 400 Zeilen vor der ersten gezeigten. Den Knopf gibt es, wenn der Assistent eine Stelle weiter unten geöffnet hat. Bei Dateien mit langen Zeilen fehlen danach einige, und die Zeilennummern stimmen nicht mehr."
+          "en": "Adds up to 400 lines before the first one shown, fewer if they are long. The button is there when the assistant opened a place further down.",
+          "de": "Ergänzt bis zu 400 Zeilen vor der ersten gezeigten, bei langen Zeilen weniger. Den Knopf gibt es, wenn der Assistent eine Stelle weiter unten geöffnet hat."
         },
         {
           "key": "files.later",
@@ -95,8 +95,8 @@
             "en": "More lines",
             "de": "Weitere Zeilen"
           },
-          "en": "Adds the next lines, up to 400 at a time. The button is there as long as the file goes on. In files with long lines, a line or two is missing where the parts meet.",
-          "de": "Ergänzt die nächsten Zeilen, höchstens 400 auf einmal. Den Knopf gibt es, solange die Datei weitergeht. Bei Dateien mit langen Zeilen fehlen dort, wo die Teile zusammenstoßen, ein bis zwei Zeilen."
+          "en": "Adds the next lines, up to 400 at a time, fewer if they are long. The button is there as long as the file goes on.",
+          "de": "Ergänzt die nächsten Zeilen, höchstens 400 auf einmal, bei langen Zeilen weniger. Den Knopf gibt es, solange die Datei weitergeht."
         }
       ]
     }

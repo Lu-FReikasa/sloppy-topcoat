@@ -17,6 +17,7 @@ class NodeCapabilities(Answer):
     offered: list[dict[str, Any]]  # the capability descriptions of the node's last inventory
     enabled: list[str]
     usable: list[str]
+    named_only: list[str]  # offered, but not covered by a grant for "*"
     grants: list[str]
 
 

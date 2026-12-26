@@ -433,6 +433,7 @@ export function ProjectPage({
             )}
             <TemplatesPage
               api={api}
+              ablagen={ablagen(projects ?? [])}
               zone={zone}
               tick={tick}
               onError={fail}

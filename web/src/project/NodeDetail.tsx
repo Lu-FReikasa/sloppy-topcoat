@@ -389,6 +389,7 @@ export function NodeDetail({
           key={node.revision}
           api={api}
           nodeId={node.id}
+          isAdmin={isAdmin}
           open={hasSubtasks(node, nodes)}
           onChanged={onChanged}
         />

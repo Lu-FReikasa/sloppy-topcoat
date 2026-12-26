@@ -24,7 +24,16 @@ from topcoat_hub.auth import CurrentUser, api_user, require_admin
 from topcoat_hub.db import get_db
 from topcoat_hub.models import Node, NodeInventory, User
 from topcoat_hub.services import services
-from topcoat_hub.tools import ALL, Caller, ToolError, ToolService, enabled, offered, usable
+from topcoat_hub.tools import (
+    ALL,
+    NAMED_ONLY_PREFIXES,
+    Caller,
+    ToolError,
+    ToolService,
+    enabled,
+    offered,
+    usable,
+)
 
 router = APIRouter(prefix="/api")
 
@@ -70,6 +79,7 @@ async def node_capabilities(
         "node": {"id": str(node.id), "name": node.name, "roles": node.config.get("roles", [])},
         "offered": list(off.values()),
         "enabled": enabled(node.config),
+        "named_only": [n for n in off if n.startswith(NAMED_ONLY_PREFIXES)],
         "usable": usable(caller, grants, node.config, inventory),
         "grants": sorted(grants),
     }

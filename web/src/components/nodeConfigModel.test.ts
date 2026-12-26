@@ -154,6 +154,18 @@ describe("formProblems", () => {
     expect(formProblems({ ...form, llamacppRelease: "b11223" })).toEqual([]);
   });
 
+  it("takes a model with a context length and a placement, but not twice in one list or without a name", () => {
+    const form = formFromConfig(CONFIG);
+    const place = { backend: "cpu", layersMode: "fit", layers: 0, moeLayers: null, noHost: false, kvCacheType: "" } as const;
+    form.contexts = [{ model: "a", length: 8192 }];
+    form.backends = [{ model: "a", ...place }];
+    expect(formProblems(form)).toEqual([]);
+    form.contexts = [{ model: "a", length: 8192 }, { model: "a ", length: 4096 }];
+    expect(formProblems(form)).toEqual(["duplicate:a"]);
+    form.contexts = [{ model: " ", length: 8192 }];
+    expect(formProblems(form)).toEqual(["emptyModel"]);
+  });
+
   it("flags a malformed release, a model named twice and an empty rule", () => {
     const form = formFromConfig(CONFIG);
     form.llamacppRelease = "11223";
@@ -181,7 +193,28 @@ describe("restartNeeded", () => {
     ).toBe(true);
   });
 
+  it("is true for the llama.cpp release, the threads and the VRAM margin", () => {
+    for (const patch of [{ llamacppRelease: "b11223" }, { threads: 7 }, { vramMarginMb: 512 }])
+      expect(restartNeeded(CONFIG, applyForm(CONFIG, { ...formFromConfig(CONFIG), ...patch }))).toBe(true);
+  });
+
+  it("is false when only the order of a placement's keys differs, or a value that says nothing", () => {
+    // the hub's database sorts the keys by length; the form writes them in its own order
+    const stored = {
+      ...CONFIG,
+      runner: {
+        ...CONFIG.runner,
+        memory_guard: { mode: "refuse", reserve_mb: 0 },
+        model_backends: { a: { backend: "cuda", no_host: false, n_cpu_moe: 4, gpu_layers: 20, cpu_tensors: ["x"] } },
+      },
+    };
+    const saved = (patch: object) => applyForm(stored, { ...formFromConfig(stored), ...patch });
+    expect(restartNeeded(stored, saved({ cooldownSeconds: 90 }))).toBe(false);
+    const placed = formFromConfig(stored).backends.map((b) => ({ ...b, layers: 21 }));
+    expect(restartNeeded(stored, saved({ backends: placed }))).toBe(true);
+  });
+
   it("is false for a change that the runner picks up without a restart", () => {
-    expect(restartNeeded(CONFIG, applyForm(CONFIG, { ...formFromConfig(CONFIG), threads: 8 }))).toBe(false);
+    expect(restartNeeded(CONFIG, applyForm(CONFIG, { ...formFromConfig(CONFIG), parallel: 2 }))).toBe(false);
   });
 });
