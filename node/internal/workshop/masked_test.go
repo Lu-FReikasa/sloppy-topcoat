@@ -192,7 +192,7 @@ func TestDiffLinesLookAsInTheFile(t *testing.T) {
 
 func TestSearchCutsAVeryLongLineBetweenWords(t *testing.T) {
 	line := "Bearer " + strings.Repeat("a", searchMaskBytes-30) + " word https://u:" + strings.Repeat("b", 60) + "@h/"
-	if text, n := maskedLine([]string{line}, 1); text != "Bearer «masked:token» word …" || n != 1 {
+	if text, n := maskedLine("run.log", []string{line}, 1); text != "Bearer «masked:token» word …" || n != 1 {
 		t.Fatalf("%q (%d)", text, n)
 	}
 }
