@@ -6982,6 +6982,18 @@
       ],
       "title": "Identifier"
      },
+     "parent_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Parent Id"
+     },
      "start_at": {
       "anyOf": [
        {
