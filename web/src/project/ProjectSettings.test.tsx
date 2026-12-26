@@ -219,11 +219,15 @@ describe("templates", () => {
     fireEvent.change(screen.getByLabelText("The earliest date falls on"), {
       target: { value: "2026-11-02T09:00" },
     });
+    fireEvent.change(screen.getByLabelText("In area"), {
+      target: { value: "p1" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Create the case" }));
     await waitFor(() =>
       expect(api.createProjectFromTemplate).toHaveBeenCalledWith("tpl1", {
         title: "Release 2",
         start_at: "2026-11-02T09:00:00+01:00",
+        parent_id: "p1",
       }),
     );
     // the new project opens

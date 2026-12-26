@@ -18,8 +18,8 @@ const GIB = 1024 * 1024;
 
 const nodes = [
   source,
-  makeNode({ id: "n2", name: "node-amd", disk_free_mb: 100 * 1024 }),
-  makeNode({ id: "n3", name: "node-small", disk_free_mb: 1024 }),
+  makeNode({ id: "n2", name: "node-amd", disk_free_mb: 100 * 1024, models: [] }),
+  makeNode({ id: "n3", name: "node-small", disk_free_mb: 1024, models: [] }),
   makeNode({ id: "n4", name: "node-off", state: "offline", connected: false }),
   makeNode({ id: "n5", name: "node-denied", allowed_actions: ["models.load"] }),
 ];
@@ -51,12 +51,15 @@ function setupDialog(move: boolean, create: unknown = row()) {
 }
 
 describe("targetProblem", () => {
-  it("checks state, allowed actions and free space (size + 1 GiB)", () => {
-    expect(targetProblem(nodes[3]!, 1)).toBe("offline");
-    expect(targetProblem(nodes[4]!, 1)).toBe("noAction");
-    expect(targetProblem(makeNode({ disk_free_mb: 1500 }), 1 * GIB * 1024 * 1.2 / 1024)).toBeNull();
-    expect(targetProblem(nodes[2]!, 4_500_000_000)).toBe("noSpace");
-    expect(targetProblem(makeNode(), 4_500_000_000)).toBeNull(); // free space unknown
+  it("checks state, allowed actions, the name and free space (size + 1 GiB)", () => {
+    const empty = (free?: number) => makeNode({ models: [], disk_free_mb: free });
+    expect(targetProblem(nodes[3]!, 1, "x")).toBe("offline");
+    expect(targetProblem(nodes[4]!, 1, "x")).toBe("noAction");
+    expect(targetProblem(empty(1500), 1 * GIB * 1024 * 1.2 / 1024, "x")).toBeNull();
+    expect(targetProblem(nodes[2]!, 4_500_000_000, "x")).toBe("noSpace");
+    expect(targetProblem(empty(), 4_500_000_000, "x")).toBeNull(); // free space unknown
+    expect(targetProblem(makeNode(), 1, "qwen-7b")).toBe("exists");
+    expect(targetProblem(makeNode(), 1, "qwen-7b-copy")).toBeNull();
   });
 });
 
@@ -84,6 +87,25 @@ describe("TransferDialog", () => {
       model: "qwen-7b",
       target_name: "neu",
     });
+  });
+
+  it("does not offer a node that has the model, unless the copy gets another name", async () => {
+    const holder = makeNode({ id: "n6", name: "node-holder" });
+    const mock = mockFetch({ "GET /api/nodes": [...nodes, holder], "POST /api/model-transfers": row() });
+    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    render(<TransferDialog api={api} node={source} model={model} onClose={vi.fn()} />);
+    const radio = (await screen.findByLabelText(/node-holder/)) as HTMLInputElement;
+    expect(radio.disabled).toBe(true);
+    expect(screen.getByText("hat schon ein Modell mit diesem Namen")).toBeTruthy();
+    const name = screen.getByLabelText(/Name auf dem Ziel/);
+    const submit = screen.getByRole("button", { name: "Kopieren" }) as HTMLButtonElement;
+    fireEvent.change(name, { target: { value: "zweite" } });
+    expect(radio.disabled).toBe(false);
+    fireEvent.click(radio);
+    expect(submit.disabled).toBe(false);
+    // the name goes back to one the picked node has: nothing to send
+    fireEvent.change(name, { target: { value: "" } });
+    expect(submit.disabled).toBe(true);
   });
 
   it("requires explicit confirmation for a move", async () => {
@@ -216,6 +238,15 @@ describe("TransferList", () => {
     expect(await screen.findByText("abgebrochen")).toBeTruthy();
     expect(mock.calls.some((c) => c.url === "/api/model-transfers/t1/cancel")).toBe(true);
     expect(screen.queryByRole("button", { name: "Abbrechen" })).toBeNull();
+  });
+
+  it("says when a canceled transfer could not be stopped on every node", async () => {
+    setupList([
+      row({ status: "canceled", error_code: "canceled", error: "canceled, but not stopped on: node-amd" }),
+      row({ id: "t2", model: "small", status: "canceled", error_code: "canceled", error: null }),
+    ]);
+    expect(await screen.findByText(/nicht jeder Node hat davon erfahren/)).toBeTruthy();
+    expect(screen.getByText("Die Übertragung wurde abgebrochen.")).toBeTruthy();
   });
 
   it("explains no_route and shows incoming transfers", async () => {
