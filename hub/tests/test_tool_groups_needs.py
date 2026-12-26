@@ -1,3 +1,6 @@
+import re
+from pathlib import Path
+
 from topcoat_hub import tool_groups
 
 
@@ -49,3 +52,12 @@ def test_a_question_about_repo_files_may_use_the_workshop_unless_it_is_switched_
     assert not tool_groups.may_use_workshop("Wie spät ist es?", None)
     assert not tool_groups.may_use_workshop(ask, {"nodes": None, "groups": ["docker"]})
     assert tool_groups.may_use_workshop(ask, {"nodes": None, "groups": ["workshop"]})
+
+
+def test_the_forms_offer_every_group_that_has_tools() -> None:
+    """The application and the profile form list the groups of the hub (all but the internet, which
+    has its own switch), in its order; one that is missing there could be neither ticked nor taken
+    away."""
+    src = (Path(__file__).parents[2] / "web/src/layout/groups.ts").read_text(encoding="utf-8")
+    listed = src.split("TOOL_GROUPS: readonly string[] = [", 1)[1].split("]", 1)[0]
+    assert re.findall(r'"(\w+)"', listed) == [k for k in tool_groups.KEYS if k != tool_groups.WEB]

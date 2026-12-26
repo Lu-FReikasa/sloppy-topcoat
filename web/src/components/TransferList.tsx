@@ -172,7 +172,9 @@ function TransferItem({
 
   let problem: string | null = null;
   if (tr.error_code) {
-    const key = `transfer.errorCode.${tr.error_code}`;
+    // a canceled transfer with a message: the hub could not tell every node to stop
+    const code = tr.status === "canceled" && tr.error ? "canceledNotStopped" : tr.error_code;
+    const key = `transfer.errorCode.${code}`;
     problem = i18n.exists(key) ? t(key) : tr.error || tr.error_code;
   } else if (tr.error) {
     problem = tr.error;

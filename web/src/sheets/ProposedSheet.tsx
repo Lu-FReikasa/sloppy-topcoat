@@ -4,6 +4,7 @@ import type { ApiClient } from "../api/client";
 import { hubEvents, type HubEvents } from "../data/hubEvents";
 import { describeError, toActionError } from "../errors";
 import { sheetsHref } from "../route";
+import { showDirections } from "../shell/directionMarks";
 import { ProposalCard } from "../shell/ProposalCard";
 import { ChangeView } from "./ChangeView";
 import type { ProposedSheet as Proposed } from "./types";
@@ -62,7 +63,7 @@ export function ProposedSheet({
     );
   if (!seen) return <p className="muted">{t("sheets.loading")}</p>;
   return (
-    <article className="sheet sheet-proposed" data-testid="sheet-proposed">
+    <article ref={showDirections} className="sheet sheet-proposed" data-testid="sheet-proposed">
       <header className="sheet-head">
         <h2 className="sheet-name">{seen.title}</h2>
         <p className="sheet-proposed-mark" role="status">

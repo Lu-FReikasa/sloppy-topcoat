@@ -39,12 +39,22 @@ func waitNodeState(t *testing.T, hc *hubConn, state string) {
 	})
 }
 
+// waitSampleAfterNow waits for a yield step that began after this call. A step lists the loaded
+// models first and samples the input after that, so one that is under way now may still count the
+// models from before: its sample is the next one, and the one after that belongs to a new step.
+func waitSampleAfterNow(t *testing.T, w *fake.World) {
+	t.Helper()
+	n := w.ActivitySamples()
+	eventually(t, "a yield step that began after now", func() bool { return w.ActivitySamples() >= n+2 })
+}
+
 func TestTheNodePausesForInputAndContinuesWhenTheUserIsGone(t *testing.T) {
 	h, hc := yieldSetup(t, yieldConfig(""))
 	h.world.SetInputIdle(time.Hour, true) // nobody there
 	if res := hc.action(t, "models.load", `{"model":"fake-llm-3b-q8"}`); !res.OK {
 		t.Fatalf("load: %+v", res.Error)
 	}
+	waitSampleAfterNow(t, h.world)
 
 	h.world.SetInputIdle(0, true) // a key was pressed
 	d := hc.waitEvent(t, protocol.EventPaused)

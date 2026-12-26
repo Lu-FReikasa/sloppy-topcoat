@@ -15,6 +15,7 @@ from dataclasses import replace
 from datetime import datetime
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import app_scope, chat, screen_reads, tool_groups, work_repo
@@ -47,7 +48,7 @@ from topcoat_hub.message_tools import MESSAGES_NODE_ID, MessageTools
 from topcoat_hub.model_downloads import MODELS_NODE_ID, DownloadsService
 from topcoat_hub.model_fit_tool import CAPABILITY as FIT_CAPABILITY
 from topcoat_hub.model_fit_tool import FitService
-from topcoat_hub.models import AgentTask
+from topcoat_hub.models import AgentTask, User
 from topcoat_hub.project_store import APPLICATION
 from topcoat_hub.project_tools import PROJECT_NODE_ID, ProjectTools
 from topcoat_hub.sheet_tools import SHEETS_NODE_ID, SheetTools
@@ -702,14 +703,26 @@ class AgentService:
         self, user: CurrentUser, application: str | None, scope: dict[str, Any] | None
     ) -> dict[str, Any] | None:
         """The scope of a task that works for a program, narrowed to that program's tool ceiling
-        (app_scope.py). Done here, where every task starts, so that no way of starting one
-        (a request from a project, the planner, a revision, the API) can forget it: a Research
-        task that got every tool of every machine filled a 16k context with tool definitions.
+        (app_scope.py); a task of no such program (the task box, a Sheets run, which also reads the
+        notes) is narrowed to what the person's profile leaves. Done here, where every task starts,
+        so that no way of starting one (a request from a project, the planner, a revision, the API)
+        can forget it: a Research task that got every tool of every machine filled a 16k context
+        with tool definitions.
         The ceiling only removes; a scope that is narrower stays as it is."""
-        if application not in CEILING_APPLICATIONS:
-            return scope
         async with self.sessionmaker() as db:
-            limit = await app_scope.ceiling(db, user, application)
+            return await self._narrowed(db, user, application, scope)
+
+    @staticmethod
+    async def _narrowed(
+        db: AsyncSession, user: CurrentUser, application: str | None, scope: dict[str, Any] | None
+    ) -> dict[str, Any] | None:
+        limit = (
+            await app_scope.ceiling(db, user, application)
+            if application in CEILING_APPLICATIONS
+            else await app_scope.of_profile(db, user)
+        )
+        if limit is None:
+            return scope
         settled = tool_groups.clean_scope(scope) or {
             "nodes": None,
             "groups": None,
@@ -779,6 +792,14 @@ class AgentService:
                 raise AgentError(
                     429, "too_many_tasks", "too many tasks are running; wait or cancel one"
                 )
+            # what the person may use now, not when the task began; the role from the account, since
+            # the hub also continues tasks by itself
+            role = await db.scalar(select(User.role).where(User.id == user.uuid))
+            narrowed = await self._narrowed(
+                db, replace(user, role=role or "user"), task.application, task.scope
+            )
+            if narrowed is not None:  # next to the marks and the project the scope also holds
+                task.scope = {**(task.scope or {}), **narrowed}
             await store.add_step(
                 task,
                 "observation",

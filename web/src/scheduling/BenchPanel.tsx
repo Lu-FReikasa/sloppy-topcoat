@@ -120,6 +120,8 @@ export function BenchPanel({ api }: { api: ApiClient }) {
     };
   };
 
+  const work = (fn: string) => t(`bench.function.${fn}`, fn);
+
   const line = (r: BenchRun) => {
     const names = { model: r.model, node: r.node };
     if (r.status === "running")
@@ -292,16 +294,16 @@ export function BenchPanel({ api }: { api: ApiClient }) {
                         if (v) {
                           return inUse === v ? (
                             <span key={fn} className="muted small">
-                              {t("bench.inUse", { function: fn })}{" "}
+                              {t("bench.inUse", { function: work(fn) })}{" "}
                             </span>
                           ) : (
                             <button
                               key={fn}
                               type="button"
                               onClick={() => void applySetting(m, fn, v)}
-                              aria-label={`${row}: ${t("bench.useFor", { function: fn })}`}
+                              aria-label={`${row}: ${t("bench.useFor", { function: work(fn) })}`}
                             >
-                              {t("bench.useFor", { function: fn })}
+                              {t("bench.useFor", { function: work(fn) })}
                             </button>
                           );
                         }
@@ -310,9 +312,9 @@ export function BenchPanel({ api }: { api: ApiClient }) {
                             key={fn}
                             type="button"
                             onClick={() => void applySetting(m, fn, null)}
-                            aria-label={`${row}: ${t("bench.giveBack", { function: fn })}`}
+                            aria-label={`${row}: ${t("bench.giveBack", { function: work(fn) })}`}
                           >
-                            {t("bench.giveBack", { function: fn })}
+                            {t("bench.giveBack", { function: work(fn) })}
                           </button>
                         ) : null;
                       });

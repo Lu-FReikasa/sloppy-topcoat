@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiClient } from "../api/client";
+import i18n from "../i18n";
 import { usePreviewTheme } from "./preview";
 import { LAYOUT_KINDS, type ThemeManifest } from "./theme";
 import { ThemeWorkshop } from "./ThemeWorkshop";
@@ -141,6 +142,82 @@ describe("the theme workshop", () => {
   });
 });
 
+describe("what the workshop files and takes back", () => {
+  const say = (text: string) =>
+    fireEvent.change(screen.getByRole("textbox", { name: "Deine Nachricht" }), { target: { value: text } });
+  const back = () => screen.getByRole("button", { name: "Zurück" }) as HTMLButtonElement;
+  const name = () => screen.getByLabelText("Name des Themes") as HTMLInputElement;
+  const filed = async (api: ReturnType<typeof setup>) => {
+    fireEvent.click(screen.getByRole("button", { name: "Als Iteration speichern" }));
+    await waitFor(() => expect(api.workshopSave).toHaveBeenCalled());
+    return (api.workshopSave.mock.calls.at(-1)![0] as { steps: { message: string }[] }).steps.map((s) => s.message);
+  };
+
+  it("Enter sends nothing while the model still works, and keeps what was typed", async () => {
+    const api = setup({ workshopTurn: vi.fn(() => new Promise(() => undefined)) });
+    const field = await screen.findByRole("textbox", { name: "Deine Nachricht" });
+    say("dunkler");
+    fireEvent.keyDown(field, { key: "Enter" });
+    await waitFor(() => expect(api.workshopTurn).toHaveBeenCalledTimes(1));
+    say("runder");
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(api.workshopTurn).toHaveBeenCalledTimes(1);
+    expect((field as HTMLTextAreaElement).value).toBe("runder");
+  });
+
+  it("a name, a base, a layout and a taskbar are steps too", async () => {
+    const api = setup();
+    fireEvent.change(await screen.findByLabelText("Name des Themes"), { target: { value: "Nacht" } });
+    fireEvent.change(screen.getByLabelText("Basis"), { target: { value: "leitstand" } });
+    fireEvent.change(screen.getByLabelText("Anordnung"), { target: { value: "rows" } });
+    fireEvent.change(screen.getByLabelText("Taskleiste"), { target: { value: "top" } });
+    expect(await filed(api)).toEqual([
+      "Regler: Name des Themes = Nacht",
+      "Regler: Basis = Leitstand",
+      "Regler: Anordnung = Zeilen",
+      "Regler: Taskleiste = oben",
+    ]);
+  });
+
+  it("Back takes back one step, not one letter, and its line in the history with it", async () => {
+    const api = setup();
+    const bg = await screen.findByLabelText("--bg");
+    for (const v of ["#111111", "#222222", "#333333"]) fireEvent.change(bg, { target: { value: v } });
+    for (const v of ["N", "Na", "Nacht"]) fireEvent.change(name(), { target: { value: v } });
+    fireEvent.click(back());
+    expect(name().value).toBe("Wire");
+    expect(screen.getByTestId("shown").textContent).toBe("--bg: #333333;");
+    // a colour again after Back is a step of its own
+    fireEvent.change(bg, { target: { value: "#444444" } });
+    fireEvent.click(back());
+    expect(screen.getByTestId("shown").textContent).toBe("--bg: #333333;");
+    expect(await filed(api)).toEqual(["Regler: --bg = #333333"]);
+    // what is filed already is not filed again
+    await screen.findByText(/als Iteration 5/);
+    fireEvent.click(back());
+    expect(screen.getByTestId("shown").textContent).toBe("--bg: #f0f0f0;");
+    api.workshopSave.mockClear();
+    expect(await filed(api)).toEqual([]);
+  });
+
+  it("says closing without a movement of its own is at once, and names all lists in the person's language", async () => {
+    setup();
+    const close = (await screen.findByLabelText("Schließen")) as HTMLSelectElement;
+    expect(close.selectedOptions[0]?.textContent).toBe("sofort");
+    expect([...close.options].map((o) => o.textContent)).toEqual(["sofort", "blenden", "gleiten", "flackern", "zoomen"]);
+    const texts = (label: string) => [...(screen.getByLabelText(label) as HTMLSelectElement).options].map((o) => o.textContent);
+    expect(texts("Anordnung")).toContain("Zeilen");
+    expect(texts("Taskleiste")).toContain("unten");
+    expect(texts("Basis")).toEqual(["keine", "Terminal", "Leitstand", "Schreibtisch"]);
+  });
+
+  it("shows a theme without a base as one without", async () => {
+    const { base: _base, ...bare } = START;
+    setup({ workshopStart: vi.fn().mockResolvedValue({ theme: bare, lint: [], from: null }) });
+    expect(((await screen.findByLabelText("Basis")) as HTMLSelectElement).selectedOptions[0]?.textContent).toBe("keine");
+  });
+});
+
 describe("the workshop's contrast button", () => {
   it("shows with the contrast finding and takes the hub's fixed theme", async () => {
     const fixed = { ...START, css: "--bg: #000;\n.dt-titlebar { background: var(--surface); }" };
@@ -278,6 +355,26 @@ describe("the draft the browser keeps", () => {
     open({}, { uiThemes: vi.fn().mockRejectedValue(new Error("offline")) });
     expect((await nameField()).value).toBe("Halb fertig");
     expect(screen.getByText(/Entwurf deines letzten Besuchs/)).toBeTruthy();
+  });
+
+  it("brings the hub's findings back with the draft", async () => {
+    const lint = ["css: the theme is dark (--bg #000), but these rules keep a light background of their own: .x (#ddd)"];
+    const first = open({ themeKey: "wire" }, { workshopStart: vi.fn().mockResolvedValue({ theme: START, lint, from: "wire" }) });
+    fireEvent.change(await nameField(), { target: { value: "Wire 2" } });
+    first.close();
+    open({ themeKey: "wire" });
+    expect((await nameField()).value).toBe("Wire 2");
+    expect(screen.getByRole("button", { name: "Helle Flächen angleichen" })).toBeTruthy();
+  });
+
+  it("names a new theme in the person's language", async () => {
+    await i18n.changeLanguage("en");
+    try {
+      open();
+      expect(((await screen.findByLabelText("Name of the theme")) as HTMLInputElement).value).toBe("New theme");
+    } finally {
+      await i18n.changeLanguage("de");
+    }
   });
 
   it("drops a kept draft after a question and shows the stored theme", async () => {
