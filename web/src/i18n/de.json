@@ -885,6 +885,13 @@
         "archived": "Archiviert",
         "bound": "Seinem Node zugeordnet"
       },
+      "why": {
+        "expired": "Abgelaufen am {{at}}: Ein vorübergehender Zustand bleibt höchstens einen Tag.",
+        "unused": "Selten nützlich ({{useful}} %), nicht mehr verlässlich ({{reliable}} %) und seit {{days}} Tagen nicht gebraucht.",
+        "unconfirmed": "Nur eine Annahme, inzwischen veraltet, und {{days}} Tage nach der Rückfrage hat sie niemand bestätigt.",
+        "bound": "Gehört zum Node {{node}}, den sie nennt.",
+        "noMachine": "Handelt von der Hardware eines Geräts, nennt aber keines, das der Hub kennt. Darum zählt sie nicht mehr als Tatsache über dich."
+      },
       "was": "war: {{text}}",
       "undoRestore": "Zurückholen",
       "undoRevert": "Korrektur rückgängig",
