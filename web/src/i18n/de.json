@@ -2362,6 +2362,7 @@
     "modelsName": "{{row}}: Modelle",
     "nodesName": "{{row}}: Nodes",
     "sameAsAnswer": "dasselbe Modell wie die Antwort",
+    "family": "{{model}} (jede Fassung)",
     "allNodes": "alle übrigen Nodes",
     "itemUp": "Eintrag {{n}} von {{name}} nach oben",
     "itemDown": "Eintrag {{n}} von {{name}} nach unten",

@@ -2362,6 +2362,7 @@
     "modelsName": "{{row}}: models",
     "nodesName": "{{row}}: machines",
     "sameAsAnswer": "same model as the answer",
+    "family": "{{model}} (any version)",
     "allNodes": "all other machines",
     "itemUp": "Entry {{n}} of {{name}} up",
     "itemDown": "Entry {{n}} of {{name}} down",

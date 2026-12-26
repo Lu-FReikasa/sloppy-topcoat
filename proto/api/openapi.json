@@ -21914,6 +21914,13 @@
       "title": "Connected",
       "type": "boolean"
      },
+     "families": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Families",
+      "type": "array"
+     },
      "id": {
       "title": "Id",
       "type": "string"
@@ -21952,7 +21959,8 @@
      "connected",
      "kind",
      "loaded",
-     "models"
+     "models",
+     "families"
     ],
     "title": "SchedulingNode",
     "type": "object"

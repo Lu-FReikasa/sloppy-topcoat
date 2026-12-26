@@ -1490,8 +1490,8 @@
             "en": "Add to {{name}}",
             "de": "Zu {{name}} hinzufügen"
           },
-          "en": "Adds a node, in some rows also the model of the answer. Nodes that are not in the list are then not used for this work. \"all other machines\" allows them, but not while a node has a house model.",
-          "de": "Fügt einen Node hinzu, in manchen Zeilen auch das Modell der Antwort. Nodes, die nicht in der Liste stehen, werden für diese Arbeit dann nicht genutzt. „alle übrigen Nodes“ erlaubt sie, aber nicht, solange ein Node ein Hausmodell hat."
+          "en": "Adds a node, or a model in any version; some rows also offer the model of the answer. A row with nodes uses only those. \"all other machines\" allows the rest, but not while a node has a house model.",
+          "de": "Fügt einen Node hinzu oder ein Modell in jeder Fassung (jede Quantisierung davon), in manchen Zeilen auch das Modell der Antwort. Nodes, die nicht in der Liste stehen, werden für diese Arbeit dann nicht genutzt. „alle übrigen Nodes“ erlaubt sie, aber nicht, solange ein Node ein Hausmodell hat."
         },
         {
           "key": "scheduling.save",
