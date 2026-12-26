@@ -171,22 +171,33 @@ if [ -f "$WORK/web/package.json" ] && [ -d /opt/web/node_modules ]; then
   fi
   [ "$rc" -eq 0 ] && rc=$web
 fi
-[ "$rc" -eq 0 ] || say_again
-
 # The node (Go, D155), last so that its result stands at the end of the kept output. It does not
 # change the exit code: the hub judges a draft that touches node/ or proto/ by the last line
 # (issue_fixes.NODE_OK), and a red node part is not the fault of a draft that touches neither. No
-# network: the modules of node/go.sum are in the image.
+# network: the modules of node/go.sum are in the image. The output streams (the workshop ends a run
+# that is silent too long).
+node=""
 if [ -f "$WORK/node/go.mod" ] && [ -x /usr/local/go/bin/go ]; then
   echo "=== node: gofmt, vet, test"
   rm -rf /tmp/pgdata /tmp/gate /tmp/mypy-cache /tmp/ruff-cache
-  node=0
-  ( cd "$WORK/node" \
+  rm -f /tmp/node-rc
+  { ( cd "$WORK/node" \
     && export HOME=/tmp GOCACHE=/tmp/go-build GOMODCACHE=/opt/gomod GOPROXY=off GOTOOLCHAIN=local \
          PATH="/usr/local/go/bin:$PATH" \
     && unformatted=$(gofmt -l .) && echo "$unformatted" && [ -z "$unformatted" ] \
-    && go vet ./... && GOOS=windows go vet ./... && go test ./... ) > /tmp/node.log 2>&1 || node=$?
-  grep -v '^ok ' /tmp/node.log | tail -n 30 | cut -c1-300
-  if [ "$node" -eq 0 ]; then echo "=== node: ok"; else echo "=== node: failed"; fi
+    && echo "go vet (linux, windows)" && go vet ./... && GOOS=windows go vet ./... \
+    && go test ./... ); echo $? > /tmp/node-rc; } 2>&1 | tee /tmp/node.log | cut -c1-300
+  node=$(cat /tmp/node-rc 2>/dev/null)
+  if [ "$node" != 0 ]; then
+    # again and short, after the logs of the tests: the lines a repair needs
+    echo "=== node failures (again)"
+    # which tests first, all of them, then the lines that say why
+    grep -E '^ *--- FAIL|^FAIL|^panic:' /tmp/node.log | head -n 12 | cut -c1-200
+    grep -E '_test\.go:[0-9]+:|\.go:[0-9]+:[0-9]+:' /tmp/node.log | head -n 12 | cut -c1-200
+  fi
+fi
+[ "$rc" -eq 0 ] || say_again
+if [ -n "$node" ]; then
+  if [ "$node" = 0 ]; then echo "=== node: ok"; else echo "=== node: failed"; fi
 fi
 exit $rc

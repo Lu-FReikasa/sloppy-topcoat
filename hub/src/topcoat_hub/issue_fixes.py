@@ -450,6 +450,23 @@ def _draft_paths(fix: IssueFix) -> list[str]:
     return [str(e.get("path") or "") for e in [*(fix.edits or []), *(fix.files or [])]]
 
 
+def _new_node_files(fix: IssueFix) -> list[str]:
+    """A new file in a plain package can still change it (``init``): the card names it too."""
+    paths = [str(f.get("path") or "") for f in fix.files or []]
+    return [p for p in paths if p.startswith("node/")]
+
+
+def pullable(fix: IssueFix) -> bool:
+    """A tested node fix whose recorded diff can become a branch (scripts/dev/pull-fixes.py): not
+    one of a measuring case, and not one whose diff was cut or masked (D155)."""
+    tests = fix.tests or {}
+    return (
+        _touches(_draft_paths(fix), "node/")
+        and not tests.get("notes")
+        and not work_repo.is_eval(tests.get("repo"))
+    )
+
+
 def _texts(value: Any) -> list[str]:
     """Every text in a JSON value, as it was written (``str`` of a dict would escape a line break
     to "\\n", and the name after it would no longer stand as a word)."""
@@ -793,7 +810,13 @@ def fix_view(f: IssueFix) -> dict[str, Any]:
         # a diff into the security core is not rolled out from here (A1-01)
         # from the draft's paths too, so that the card names them before there is a diff
         "core_paths": list(
-            dict.fromkeys([*core_paths(f.diff), *(p for p in _draft_paths(f) if _is_core(p))])
+            dict.fromkeys(
+                [
+                    *core_paths(f.diff),
+                    *(p for p in _draft_paths(f) if _is_core(p)),
+                    *(p for p in _new_node_files(f) if not p.endswith("_test.go")),
+                ]
+            )
         ),
         # node/ never goes onto the hub's overlay: the card offers no roll-out (D155)
         "pr_only": _touches(_draft_paths(f), "node/"),
