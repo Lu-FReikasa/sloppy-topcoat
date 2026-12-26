@@ -347,7 +347,7 @@ func (w *Workshop) capRead() capability.Capability {
 			}
 			end = min(end, len(lines))
 			// mask the file, then take the lines: they keep the numbers they have in the file
-			masked, _ := tools.MaskLines(text)
+			masked, _ := tools.MaskLinesSource(rel, text)
 			shown := strings.Split(masked, "\n")
 			chunk := strings.Join(shown[start-1:end], "\n")
 			cut := false

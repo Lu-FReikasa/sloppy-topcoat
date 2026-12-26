@@ -302,7 +302,7 @@ const (
 // Equal reports whether two runner configs are the same.
 func (r RunnerConfig) Equal(o RunnerConfig) bool {
 	if r.Type != o.Type || r.Backend != o.Backend || r.LlamaCppRelease != o.LlamaCppRelease || r.Part != o.Part ||
-		r.Threads != o.Threads || r.FitMarginMB != o.FitMarginMB || len(r.ModelDirs) != len(o.ModelDirs) {
+		r.Threads != o.Threads || r.FitMarginMB != o.FitMarginMB || r.MaxContextLength != o.MaxContextLength || len(r.ModelDirs) != len(o.ModelDirs) {
 		return false
 	}
 	for i := range r.ModelDirs {

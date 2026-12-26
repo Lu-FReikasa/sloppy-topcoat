@@ -14,6 +14,8 @@ import (
 	"sync"
 	"time"
 
+	"topcoat/node/internal/llamacpp"
+	"topcoat/node/internal/memfit"
 	"topcoat/node/internal/protocol"
 )
 
@@ -58,6 +60,8 @@ const (
 
 // GPU is one discrete GPU in a sample.
 type GPU struct {
+	// Vendor tells which cards a model's llama.cpp build can use (gpu.Vendor* values).
+	Vendor  string
 	TotalMB int64
 	// UsedMB is dedicated VRAM used by all processes.
 	UsedMB int64
@@ -98,12 +102,14 @@ type Model struct {
 // Sample is what the agent measured at one poll.
 type Sample struct {
 	Now time.Time
-	// GPUs are the node's discrete GPUs (iGPUs are not watched). The first
-	// one with the most VRAM is used for reload decisions.
-	GPUs       []GPU
-	RAMTotalMB int64
-	RAMUsedMB  int64
-	Loaded     []Model
+	// GPUs are the node's discrete GPUs (iGPUs are not watched).
+	GPUs []GPU
+	// Backend is the node's llama.cpp backend, ModelBackends the models that use another one.
+	Backend       string
+	ModelBackends map[string]string
+	RAMTotalMB    int64
+	RAMUsedMB     int64
+	Loaded        []Model
 	// OnDisk maps model names to their file size in MB; only models on disk
 	// can be reloaded.
 	OnDisk map[string]int64
@@ -524,18 +530,29 @@ func (c *Controller) reloadCandidates(s Sample) []protocol.Resident {
 	return out
 }
 
-// primary returns the discrete GPU used for reload decisions (most VRAM).
-func primary(gpus []GPU) (GPU, bool) {
-	if len(gpus) == 0 {
-		return GPU{}, false
+// cardsFor returns the cards the llama.cpp build of a model can use.
+func (s Sample) cardsFor(model string) []GPU {
+	backend := s.Backend
+	if b := s.ModelBackends[model]; b != "" {
+		backend = b
 	}
-	best := gpus[0]
-	for _, g := range gpus[1:] {
-		if g.TotalMB > best.TotalMB {
-			best = g
+	var out []GPU
+	for _, g := range s.GPUs {
+		if llamacpp.UsesCard(backend, g.Vendor) {
+			out = append(out, g)
 		}
 	}
-	return best, true
+	return out
+}
+
+// reloadFreeMB is the VRAM a model may come back to: the free memory of the cards it can use, since
+// it is split over them. Memory another program waits for in system memory is not free.
+func (c *Controller) reloadFreeMB(gpus []GPU) int64 {
+	free := make([]int64, 0, len(gpus))
+	for _, g := range gpus {
+		free = append(free, g.FreeMB()-c.demand(g))
+	}
+	return memfit.PoolFreeMB(free, c.cfg.ReloadHeadroomMB)
 }
 
 func (c *Controller) canReload(s Sample, r protocol.Resident) bool {
@@ -546,16 +563,22 @@ func (c *Controller) canReload(s Sample, r protocol.Resident) bool {
 		return false
 	}
 	size := s.OnDisk[r.Model]
-	if g, ok := primary(s.GPUs); ok {
+	// a model whose build uses none of the cards runs from RAM, as on a node without a GPU
+	if cards := s.cardsFor(r.Model); len(cards) > 0 {
 		need := size
 		if v, ok := c.lastVRAM[r.Model]; ok {
 			need = v
 		}
-		// Memory another program waits for in system memory is not free for us.
-		if g.FreeMB()-c.demand(g) < need+c.cfg.ReloadHeadroomMB {
+		if c.reloadFreeMB(cards) < need+c.cfg.ReloadHeadroomMB {
 			return false
 		}
-		return !g.UtilKnown || g.ForeignUtil <= c.cfg.ReloadMaxForeignUtil
+		// a program busy on any of these cards would share it with the split model
+		for _, g := range cards {
+			if g.UtilKnown && g.ForeignUtil > c.cfg.ReloadMaxForeignUtil {
+				return false
+			}
+		}
+		return true
 	}
 	if s.RAMTotalMB <= 0 {
 		return true // nothing to check against
@@ -593,8 +616,8 @@ func (c *Controller) reloadStep(s Sample) *Action {
 		reason = ReasonPressureCleared
 	}
 	free := int64(0)
-	if g, ok := primary(s.GPUs); ok {
-		free = g.FreeMB()
+	if cards := s.cardsFor(top.Model); len(cards) > 0 {
+		free = c.reloadFreeMB(cards)
 	} else if s.RAMTotalMB > 0 {
 		free = max(s.RAMTotalMB-s.RAMUsedMB, 0)
 	}
