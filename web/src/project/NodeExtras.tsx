@@ -136,7 +136,7 @@ export function RelationsEditor({
   }, [api, node.id, onError]);
   useEffect(() => {
     void Promise.resolve().then(load);
-  }, [load]);
+  }, [load, node.revision]);
 
   const search = async (e: FormEvent) => {
     e.preventDefault();
@@ -274,7 +274,7 @@ export function RemindersEditor({
   }, [api, node.id, onError]);
   useEffect(() => {
     void Promise.resolve().then(load);
-  }, [load]);
+  }, [load, node.revision]);
 
   const hasDate =
     date === "due"

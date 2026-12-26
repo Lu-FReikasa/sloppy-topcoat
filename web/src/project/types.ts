@@ -361,13 +361,13 @@ export type ProjectRelationKind =
   | "copied_from"
   | "supersedes";
 
+/** The kinds a person can choose. "supersedes" needs two reports and is made with the newer report. */
 export const RELATION_KINDS: readonly ProjectRelationKind[] = [
   "blocked_by",
   "related",
   "duplicate_of",
   "precedes",
   "copied_from",
-  "supersedes",
 ];
 
 export interface ProjectRelation {

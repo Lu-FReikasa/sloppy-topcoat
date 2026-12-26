@@ -54,6 +54,7 @@ export function IssuePanel({
   const [notWorking, setNotWorking] = useState("");
   // "Plan vorgeben" (hub RunService.given_plan): the person writes the plan, the planner is left out
   const [ownPlan, setOwnPlan] = useState<string | null>(null);
+  const [offeredPlan, setOfferedPlan] = useState("");
   // why it was refused, said beside its button: in a narrow window the panel covers the page's line
   const [planError, setPlanError] = useState<string | null>(null);
 
@@ -93,6 +94,13 @@ export function IssuePanel({
     }
   };
 
+  // the open form follows a newer plan until the person types in it: an older one must not replace it
+  const planText = JSON.stringify(plan ? planForm(plan) : PLAN_TEMPLATE, null, 2);
+  if (offeredPlan !== planText) {
+    setOfferedPlan(planText);
+    if (ownPlan === offeredPlan) setOwnPlan(planText);
+  }
+
   const running = task.status === "in_progress";
   const shown = fixes.filter((f) => f.state !== "discarded");
   const live = shown.some((f) => f.state === "live");
@@ -125,7 +133,7 @@ export function IssuePanel({
               disabled={busy || running}
               onClick={() => {
                 setPlanError(null);
-                setOwnPlan(ownPlan === null ? JSON.stringify(plan ? planForm(plan) : PLAN_TEMPLATE, null, 2) : null);
+                setOwnPlan(ownPlan === null ? planText : null);
               }}
             >
               {t("issues.ownPlan")}
@@ -328,7 +336,12 @@ export function IssuePanel({
               <button
                 type="button"
                 disabled={busy || running}
-                onClick={() => void act(() => api.confirmIssue(task.id, { works: false, feedback: notWorking.trim() }))}
+                onClick={() =>
+                  void act(async () => {
+                    await api.confirmIssue(task.id, { works: false, feedback: notWorking.trim() });
+                    setNotWorking("");
+                  })
+                }
               >
                 {t("issues.notWorks")}
               </button>

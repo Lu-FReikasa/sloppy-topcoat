@@ -53,6 +53,7 @@ export function ProjectView({
   notices,
   write,
   complete,
+  setStatus,
   fail,
   setError,
   setMessage,
@@ -75,6 +76,7 @@ export function ProjectView({
     beside?: string,
   ) => Promise<void>;
   complete: (node: ProjectNode) => Promise<void>;
+  setStatus: (node: ProjectNode, status: ProjectTaskStatus) => Promise<void>;
   fail: (err: unknown) => void;
   setError: (text: string | null) => void;
   setMessage: (text: string | null) => void;
@@ -146,10 +148,7 @@ export function ProjectView({
 
   const moveTo = (task: ProjectNode, status: ProjectTaskStatus) => {
     if (task.status === status) return;
-    void write(
-      () => api.updateProjectNode(task.id, { revision: task.revision, status }),
-      t("project.saved"),
-    );
+    void setStatus(task, status);
   };
 
   /** Make a task from the quick add line; its labels are found by name or made. */
