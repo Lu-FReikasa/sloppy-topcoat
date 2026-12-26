@@ -2,34 +2,64 @@ package runner
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // Figures measured at a load and wanted again at the next one, as one small file per kind in the
-// data dir ({"model": MB}), so they outlast a restart of the node.
+// data dir ({"key": MB}), so they outlast a restart of the node and a change of the runner's
+// config, which builds a new runner.
 
-// vramFile holds the device memory of the last load per model, without its expert cache.
+// vramFile holds the device memory of the last load per model and placement (deviceKey), without
+// its expert cache.
 const vramFile = "memfit-device.json"
 
-// deviceMB is the device memory the last load of model took without its expert cache (0 = never
-// measured).
+// deviceKey names a model together with the settings that decide how much of it sits on the device.
+// A figure counts only for the settings it was measured with: a model that filled the card before
+// its experts moved to RAM would otherwise lose its expert cache at the first load after that.
+func (l *LlamaServer) deviceKey(model string) string {
+	mb := l.opts.ModelBackends[model]
+	var b strings.Builder
+	b.WriteString(model)
+	if mb.Backend != "" {
+		b.WriteString("|backend=" + mb.Backend)
+	}
+	if mb.GPULayers != nil {
+		fmt.Fprintf(&b, "|gpu_layers=%d", *mb.GPULayers)
+	}
+	if mb.NCPUMoe != nil {
+		fmt.Fprintf(&b, "|n_cpu_moe=%d", *mb.NCPUMoe)
+	}
+	if mb.KVCacheType != "" {
+		b.WriteString("|kv_cache_type=" + mb.KVCacheType)
+	}
+	if len(mb.CPUTensors) > 0 {
+		fmt.Fprintf(&b, "|cpu_tensors=%q", mb.CPUTensors)
+	}
+	return b.String()
+}
+
+// deviceMB is the device memory the last load of model with its present settings took without its
+// expert cache (0 = never measured).
 func (l *LlamaServer) deviceMB(model string) int64 {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.loadDeviceLocked()
-	return l.vramMB[model]
+	return l.vramMB[l.deviceKey(model)]
 }
 
-// setDeviceMB remembers the device memory of a load of model.
+// setDeviceMB remembers the device memory of a load of model with its present settings.
 func (l *LlamaServer) setDeviceMB(model string, mb int64) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.loadDeviceLocked()
-	if l.vramMB[model] == mb {
+	key := l.deviceKey(model)
+	if l.vramMB[key] == mb {
 		return
 	}
-	l.vramMB[model] = mb
+	l.vramMB[key] = mb
 	l.saveFigures(vramFile, l.vramMB)
 }
 
