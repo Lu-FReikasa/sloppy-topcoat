@@ -956,8 +956,9 @@ copy and run their tests. It never merges, signs or uploads anything.
    such as Go's fetches from any host). List a template only when its tests need it, keep the
    firewall to the package sources, and know that a run which has read the person's screen (D131)
    gets no test or build with a network.
-4. Register the repository (Repositories, mode `test-branch` to let the assistant change it) and
-   ask in the chat; the group "workshop" appears next to the other tools.
+4. Create a local repository under Repositories, or add an external one there and make a local
+   clone of it (the assistant changes local ones, external ones it only reads), and ask in the
+   chat; the group "workshop" appears next to the other tools.
 5. Optional, builds of the node (`repo.build_node`): add `"build-node": "golang:1.27"` to `images`
    (pull it by hand, and again when `node/go.mod` asks for a newer Go: it holds 1.27.5 or newer) and `"build-node"` to `network_templates` (Go downloads its modules).
    With a network the build runs in two steps: first `go mod download` with the network, in a

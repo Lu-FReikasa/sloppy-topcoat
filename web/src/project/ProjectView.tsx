@@ -310,6 +310,23 @@ export function ProjectView({
                   },
                 ]
               : []),
+            ...(current.status === "dropped"
+              ? [
+                  {
+                    key: "unarchive",
+                    label: t("project.unarchive"),
+                    onSelect: () =>
+                      void write(
+                        () =>
+                          api.updateProject(current.id, {
+                            revision: current.revision,
+                            status: "active",
+                          }),
+                        t("project.unarchived"),
+                      ),
+                  },
+                ]
+              : []),
           ]}
         />
       </header>

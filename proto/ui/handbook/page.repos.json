@@ -51,8 +51,8 @@
             "en": "Update from {{name}}",
             "de": "Von {{name}} aktualisieren"
           },
-          "en": "Brings the default branch up to date with the connected repository. If it has commits of its own, it stays as it is, even though the message says it is up to date.",
-          "de": "Bringt den Standard-Branch auf den Stand des verbundenen Repositorys. Hat er eigene Commits, bleibt er, wie er ist, auch wenn die Meldung sagt, er sei aktuell."
+          "en": "Brings the default branch up to date with the connected repository. If it has commits of its own, it stays as it is, and a message says so.",
+          "de": "Bringt den Standard-Branch auf den Stand des verbundenen Repositorys. Hat er eigene Commits, bleibt er, wie er ist, und eine Meldung sagt das."
         },
         {
           "key": "repos.merge",
@@ -69,8 +69,8 @@
             "en": "Publish to {{name}}",
             "de": "Nach {{name}} veröffentlichen"
           },
-          "en": "Pushes this branch, the default branch too, to the connected repository after a question. Refused if the branch there has commits that are missing here. The access token needs write access.",
-          "de": "Pusht diesen Branch, auch den Standard-Branch, nach einer Rückfrage in das verbundene Repository. Das wird abgelehnt, wenn der Branch dort Commits hat, die hier fehlen. Das Zugriffstoken braucht Schreibrecht."
+          "en": "Pushes this branch, also the default one. The question says if a run behind it read your screen or a released folder. Refused if the connected repository has commits missing here. Needs write access.",
+          "de": "Pusht diesen Branch, auch den Standard-Branch, nach einer Rückfrage in das verbundene Repository. Das wird abgelehnt, wenn der Branch dort Commits hat, die hier fehlen. Das Zugriffstoken braucht Schreibrecht. Die Rückfrage sagt es, wenn in dem Branch Arbeit eines Laufs steckt, der deinen Bildschirm oder einen freigegebenen Ordner gelesen hat."
         },
         {
           "key": "repos.newBranch",
@@ -146,8 +146,8 @@
         {
           "key": "repos.template",
           "label": {
-            "en": "Test command (for later)",
-            "de": "Testbefehl (für später)"
+            "en": "Test command",
+            "de": "Testbefehl"
           },
           "en": "The command the tests run with. With \"None\" no tests can run. A clone takes it over from the external repository, and for a local one it cannot be changed later.",
           "de": "Der Befehl, mit dem die Tests laufen. Bei „Keiner“ gibt es keine Tests. Ein Klon übernimmt ihn vom externen Repository, und bei einem lokalen lässt er sich später nicht ändern."

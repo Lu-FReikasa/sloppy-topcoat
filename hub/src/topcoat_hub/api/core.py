@@ -23,8 +23,8 @@ from topcoat_hub.api.core_answers import (
     SystemRuleSaved,
     SystemVersion,
 )
-from topcoat_hub.api.memory import item_view
-from topcoat_hub.api.memory_answers import MemoryItemOut
+from topcoat_hub.api.memory import item_view, version_view
+from topcoat_hub.api.memory_answers import MemoryItemOut, MemoryItemWithVersions
 from topcoat_hub.auth import CurrentUser, api_user, person_user
 from topcoat_hub.chat_store import ChatStore
 from topcoat_hub.digest_store import DigestStore
@@ -177,6 +177,10 @@ async def overview(
         "rules": [view(i) for i in rules],
         "profile": [view(i) for i in core_rules.ranked(facts, datetime.now(UTC), cfg)],
         "household": [view(i) for i in await store.household()],
+        "removed": [item_view(i, cfg) for i in await store.instructions("deleted")],
+        "household_removed": [item_view(i, cfg) for i in await store.household("deleted")]
+        if _is_admin(user)
+        else [],
         "system": [
             {
                 "id": str(i.id),
@@ -285,6 +289,17 @@ async def delete_item(
     return item_view(item, services(request).core.care_config)
 
 
+@router.post("/items/{item_id}/purge", status_code=204)
+async def purge_item(item_id: uuid.UUID, db: Db, user: CurrentUser = Depends(api_user)) -> None:
+    """Remove a removed rule or style for good, with its history (never the ones the hub writes
+    itself: the language and the form of address)."""
+    store = MemoryStore(db, user.uuid)
+    item = await _own(store, item_id)
+    if item.kind not in CORE_KINDS or not await store.purge_removed(item_id):
+        raise _http(409, "not_removed", "only a removed rule or style of one's own can go for good")
+    await db.commit()
+
+
 async def _write_through(request: Request, user: CurrentUser, item: MemoryItem) -> None:
     """An edit of the note that mirrors the old chat setting (system prompt / form of address)
     is written back to the setting, so the old API shows what the page shows."""
@@ -338,6 +353,57 @@ async def create_household_item(
         raise _refused(exc) from exc
     await db.commit()
     return item_view(item, services(request).core.care_config)
+
+
+@router.get("/household/items/{item_id}", response_model=MemoryItemWithVersions)
+async def household_item(
+    item_id: uuid.UUID, request: Request, db: Db, user: CurrentUser = Depends(api_user)
+) -> Any:
+    """One household entry with its history: readable by everybody like the entry itself, a
+    removed one by an admin only."""
+    store = MemoryStore(db, HOUSEHOLD_ID)
+    item = await store.get(item_id)
+    if item is None or (item.status != "active" and not _is_admin(user)):
+        raise _http(404, "not_found", "unknown household note")
+    return {
+        **item_view(item, services(request).core.care_config),
+        "versions": [version_view(v) for v in await store.versions(item_id)],
+    }
+
+
+@router.post("/household/items/{item_id}/restore", response_model=MemoryItemOut)
+async def restore_household_item(
+    item_id: uuid.UUID, request: Request, db: Db, user: CurrentUser = Depends(api_user)
+) -> Any:
+    """Bring a removed household entry back (an admin)."""
+    store = _admin_store(db, user, HOUSEHOLD_ID)
+    item = await store.get(item_id)
+    if item is None:
+        raise _http(404, "not_found", "unknown household note")
+    if item.status != "deleted":
+        raise _http(409, "not_deleted", "the entry was not removed")
+    try:
+        changed = await store.change(
+            item_id, reason="brought back by an admin", actor="admin", status="active"
+        )
+    except (ProtectedWrite, SecretBlocked) as exc:
+        raise _refused(exc) from exc
+    await db.commit()
+    assert changed is not None  # noqa: S101
+    return item_view(changed, services(request).core.care_config)
+
+
+@router.post("/household/items/{item_id}/purge", status_code=204)
+async def purge_household_item(
+    item_id: uuid.UUID, db: Db, user: CurrentUser = Depends(api_user)
+) -> None:
+    """Remove a removed household entry for good, with its history (an admin)."""
+    store = _admin_store(db, user, HOUSEHOLD_ID)
+    if await store.get(item_id) is None:
+        raise _http(404, "not_found", "unknown household note")
+    if not await store.purge_removed(item_id):
+        raise _http(409, "not_removed", "only a removed entry can go for good")
+    await db.commit()
 
 
 @router.patch("/household/items/{item_id}", response_model=MemoryItemOut)
