@@ -2811,13 +2811,21 @@ button.small {
   margin: 0;
 }
 
-.transfer-target {
-  display: block;
+/* two classes: `.form label` stacks a label over its field, here the button stands beside the
+   text, and a text of several lines stays beside it */
+.form .transfer-target,
+.form .transfer-confirm {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 0.5rem;
+  overflow-wrap: anywhere;
+}
+.form .transfer-target {
   padding: 0.2rem 0;
 }
-
-.transfer-confirm {
-  display: block;
+.transfer-target > input,
+.transfer-confirm > input {
+  flex: none;
 }
 
 /* Settings that rarely change stay folded on the node page. */

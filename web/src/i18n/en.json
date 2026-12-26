@@ -1997,7 +1997,7 @@
       "host": "Runs on",
       "ip": "IP address",
       "mac": "MAC address",
-      "services": "Topcoat services",
+      "services": "Topcoat nodes",
       "vlans": "VLANs",
       "link": "Connected to"
     },
@@ -2232,6 +2232,7 @@
     "problem": {
       "offline": "offline",
       "noAction": "transfers not allowed on this node",
+      "exists": "already has a model with this name",
       "noSpace": "not enough space"
     },
     "name": "Name on the target (optional)",
@@ -4126,10 +4127,10 @@
   },
   "machines": {
     "arrange": "Arrange nodes",
-    "title": "Nodes and the services running on them",
-    "hint": "A node is a machine; what runs on it are its services (compute, tools, development, later build). A service belongs to the node its name points at (tools-alpha is the tools service of alpha). Say here which node is a virtual machine and where it runs, and move a service to another node.",
-    "machines": "Nodes",
-    "nodes": "Services",
+    "title": "Machines and the nodes on them",
+    "hint": "A node is Topcoat's program on a machine; one machine can have several (compute, tools, development, build). A node belongs to the machine its name points at: tools-alpha is the tools node of alpha. Say here which machine is virtual and where it runs, and move a node to another machine.",
+    "machines": "Machines",
+    "nodes": "Nodes",
     "name": "Name of {{key}}",
     "kind": "Kind of {{key}}",
     "host": "Host of {{key}}",
@@ -4139,8 +4140,8 @@
     "vmOn": "VM on {{host}}",
     "remove": "Remove",
     "removeNamed": "Remove {{name}}",
-    "removeHint": "A node can be removed here once no service runs on it and no virtual machine names it as its host.",
-    "nodeOn": "Node of {{node}}",
+    "removeHint": "A machine can be removed here once no node runs on it and no virtual machine names it as its host.",
+    "nodeOn": "Machine of {{node}}",
     "save": "Save",
     "cancel": "Cancel",
     "saveFailed": "That could not be saved. A virtual machine needs a physical host."

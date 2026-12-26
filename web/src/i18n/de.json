@@ -1997,7 +1997,7 @@
       "host": "Läuft auf",
       "ip": "IP-Adresse",
       "mac": "MAC-Adresse",
-      "services": "Topcoat-Dienste",
+      "services": "Topcoat-Nodes",
       "vlans": "VLANs",
       "link": "Verbunden mit"
     },
@@ -2232,6 +2232,7 @@
     "problem": {
       "offline": "offline",
       "noAction": "Übertragungen auf diesem Node nicht erlaubt",
+      "exists": "hat schon ein Modell mit diesem Namen",
       "noSpace": "nicht genug Platz"
     },
     "name": "Name auf dem Ziel (optional)",
@@ -4126,10 +4127,10 @@
   },
   "machines": {
     "arrange": "Nodes ordnen",
-    "title": "Nodes und die Dienste, die darauf laufen",
-    "hint": "Ein Node ist ein Rechner; was darauf läuft, sind seine Dienste (Rechnen, Werkzeuge, Entwicklung, später Build). Ein Dienst gehört zu dem Node, auf den sein Name zeigt (tools-alpha ist der Werkzeug-Dienst von alpha). Sag hier, welcher Node eine virtuelle Maschine ist und wo sie läuft, und verschiebe einen Dienst auf einen anderen Node.",
-    "machines": "Nodes",
-    "nodes": "Dienste",
+    "title": "Rechner und die Nodes darauf",
+    "hint": "Ein Node ist das Programm von Topcoat auf einem Rechner; ein Rechner kann mehrere haben (Rechnen, Werkzeuge, Entwicklung, Build). Ein Node gehört zu dem Rechner, auf den sein Name zeigt: tools-alpha ist der Werkzeug-Node von alpha. Sag hier, welcher Rechner eine virtuelle Maschine ist und wo sie läuft, und ordne einen Node einem anderen Rechner zu.",
+    "machines": "Rechner",
+    "nodes": "Nodes",
     "name": "Name von {{key}}",
     "kind": "Art von {{key}}",
     "host": "Host von {{key}}",
@@ -4139,8 +4140,8 @@
     "vmOn": "VM auf {{host}}",
     "remove": "Entfernen",
     "removeNamed": "{{name}} entfernen",
-    "removeHint": "Entfernen lässt sich ein Node, auf dem kein Dienst läuft und den keine VM als Host nennt.",
-    "nodeOn": "Node von {{node}}",
+    "removeHint": "Entfernen lässt sich ein Rechner, auf dem kein Node läuft und den keine VM als Host nennt.",
+    "nodeOn": "Rechner von {{node}}",
     "save": "Speichern",
     "cancel": "Abbrechen",
     "saveFailed": "Das ließ sich nicht speichern. Eine virtuelle Maschine braucht einen physischen Host."
@@ -4211,8 +4212,8 @@
     "rolloutFailed": "fehlgeschlagen {{error}}"
   },
   "machineTable": {
-    "caption": "Nodes mit Last und aktueller Arbeit",
-    "machine": "Node",
+    "caption": "Rechner mit ihrer Last und ihrer aktuellen Arbeit",
+    "machine": "Rechner",
     "state": "Zustand",
     "gpu": "GPU",
     "doing": "Arbeit / Modelle",
