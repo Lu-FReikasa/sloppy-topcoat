@@ -69,6 +69,27 @@ func TestReadKeepsTheLinesOfTheFile(t *testing.T) {
 	})
 }
 
+func TestReadAndSearchKeepProgramCode(t *testing.T) {
+	f := newFixture(t, nil)
+	f.must(t, "repo.sync", repoIn{"repo": "demo"})
+	dir, _ := f.w.clone("demo")
+	text := "def login(token: str, name: str):\n    password: str = \"swordfish\"\n"
+	write(t, dir, "app/login.py", text)
+	write(t, dir, "app/login.txt", text)
+	want := strings.TrimSuffix(strings.Replace(text, "swordfish", "«masked:secret_key»", 1), "\n")
+	if got := strings.TrimSuffix(strings.Join(shownFile(t, f, "app/login.py"), "\n"), "\n"); got != want {
+		t.Errorf("read %q, want %q", got, want)
+	}
+	if got := strings.Join(shownFile(t, f, "app/login.txt"), "\n"); strings.Contains(got, "token: str,") || strings.Contains(got, "swordfish") {
+		t.Errorf("not a program source, read %q", got)
+	}
+	for i, l := range strings.Split(want, "\n") {
+		if got, _ := maskedLine("app/login.py", strings.Split(text, "\n"), i+1); got != l {
+			t.Errorf("search %q, want %q", got, l)
+		}
+	}
+}
+
 func TestSearchShowsTheLinesOfTheFile(t *testing.T) {
 	eachLineEnd(t, func(t *testing.T, eol string) {
 		f := newFixture(t, nil)
