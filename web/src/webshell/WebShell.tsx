@@ -368,7 +368,7 @@ export function WebShell({ api, ctx, routeKey, uiTick, status, onSaveLanguage, o
             {ui.error}
           </p>
         )}
-        <PersonaPrompt api={api} quiet />
+        <PersonaPrompt api={api} />
         <div className="ws-body">
           {narrow && sideOpen && <div className="ws-backdrop" aria-hidden="true" onClick={closeSide} />}
           <nav

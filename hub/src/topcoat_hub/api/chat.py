@@ -86,7 +86,7 @@ from topcoat_hub.models import (
     Node,
     User,
 )
-from topcoat_hub.personas import PersonaError, PersonaStore
+from topcoat_hub.personas import PersonaError, PersonaStore, clean_components
 from topcoat_hub.project_base import ProjectError
 from topcoat_hub.project_events import SYSTEM
 from topcoat_hub.project_store import ProjectStore
@@ -912,23 +912,18 @@ async def chat_tools_overview(
 ) -> dict[str, Any]:
     """What the user could let the assistant use in a conversation: the nodes and tool groups of
     the capabilities they may run (their grants, D20) — the choice never goes beyond this. With
-    ``application``: only what that application allows (its ceiling, app_scope.py)."""
+    ``application``: only what that application allows (its ceiling, app_scope.py); without one:
+    what the person's profile leaves."""
     available = await services(request).agents.tools.available(Caller.of(user, "agent"))
-    limit: dict[str, Any] | None = None
-    if application is not None:
-        async with services(request).sessionmaker() as db:
-            limit = await app_scope.ceiling(db, user, application)
-        allowed = set(app_scope.groups_within(list(tool_groups.KEYS), limit))
+    async with services(request).sessionmaker() as db:
+        limit = await app_scope.ceiling(db, user, application)
+    if limit["groups"] is not None:
+        allowed = {*limit["groups"], tool_groups.WEB}  # the internet has its own switch
+        available = [t for t in available if tool_groups.group_of(t["capability"]) in allowed]
+    if not app_scope.internet_allowed(limit):
         available = [
-            t
-            for t in available
-            if (tool_groups.group_of(t["capability"]) == tool_groups.WEB)
-            or tool_groups.group_of(t["capability"]) in allowed
+            t for t in available if tool_groups.group_of(t["capability"]) != tool_groups.WEB
         ]
-        if not app_scope.internet_allowed(limit):
-            available = [
-                t for t in available if tool_groups.group_of(t["capability"]) != tool_groups.WEB
-            ]
     nodes: dict[str, dict[str, list[str]]] = {}
     sources: dict[str, set[str]] = {}  # group -> "node" | "hub": where its tools run
     for t in available:
@@ -951,7 +946,7 @@ async def chat_tools_overview(
     # panel says plainly that there is nothing the assistant could do on them. Admins only (they
     # see every machine anyway); the web node is the internet switch, not a server.
     known: dict[str, str] = {}
-    if user.is_admin and limit is None:  # machines without tools: not in an application's list
+    if user.is_admin and application is None:  # not in an application's list
         async with services(request).sessionmaker() as db:
             known = {n: s for n, s in (await db.execute(select(Node.name, Node.state))).all()}
         with_tools = {t["node"] for t in available}
@@ -991,6 +986,11 @@ async def get_chat_settings(request: Request, user: CurrentUser = Depends(api_us
 async def put_chat_settings(
     body: ChatSettingsUpdate, request: Request, user: CurrentUser = Depends(api_user)
 ) -> Any:
+    if prompt := (body.system_prompt or "").strip():
+        try:  # a text that looks like a secret is refused before anything of it is stored
+            clean_components({"free_text": prompt})
+        except PersonaError as exc:
+            raise _http(exc.status, exc.code, exc.message) from exc
     async with services(request).sessionmaker() as db:
         store = ChatStore(db, user.uuid)
         await store.set_settings(

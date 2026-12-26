@@ -513,7 +513,9 @@ class Coordinator:
         level = project_scope.allowed(project.scope, "project", "decompose")
         task = f"{large.title}\n\n{large.body}"
         repo_map, existing = await self.repo_context(task, outline, read)
-        out = await dc.decompose(ask, read, task, repo_map, self.contract, existing=existing)
+        out = await dc.decompose(
+            ask, read, task, repo_map, self.contract, existing=existing, large_id=large.id
+        )
         if out.decomposition is None:
             raise DecomposeError(
                 "refused", "the decomposition did not pass the hub's check", out.problems
@@ -656,7 +658,8 @@ class Coordinator:
         task = f"{large.title}\n\n{large.body}"
         out = await dc.decompose(ask, read, task, "", self.contract, hint=hint,
                                  outside={i.spec.id: i.spec for i in stay},
-                                 taken={i.spec.id for i in items})  # fmt: skip
+                                 taken={i.spec.id for i in items},
+                                 large_id=large.id)  # fmt: skip
         if out.decomposition is None:
             return False
         # one transaction: a failure in between must not leave the branch closed and empty

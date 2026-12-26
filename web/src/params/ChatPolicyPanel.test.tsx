@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../api/client";
 import { jsonResponse, mockFetch } from "../test/mockFetch";
 import type { ChatPolicyView } from "../types";
@@ -25,6 +25,14 @@ describe("the document and the form", () => {
     expect(form.secondLook).toEqual({ fast: "false", balanced: "false", thorough: "true" });
     expect(form.switches.recall).toBe("false");
     expect(form.node).toBe("node-big");
+  });
+
+  it("keeps a level empty that the table leaves out, so saving does not store the balanced value for it", () => {
+    const policy = { max_turns: { effort: { balanced: 9 } }, second_look: { effort: { balanced: true } } };
+    const form = formOf(view(policy));
+    expect(form.numbers.max_turns).toEqual({ fast: "", balanced: "9", thorough: "" });
+    expect(form.secondLook).toEqual({ fast: "", balanced: "true", thorough: "" });
+    expect(docOf(form)).toEqual(policy);
   });
 
   it("writes one value when every level says the same, a table when they differ, nothing when empty", () => {
@@ -66,9 +74,25 @@ describe("ChatPolicyPanel", () => {
     await waitFor(() => expect(mock.calls.some((c) => c.method === "PUT")).toBe(true));
     expect(mock.calls.find((c) => c.method === "PUT")?.body).toEqual({ policy: { max_turns: 9 } });
     expect(await screen.findByText("Gespeichert.")).toBeTruthy();
+    // the way back empties the whole form at once: it asks first
+    const ask = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    fireEvent.click(screen.getByRole("button", { name: "Zurück zu den Regeln des Hubs" }));
+    await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+    expect(mock.calls.filter((c) => c.method === "PUT")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Zurück zu den Regeln des Hubs" }));
     await waitFor(() => expect(mock.calls.filter((c) => c.method === "PUT")).toHaveLength(2));
     expect(mock.calls.filter((c) => c.method === "PUT")[1]?.body).toEqual({ policy: {} });
+  });
+
+  it("says what an empty field takes beside a value for Balanced", async () => {
+    const mock = mockFetch({
+      "GET /api/scheduling/chat-policy": () => jsonResponse(view({ max_turns: { effort: { balanced: 9 } } })),
+    });
+    render(<ChatPolicyPanel api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} />);
+    const fast = (await screen.findByLabelText("Höchstens Runden des Modells (Schnell)")) as HTMLInputElement;
+    expect([fast.value, fast.placeholder]).toEqual(["", "wie Ausgewogen"]);
+    const calls = screen.getByLabelText("Höchstens Werkzeugaufrufe (Schnell)") as HTMLInputElement;
+    expect(calls.placeholder).toBe("Regel des Hubs");
   });
 
   it("shows what the hub refused", async () => {

@@ -93,6 +93,20 @@ def unused_loop_variables(path: str, tree: ast.Module) -> list[str]:
     return found
 
 
+def _own_nodes(func: ast.FunctionDef | ast.AsyncFunctionDef) -> list[ast.AST]:
+    """The nodes of the function's own scope, in source order: a class or function inside it binds
+    its names there (``class Fake: connected = True`` in a test is an attribute, not a local
+    variable)."""
+    own: list[ast.AST] = []
+    todo: list[ast.AST] = list(reversed(func.body))
+    while todo:
+        node = todo.pop()
+        own.append(node)
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+            todo.extend(reversed(list(ast.iter_child_nodes(node))))
+    return own
+
+
 def unused_locals(path: str, tree: ast.Module) -> list[str]:
     """A local variable assigned but never read (ruff F841): the gate refuses it; ``_name`` is the
     house form."""
@@ -102,20 +116,27 @@ def unused_locals(path: str, tree: ast.Module) -> list[str]:
             continue
         assigned: dict[str, int] = {}
         declared: set[str] = set()
-        for child in ast.walk(node):
+        for child in _own_nodes(node):
             if isinstance(child, ast.Assign):
                 for target in child.targets:
                     if isinstance(target, ast.Name):
                         assigned[target.id] = child.lineno
-            elif isinstance(child, ast.AnnAssign) and child.value is not None:
-                if isinstance(child.target, ast.Name):
-                    assigned[child.target.id] = child.lineno
+            elif (
+                isinstance(child, ast.AnnAssign)
+                and child.value is not None
+                and isinstance(child.target, ast.Name)
+            ):
+                assigned[child.target.id] = child.lineno
+        read: set[str] = set()
+        for child in ast.walk(node):  # an inner function may read or rebind the name
+            if isinstance(child, ast.Name) and isinstance(child.ctx, (ast.Load, ast.Del)):
+                read.add(child.id)
+            elif isinstance(child, ast.AugAssign) and isinstance(child.target, ast.Name):
+                read.add(child.target.id)  # ``n += 1`` reads n, and ruff lets it pass
             elif isinstance(child, (ast.Global, ast.Nonlocal)):
                 declared.update(child.names)
-        read: set[str] = set()
-        for child in ast.walk(node):
-            if isinstance(child, ast.Name) and isinstance(child.ctx, ast.Load):
-                read.add(child.id)
+        if "locals" in read:
+            continue  # ``locals()`` reads them all
         for name, lineno in assigned.items():
             if name.startswith("_") or name in declared:
                 continue

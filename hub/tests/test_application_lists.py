@@ -46,7 +46,8 @@ def test_the_catalogue_calls_a_target_by_its_german_name_from_the_file() -> None
 
 @pytest.mark.chat_wiki  # the test hub takes the wiki off Chat for every other test
 def test_the_wiki_belongs_to_every_application() -> None:
-    assert tuple(a.key for a in applications.load()) == wiki_tools.APPLICATIONS
+    assert all(wiki_tools.reads(a.key) for a in applications.load())
+    assert not wiki_tools.reads(None)
 
 
 @pytest.fixture

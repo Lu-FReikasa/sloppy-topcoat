@@ -1222,13 +1222,13 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
       {css && <style data-testid="theme-css">{css}</style>}
       {tuning.css && <style data-testid="theme-tune">{tuning.css}</style>}
       {!overlay && banner}
-      {!overlay && <PersonaPrompt api={api} quiet />}
+      {!overlay && <PersonaPrompt api={api} />}
       {single ? (
         <>
           {overlay && (
             <div className="dt-screen" style={onPrimary}>
               {banner}
-              <PersonaPrompt api={api} quiet />
+              <PersonaPrompt api={api} />
             </div>
           )}
           <div className={`dt-single dt-single-${nav}`} style={overlay ? onPrimary : undefined}>
@@ -1250,7 +1250,7 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
           {overlay ? (
             <div className="dt-screen" ref={screenArea} style={onPrimary}>
               {banner}
-              <PersonaPrompt api={api} quiet />
+              <PersonaPrompt api={api} />
               {taskbar}
             </div>
           ) : (

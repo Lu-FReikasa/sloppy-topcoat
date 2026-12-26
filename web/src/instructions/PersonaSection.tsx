@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
+import { askConfirm } from "../components/askConfirm";
 import type { Persona, PersonaLibrary, PersonaStat } from "../types";
 import { PersonaEditor } from "./PersonaEditor";
 import { announceInstructionsChange, personaName } from "./personaUi";
@@ -35,6 +36,17 @@ export function PersonaSection({ api, library, admin, onChanged, onError, onWiza
     } catch (err) {
       onError(err);
     }
+  }
+
+  async function remove(p: Persona) {
+    const text =
+      p.scope === "household"
+        ? "persona.confirmRemoveTemplate"
+        : p.key === "legacy"
+          ? "persona.confirmRemoveLegacy"
+          : "persona.confirmRemove";
+    if (await askConfirm(t(text, { name: personaName(t, p) })))
+      await run(() => api.archivePersona(p.id));
   }
 
   function card(p: Persona) {
@@ -87,7 +99,7 @@ export function PersonaSection({ api, library, admin, onChanged, onError, onWiza
             <button
               type="button"
               className="danger"
-              onClick={() => void run(() => api.archivePersona(p.id))}
+              onClick={() => void remove(p)}
             >
               {t("instructions.remove")}
             </button>
