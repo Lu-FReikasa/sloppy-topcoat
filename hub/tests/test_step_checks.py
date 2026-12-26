@@ -1,6 +1,7 @@
 """Two gaps of the fix pipeline seen live: a step that used names which exist nowhere was taken as
 "ok", and the second look at a plan saw only the head of a long function."""
 
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -98,3 +99,46 @@ def test_a_masked_name_does_not_switch_off_the_syntax_check() -> None:
     was = "token = \u00abmasked:secret_key\u00bb\n\n\ndef run():\n    return 1\n"
     assert draft_checks.syntax_problems(PATH, was) == []
     assert draft_checks.syntax_problems(PATH, was.replace("return 1", "return (")) != []
+
+
+def test_a_json_key_ends_at_its_own_closing_bracket() -> None:
+    """The rule for a Python signature must not reach JSON: there the bracket is the end, and a
+    replaced key would take the next one with it."""
+    text = '{\n  "a": {\n    "x": 1\n  },\n  "b": [\n    1\n  ],\n  "c": 3\n}\n'
+    spans = {s.name: (s.start, s.end) for s in code_symbols.symbols("web/x.json", text)}
+    assert spans["a"] == (1, 4) and spans["b"] == (4, 7) and spans["c"] == (7, 8)
+
+
+@pytest.mark.asyncio
+async def test_an_old_fault_moved_by_a_new_line_is_not_the_steps() -> None:
+    was = "from topcoat_hub.other import gone\n\n\ndef run(t):\n    return gone(t)\n"
+
+    async def other(paths: list[str]) -> dict[str, str | None]:
+        return {p: "def here(): ...\n" if p.endswith("/other.py") else None for p in paths}
+
+    after = {PATH: "import re\n" + was.replace("gone(t)", "gone(re.escape(t))")}
+    assert await fs.unknown_names(PATH, {PATH: was}, after, other) == []
+
+
+def test_a_place_cut_short_says_which_lines_it_shows() -> None:
+    body = "".join(f"    step_{n} = '{'x' * 44}'\n" for n in range(3000))
+    plan_, _ = fs.parse_plan(plan(steps=[{"path": PATH, "symbol": "run", "do": "x"}]))
+    files: dict[str, Any] = {PATH: f"def run():\n{body}"}
+    assert fs.plan_problems(plan_, files) == []
+    shown = ii.around_places(plan_, files)
+    heading, *lines, note = shown.splitlines()
+    last = lines[-1].split(":")[0]
+    assert heading.endswith(f"lines 1-{last}") and "not shown" in note
+    assert len(shown) <= ii.REVIEW_CODE_CHARS
+
+
+def test_a_cut_place_holds_the_step_and_names_its_lines() -> None:
+    """A place without a symbol lies in the middle of its lines: cut from the top, the second look
+    got lines before it, under a heading that claimed all of them."""
+    code = "\n".join(f"a_{n} = '{'x' * 3000}'" for n in range(60))
+    step = SimpleNamespace(n=1, path=PATH, symbol="", anchor="a_40 = ")
+    shown = ii.around_places(SimpleNamespace(steps=[step]), {PATH: code})
+    heading, *lines, note = shown.splitlines()
+    first, last = lines[0].split(":")[0], lines[-1].split(":")[0]
+    assert heading.endswith(f"lines {first}-{last}") and int(first) <= 41 <= int(last)
+    assert "not shown" in note and len(shown) <= ii.REVIEW_CODE_CHARS

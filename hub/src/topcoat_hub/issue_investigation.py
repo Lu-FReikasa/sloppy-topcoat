@@ -76,6 +76,7 @@ AROUND = 25  # lines before and after a step's place that the second look reads
 # 400-line function, not the place the step meant, and refused a right plan. A node with a small
 # context gets it cut by the prompt budget (#604).
 REVIEW_CODE_CHARS = 40_000
+CUT_SHORT = "\n[... only a part of this place; the rest is not shown here]"
 SAME_QUESTION = 0.8  # a question this close to one asked before is not sent again
 ANSWER_CHARS = 4000  # of one probe's answer, in the findings
 ANSWER_SHOWN = 1500  # of one probe's answer, in the report
@@ -464,23 +465,26 @@ def _place(st: dict[str, Any]) -> str:
 
 def around_places(plan: Any, files: dict[str, str | None]) -> str:
     """The code at each step (numbered lines), for the second look: a symbol's body whole, or,
-    when the room does not reach, as much of it as fits from its head (at least the lines around
-    the step's place). Steps in one symbol show it once; short places take their room first, so
-    the long ones share what is left."""
-    places: dict[tuple[str, int, int], tuple[list[str], list[str], Any]] = {}
+    when the room does not reach, as much of it as fits from its head (always with the step's
+    place). Steps in one symbol show it once; short places take their room first, so the long
+    ones share what is left."""
+    places: dict[tuple[str, int, int], tuple[list[str], list[str], int]] = {}
     for s in plan.steps:
         text = files.get(s.path) or ""
         lines = text.splitlines()
-        whole = near = None
+        found = anchor_lines(text, s.anchor)
+        span = None
         if s.symbol:
             found_symbols, _ = code_symbols.find(s.path, text, s.symbol)
             if len(found_symbols) == 1:
                 sym = found_symbols[0]
-                whole = (max(sym.start - 5, 0), min(sym.end + 5, len(lines)))
-        if found := anchor_lines(text, s.anchor):
-            near = (max(found[0] - AROUND, 0), min(found[0] + AROUND + 1, len(lines)))
-        if span := whole or near:
-            _, steps, _ = places.setdefault((s.path, *span), (lines, [], near))
+                span = (max(sym.start - 5, 0), min(sym.end + 5, len(lines)))
+                # the same line may stand in another symbol above
+                found = [n for n in found if sym.start <= n < sym.end] or [sym.start]
+        if span is None and found:
+            span = (max(found[0] - AROUND, 0), min(found[0] + AROUND + 1, len(lines)))
+        if span:
+            _, steps, _ = places.setdefault((s.path, *span), (lines, [], found[0]))
             steps.append(str(s.n))
 
     def block(key: tuple[str, int, int], lo: int, hi: int) -> str:
@@ -488,22 +492,26 @@ def around_places(plan: Any, files: dict[str, str | None]) -> str:
         body = "\n".join(f"{n + 1}: {lines[n]}" for n in range(lo, hi))
         return f"### step {', '.join(steps)}: {key[0]}, lines {lo + 1}-{hi}\n{body}"
 
+    def cut(key: tuple[str, int, int], share: int) -> str:
+        """The lines of a place that fit ``share``, under a heading that names just those."""
+        _, start, end = key
+        at = places[key][2]
+        for lo in (start, max(at - AROUND, start), max(at - 5, start), at):
+            whole = block(key, lo, end)
+            hi = lo + whole[: share - len(CUT_SHORT) + 1].count("\n") - 1
+            if hi >= min(at + AROUND + 1, end) or (lo == at and hi > at):
+                return block(key, lo, hi) + CUT_SHORT
+        return block(key, at, at + 1)[: share - len(CUT_SHORT)] + CUT_SHORT  # one huge line
+
     wholes = {key: block(key, key[1], key[2]) for key in places}
     parts: dict[tuple[str, int, int], str] = {}
     room, left = REVIEW_CODE_CHARS, len(places)
     for key in sorted(places, key=lambda k: len(wholes[k])):
         share = room // left
-        text = wholes[key]
-        if len(text) > share:
-            head = text[:share].rsplit("\n", 1)[0]  # whole lines only
-            near = places[key][2]
-            if near and near[1] > key[1] + head.count("\n"):  # the place lies further down
-                head = block(key, *near)[:share]
-            text = head
-        parts[key] = text
-        room -= len(text) + 2
+        parts[key] = wholes[key] if len(wholes[key]) <= share else cut(key, share)
+        room -= len(parts[key]) + 2
         left -= 1
-    return "\n\n".join(parts[k] for k in places)[:REVIEW_CODE_CHARS]
+    return "\n\n".join(parts[k] for k in places)
 
 
 # --- round 0: the area (plan step 1.15) -------------------------------------------------------

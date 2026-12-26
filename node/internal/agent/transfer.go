@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"strconv"
 	"sync"
+	"time"
 
 	"topcoat/node/internal/diskfree"
 	"topcoat/node/internal/hf"
@@ -53,7 +54,14 @@ type transferRun struct {
 	id     string
 	role   string // send or receive
 	cancel context.CancelCauseFunc
+	ended  chan struct{} // closed once the transfer slot is free again
 }
+
+// errTransferCancelled is the cause of a transfer that models.cancel_transfer stopped.
+var errTransferCancelled = errors.New("cancelled: stopped on request")
+
+// transferStopWait is how long models.cancel_transfer waits for the transfer to end.
+const transferStopWait = 5 * time.Second
 
 // addresses are the unicast IPs of this node.
 func (a *Agent) addresses() []string {
@@ -96,7 +104,7 @@ func (a *Agent) claimTransfer(id, role string) (*transferRun, context.Context, *
 		return nil, nil, errorf(protocol.ErrBusy, "transfer %s is still open on this node", a.xfer.id)
 	}
 	ctx, cancel := context.WithCancelCause(a.baseCtx)
-	run := &transferRun{id: id, role: role, cancel: cancel}
+	run := &transferRun{id: id, role: role, cancel: cancel, ended: make(chan struct{})}
 	a.xfer = run
 	return run, ctx, nil
 }
@@ -121,6 +129,7 @@ func (a *Agent) releaseTransfer(run *transferRun) {
 	a.mu.Lock()
 	if a.xfer == run {
 		a.xfer = nil
+		close(run.ended)
 	}
 	a.mu.Unlock()
 }
@@ -162,6 +171,40 @@ func (l *lastProgress) get() int64 {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.done
+}
+
+// --- models.cancel_transfer ---------------------------------------------------------
+
+// actModelsCancelTransfer stops the transfer the hub canceled, on the source (its socket closes)
+// or on the target (the .part file stays for a later resume). It must name the transfer, so a
+// late cancel cannot stop a newer one. It answers once the slot is free, so the hub can start
+// the next transfer on this node at once; the final transfer_progress event is a failed one
+// with the code canceled.
+func (a *Agent) actModelsCancelTransfer(ctx context.Context, args map[string]json.RawMessage) (any, *protocol.Error, func()) {
+	if perr := onlyKeys(args, "transfer_id"); perr != nil {
+		return nil, perr, nil
+	}
+	id, ok := argString(args, "transfer_id")
+	if !ok || !protocol.IsUUID(id) {
+		return nil, errorf(protocol.ErrInvalidArgs, "args.transfer_id must be a UUID"), nil
+	}
+	a.mu.Lock()
+	run := a.xfer
+	if run == nil || run.id != id {
+		a.mu.Unlock()
+		return nil, errorf(protocol.ErrInvalidArgs, "transfer %s is not running on this node", id), nil
+	}
+	a.log.Warn("stopping model transfer on request", "transfer_id", run.id, "role", run.role)
+	run.cancel(errTransferCancelled)
+	a.mu.Unlock()
+	wait := time.NewTimer(transferStopWait)
+	defer wait.Stop()
+	select {
+	case <-run.ended:
+	case <-wait.C:
+	case <-ctx.Done():
+	}
+	return map[string]any{"cancelled": true, "transfer_id": run.id, "role": run.role}, nil, nil
 }
 
 // --- models.send --------------------------------------------------------------------
