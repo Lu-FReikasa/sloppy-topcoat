@@ -65,8 +65,9 @@ function detail(capoView: boolean, chords: [string, string]): SheetDetail {
       chordpro: "{title: Example Song}\n",
     },
     source_list: [
-      { url: "https://tabs.ultimate-guitar.com/tab/x/y-chords-1", title: "Example Song", version: "studio", note: null },
-      { url: "https://www.guitartabs.cc/tabs/x.html", title: "Example Song chords", version: "", note: null },
+      { url: "https://tabs.ultimate-guitar.com/tab/x/y-chords-1", title: "Example Song", version: "studio", note: null, text: "raw page text", complete: true,
+        reference: { title: "Example Song", artist: "Example Band", lyrics: "reference words" } },
+      { url: "https://www.guitartabs.cc/tabs/x.html", title: "Example Song chords", version: "", note: null, text: "cleaned", complete: false, reference: null },
     ],
   };
 }
@@ -297,6 +298,10 @@ describe("Sheets", () => {
     const cmp = await screen.findByTestId("sheet-compare");
     expect(within(cmp).getByText("C D7")).toBeTruthy();
     expect(within(cmp).getByText("second adds detail")).toBeTruthy();
+    // the whole text of a source, as its page printed it, and the lyrics it was checked against
+    fireEvent.click(within(sheet).getAllByRole("button", { name: /Full text|Volltext/ })[0]!);
+    expect(within(sheet).getByTestId("sheet-source-text").textContent).toBe("raw page text");
+    expect(within(sheet).getByTestId("sheet-reference").textContent).toBe("reference words");
   });
 
   it("compares the open sheet with the other versions of its song, read-only", async () => {

@@ -4920,6 +4920,9 @@
       "other": "Teil",
       "riff": "Riff"
     },
+    "fullText": "Volltext",
+    "cleanedOnly": "Nur die bereinigte Fassung ist gespeichert (Recherche von vor der Speicherung des Seitentexts).",
+    "reference": "Geprüft gegen den Liedtext: {{artist}} – {{title}} (lrclib.net)",
     "noSources": "Dieses Sheet hat keine Quellen (es wurde eingefügt).",
     "compare": "Vergleichen",
     "similarity": "Akkorde stimmen zu {{chords}} % überein, Text zu {{lyrics}} %",

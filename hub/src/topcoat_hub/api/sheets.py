@@ -65,6 +65,16 @@ def shown_as(row: SheetRow) -> changes.View:
     return changes.View(row.instrument, row.capo_view, row.view_transpose)
 
 
+def _source_view(s: dict[str, Any]) -> dict[str, Any]:
+    """A source with its full text: the page's own (``complete``), or, for a research from before
+    it was kept, the cleaned sheet made of it."""
+    return {
+        **{k: s.get(k) for k in ("url", "title", "version", "note", "reference")},
+        "text": s.get("raw") or s.get("chordpro") or "",
+        "complete": bool(s.get("raw")),
+    }
+
+
 def full(
     row: SheetRow,
     instrument: str | None = None,
@@ -78,9 +88,7 @@ def full(
         row.capo_view if capo_view is None else capo_view,
         row.view_transpose if transpose is None else transpose,
     )
-    sources = [
-        {k: s.get(k) for k in ("url", "title", "version", "note")} for s in (row.sources or [])
-    ]
+    sources = [_source_view(s) for s in (row.sources or [])]
     return {**summary(row), "view": shown, "source_list": sources}
 
 

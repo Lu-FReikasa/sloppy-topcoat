@@ -44,6 +44,7 @@ def apply(sheet: Sheet, german: bool = False, shapes: int = 0) -> Applied:
     done = Applied()
     _chord_lines(sheet, done, german, shapes)
     _tab_blocks(sheet, done)
+    _noise(sheet, done)
     _header(sheet, done)
     _accents(sheet)
     return done
@@ -226,6 +227,40 @@ def _replace(sheet: Sheet, sections: list[Section]) -> None:
             s.repeat_of = new_of_old.get(s.repeat_of)
     # a repeat of a part that went (a tab) goes with it
     sheet.sections = [s for s in keep if s.repeat_of is not None or s.lines]
+
+
+# --- noise -----------------------------------------------------------------------------------
+
+_SEPARATOR = re.compile(r"^\s*(?:[=\-_*~#]\s*){4,}$")  # "=====", "- - - -"
+_PLEA = re.compile(
+    r"\bplease rate\b|\brate (?:my|this) (?:tabs?|version|chords)\b|"
+    r"\bthanks for (?:rating|looking|watching)\b",
+    re.I,
+)
+_TIP = re.compile(r"\b(?:tips?|tipp|hint|hinweis|info from)\b", re.I)
+
+
+def _noise(sheet: Sheet, done: Applied) -> None:
+    """A page's own lines: rulers, pleas for a rating, and a tip fenced by rulers."""
+    for sec in sheet.sections:
+        if sec.repeat_of is not None or not sec.lines:
+            continue
+        texts = [_line_text(ln).strip() for ln in sec.lines]
+        fenced = _SEPARATOR.match(texts[0]) and _SEPARATOR.match(texts[-1]) and len(texts) > 2
+        if _unnamed(sec) and fenced and any(_TIP.search(t) for t in texts):
+            done.removed.extend(t for t in texts if t and not _SEPARATOR.match(t))
+            sec.lines = []
+            continue
+        keep = []
+        for ln, text in zip(sec.lines, texts, strict=True):
+            if _SEPARATOR.match(text):
+                continue
+            if _PLEA.search(text) and not ln.chords:
+                done.removed.append(text)
+                continue
+            keep.append(ln)
+        sec.lines = keep
+    _replace(sheet, list(sheet.sections))
 
 
 # --- header ----------------------------------------------------------------------------------

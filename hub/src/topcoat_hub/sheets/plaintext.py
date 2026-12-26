@@ -49,7 +49,10 @@ _COUNT = re.compile(r"^[\s\d+&]*\d\s*\+[\s\d+&]*$")
 # a part the page names in brackets on a line of its own ("[Slow down]", "[Main Riff]")
 _BRACKETED = re.compile(r"^\s*\[([^\]\[]{2,30})\]\s*$")
 # a remark after the chords of a line ("C  G  (to fade)")
-_TRAILING_REMARK = re.compile(r"^(.*?\S)(\s+\([^()]*[A-Za-z]{2}[^()]*\))\s*$")
+# … also stuck to the last chord, when it is more than one word ("G(let it ring)")
+_TRAILING_REMARK = re.compile(
+    r"^(.*?\S)(\s+\([^()]*[A-Za-z]{2}[^()]*\)|\([^()]*[A-Za-z]{2}[^()]*[ ,][^()]*\))\s*$"
+)
 
 
 def _remark_of(line: str) -> str:
@@ -75,7 +78,9 @@ def _chord_tokens(line: str) -> list[tuple[int, str]] | None:
         return None
     chords = []
     for col, tok in tokens:
-        bare = tok.strip("()*")  # "Gm7*": another voicing of the same chord
+        bare = tok.strip("*")  # "Gm7*": another voicing of the same chord
+        if parse_chord(bare) is None or bare.startswith("("):
+            bare = bare.strip("()")  # "(Am)"; "C(add9)" keeps its brackets
         if parse_chord(bare) is not None:
             chords.append((col + (1 if tok.startswith("(") else 0), bare))
         elif not _FILLER.match(tok):
@@ -177,6 +182,8 @@ def to_chordpro(text: str, title: str = "", artist: str = "") -> str:
                 and not _TAB.match(nxt)
             )
             if lyric_below:
+                if _remark_of(line):  # how to play it: kept, over its line
+                    body.append(f"{{comment: {_remark_of(line)}}}")
                 body.append(_merge(chords, nxt))
                 i += 2
             else:

@@ -10,7 +10,7 @@ readers:
 ``pre_blocks``       any page that prints the sheet in ``<pre>`` (most other chord sites): the text
                      of its pre-formatted blocks, columns kept
 
-and ``lrclib`` for the reference lyrics (a JSON API), to tell whether a sheet is the same song.
+and ``lrclib_hits`` for the reference lyrics (a JSON API), to tell whether a sheet is the same song.
 Robots rules: the search page of Ultimate Guitar is closed to automated readers, its tab pages are
 not; the research finds them through the web search (``research.py``).
 """
@@ -19,6 +19,7 @@ import html
 import json
 import re
 from dataclasses import dataclass, field
+from difflib import SequenceMatcher
 from typing import Any
 from urllib.parse import urlparse
 
@@ -48,6 +49,10 @@ class Found:
     rating: float | None = None
     simplified: bool = False
     others: list[dict[str, Any]] = field(default_factory=list)  # other versions of the song
+    raw: str = ""  # everything the page printed as its sheet, uncleaned (kept for later checks)
+
+    def __post_init__(self) -> None:
+        self.raw = self.raw or self.text
 
     def meta(self) -> dict[str, Any]:
         return {
@@ -162,8 +167,10 @@ def pre_blocks(url: str, markup: str) -> Found | None:
     from topcoat_hub.sheets.plaintext import chord_lines  # plaintext imports nothing from here
 
     best = ""
+    blocks = []
     for block in _PRE.findall(markup):
         text = html.unescape(_TAGS.sub("", block.replace("<br>", "\n").replace("<br/>", "\n")))
+        blocks.append(text)
         if chord_lines(text) >= 2 and len(text) > len(best):
             best = text
     if not best:
@@ -173,6 +180,7 @@ def pre_blocks(url: str, markup: str) -> Found | None:
         url=url,
         site=site_of(url),
         text=best,
+        raw="\n\n".join(blocks),
         title=title,
         version_note=title,
         simplified=bool(_EASY.search(title)),
@@ -186,20 +194,40 @@ def read_page(url: str, markup: str) -> Found | None:
     return pre_blocks(url, markup)
 
 
-def lrclib(output: str) -> dict[str, Any] | None:
-    """The reference lyrics from lrclib.net (``/api/get`` or the first hit of ``/api/search``)."""
+def _title_key(title: str) -> str:
+    """A track title without what a release adds ("(Live)", "- Remastered 2011")."""
+    t = re.sub(r"\([^)]*\)|\[[^\]]*\]|\s[-\u2013]\s.*$", " ", title.lower())
+    return " ".join(re.findall(r"[a-z0-9äöüß]+", t))
+
+
+def _close(a: str, b: str) -> bool:
+    return bool(a and b) and SequenceMatcher(None, a, b, autojunk=False).ratio() >= 0.85
+
+
+def lrclib_hits(output: str, song: str, artist: str = "") -> list[dict[str, Any]]:
+    """The reference lyrics lrclib.net has for this title (and artist, when one is named). The
+    search also answers with other songs (an album of that name), so every hit is checked."""
     try:
         data = json.loads(output)
     except ValueError:
-        return None
-    if isinstance(data, list):
-        data = data[0] if data else None
-    if not isinstance(data, dict) or not data.get("plainLyrics"):
-        return None
-    return {
-        "title": data.get("trackName") or "",
-        "artist": data.get("artistName") or "",
-        "album": data.get("albumName") or "",
-        "duration": data.get("duration"),
-        "lyrics": data.get("plainLyrics") or "",
-    }
+        return []
+    out = []
+    for hit in data if isinstance(data, list) else [data]:
+        if not isinstance(hit, dict) or not hit.get("plainLyrics"):
+            continue
+        title, by = str(hit.get("trackName") or ""), str(hit.get("artistName") or "")
+        if not _close(_title_key(title), _title_key(song)):
+            continue
+        wanted, found = _title_key(artist), _title_key(by)
+        if wanted and not (wanted in found or found in wanted or _close(wanted, found)):
+            continue
+        out.append(
+            {
+                "title": title,
+                "artist": by,
+                "album": hit.get("albumName") or "",
+                "duration": hit.get("duration"),
+                "lyrics": hit["plainLyrics"],
+            }
+        )
+    return out
