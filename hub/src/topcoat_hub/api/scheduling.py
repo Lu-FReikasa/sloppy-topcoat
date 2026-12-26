@@ -41,6 +41,7 @@ from topcoat_hub.models import ChatReview, Conversation, JobRecord, Node, NodeIn
 from topcoat_hub.node_policy import (
     CHANNEL_ROWS,
     EMBED,
+    FAMILY,
     MAX_PAUSE_HOURS,
     POLICY_KEY,
     PRIORITIES,
@@ -182,6 +183,15 @@ async def _view(request: Request, db: AsyncSession) -> dict[str, Any]:
                 "loaded": [m["name"] for m in summary["loaded"]],
                 # the models on the node's disk: what a row of the table can name
                 "models": sorted({m["name"] for m in summary.get("models") or []}),
+                # and their families (D143): a row that names one takes every quantisation of it.
+                # Not those of embedding models: the page offers these for rows that answer
+                "families": sorted(
+                    {
+                        FAMILY + model_facts.family(m["name"])
+                        for m in summary.get("models") or []
+                        if "embedding" not in model_facts.detect(m["name"])
+                    }
+                ),
             }
         )
     stored = await get_hub_setting(db, POLICY_KEY)
