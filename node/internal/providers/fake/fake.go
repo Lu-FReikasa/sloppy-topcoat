@@ -626,11 +626,14 @@ func (f fakeRunner) Delete(_ context.Context, name string) error {
 
 // backend is what a real node would pick for the fake GPUs.
 func (w *World) backend() string {
-	vendors := make([]string, 0, len(w.profile.GPUs))
+	var vendors, discrete []string
 	for _, g := range w.profile.GPUs {
 		vendors = append(vendors, g.Vendor)
+		if !g.Integrated {
+			discrete = append(discrete, g.Vendor)
+		}
 	}
-	return llamacpp.SelectBackend("auto", vendors)
+	return llamacpp.SelectBackendFor("auto", vendors, discrete)
 }
 
 // RuntimeInfo implements runner.Describer.

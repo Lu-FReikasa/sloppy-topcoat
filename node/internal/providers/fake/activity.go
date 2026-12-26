@@ -17,6 +17,8 @@ type fakeActivity struct {
 	s  activity.Sample
 	// Pids records the own-process list of the last sample (tests check that the node passes it).
 	pids []int
+	// samples counts the samples taken.
+	samples int
 }
 
 // Activity returns the fake activity provider.
@@ -28,6 +30,7 @@ func (p fakeActivityProvider) Sample(_ context.Context, pids []int) activity.Sam
 	p.w.act.mu.Lock()
 	defer p.w.act.mu.Unlock()
 	p.w.act.pids = append([]int(nil), pids...)
+	p.w.act.samples++
 	return p.w.act.s
 }
 
@@ -43,6 +46,13 @@ func (w *World) OwnPIDs() []int {
 	w.act.mu.Lock()
 	defer w.act.mu.Unlock()
 	return append([]int(nil), w.act.pids...)
+}
+
+// ActivitySamples says how many activity samples the node took so far.
+func (w *World) ActivitySamples() int {
+	w.act.mu.Lock()
+	defer w.act.mu.Unlock()
+	return w.act.samples
 }
 
 // SetInputIdle sets the time since the last keyboard/mouse input; known=false hides the signal.

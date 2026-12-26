@@ -77,8 +77,8 @@
             "en": "Back",
             "de": "Zurück"
           },
-          "en": "Undoes the last change, one at a time, up to 60. After you open the workshop again, the earlier steps are gone.",
-          "de": "Nimmt die letzte Änderung zurück, eine nach der anderen, bis zu 60. Nach einem neuen Öffnen der Werkstatt sind die früheren Schritte weg."
+          "en": "Takes back the last step whole, one at a time, up to 60: an answer of the model, or what you set with one control. After you open the workshop again, the earlier steps are gone.",
+          "de": "Nimmt den letzten Schritt ganz zurück, einen nach dem anderen, bis zu 60: eine Antwort des Modells oder was du an einem Regler eingestellt hast. Öffnest du die Werkstatt neu, sind die früheren Schritte weg."
         },
         {
           "key": "themeWorkshop.drop",
@@ -130,8 +130,8 @@
             "en": "Close",
             "de": "Schließen"
           },
-          "en": "The movement with which an application closes or is put away. \"like opening\" gives none at the moment: choose the movement by its name.",
-          "de": "Die Bewegung, mit der eine Anwendung schließt oder weggelegt wird. „wie Öffnen“ ergibt zurzeit keine: Wähle die Bewegung mit ihrem Namen."
+          "en": "The movement with which an application closes or is put away. With \"at once\" it is simply gone.",
+          "de": "Die Bewegung, mit der eine Anwendung schließt oder weggelegt wird. Mit „sofort“ ist sie einfach weg."
         },
         {
           "key": "themeWorkshop.motionField.overlay",
@@ -139,8 +139,8 @@
             "en": "Overlay",
             "de": "Overlay"
           },
-          "en": "The movement with which the overlay of the desktop client comes and goes. \"like opening\" gives none at the moment here too.",
-          "de": "Die Bewegung, mit der das Overlay des Desktop-Clients kommt und geht. „wie Öffnen“ ergibt auch hier zurzeit keine."
+          "en": "The movement with which the overlay of the desktop client comes and goes.",
+          "de": "Die Bewegung, mit der das Overlay des Desktop-Clients kommt und geht."
         },
         {
           "key": "themeWorkshop.ms",
@@ -192,8 +192,8 @@
             "en": "Base",
             "de": "Basis"
           },
-          "en": "Whose look the theme builds on; everything of its own comes on top of it.",
-          "de": "Auf welchem Aussehen das Theme aufbaut; alles Eigene kommt obendrauf."
+          "en": "Whose look the theme builds on; everything of its own comes on top of it. With \"none\" it begins without any.",
+          "de": "Auf welchem Aussehen das Theme aufbaut; alles Eigene kommt obendrauf. Mit „keine“ beginnt es ohne."
         },
         {
           "key": "themeWorkshop.layout",
@@ -201,8 +201,8 @@
             "en": "Layout",
             "de": "Anordnung"
           },
-          "en": "How open applications share the screen in the browser. In the overlay each keeps the place you gave it; only \"nest\" counts there too.",
-          "de": "Wie sich offene Anwendungen im Browser den Bildschirm teilen. Im Overlay behält jede den Platz, den du ihr gegeben hast; nur „nest“ (verschachtelt) gilt auch dort."
+          "en": "How open applications share the screen in the browser. In the overlay each keeps the place you gave it; only \"Nested\" counts there too.",
+          "de": "Wie sich offene Anwendungen im Browser den Bildschirm teilen. Im Overlay behält jede den Platz, den du ihr gegeben hast; nur „Verschachtelt“ gilt auch dort."
         },
         {
           "key": "themeWorkshop.bar",
@@ -210,8 +210,8 @@
             "en": "Taskbar",
             "de": "Taskleiste"
           },
-          "en": "The edge of the screen the taskbar is on. With \"hidden\" Ctrl+K still finds everything.",
-          "de": "Der Rand des Bildschirms, an dem die Taskleiste liegt. Mit „hidden“ (ausgeblendet) findet Strg+K weiterhin alles."
+          "en": "The edge of the screen the taskbar is on. When it is hidden, Ctrl+K still finds everything.",
+          "de": "Der Rand des Bildschirms, an dem die Taskleiste liegt. Ist sie ausgeblendet, findet Strg+K weiterhin alles."
         },
         {
           "key": "themeWorkshop.fixContrast",

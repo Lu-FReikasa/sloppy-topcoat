@@ -2123,6 +2123,12 @@ table.grants td.model-name {
 .knowledge .detail-head {
   flex-wrap: wrap;
 }
+/* the name of a source is the person's: one long word wraps inside its card */
+.knowledge .detail-head h3 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 /* the search of the notes: the button beside its field */
 .knowledge-ask {
   display: flex;
@@ -2173,7 +2179,6 @@ table.grants td.model-name {
 .instructions select,
 .instructions input:not([type="checkbox"]):not([type="radio"]),
 .instructions textarea,
-.persona-banner button,
 .persona-bar button,
 .persona-bar select,
 .wizard button,
@@ -2312,22 +2317,6 @@ table.grants td.model-name {
   padding: 0.8rem;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-}
-
-.persona-banner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  margin: 0;
-  padding: 0.5rem 1rem;
-}
-
-.persona-banner a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 40px;
-  padding: 0 0.4rem;
 }
 
 .persona-bar {

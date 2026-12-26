@@ -154,6 +154,36 @@ describe("InstructionsPage", () => {
     );
   });
 
+  it("shows the history of the fixed rules and puts an old text into the form", async () => {
+    const mock = setup(
+      core({ admin: true, system: [{ id: "s1", lang: "en", text: "Stick to evidence.", version: 2 }] }),
+      {
+        "GET /api/core/system/en/versions": [
+          { version: 2, text: "Stick to evidence.", actor: "user", reason: "changed", created_at: "2026-12-01T10:00:00Z" },
+          { version: 1, text: "The first text.", actor: "system", reason: "seed", created_at: "2026-11-01T10:00:00Z" },
+        ],
+        "PUT /api/core/system/en": { version: 3, text: "The first text." },
+      },
+      library(),
+      "care",
+    );
+    await screen.findByText("Stick to evidence.");
+    const system = screen.getByRole("region", { name: "Feste Regeln" });
+    fireEvent.click(within(system).getAllByRole("button", { name: "Verlauf" })[0]!);
+    const history = await within(system).findByTestId("system-history");
+    expect(history.textContent).toContain("The first text.");
+    // the text in force needs no way back
+    const back = within(history).getAllByRole("button");
+    expect(back).toHaveLength(1);
+    fireEvent.click(back[0]!);
+    expect((within(system).getByRole("textbox") as HTMLTextAreaElement).value).toBe("The first text.");
+    // what is being written now is not replaced by a second press
+    expect((within(history).getAllByRole("button")[0] as HTMLButtonElement).disabled).toBe(true);
+    expect(mock.calls.some((c) => c.method === "PUT")).toBe(false);
+    fireEvent.click(within(system).getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(mock.calls.find((c) => c.method === "PUT")?.body).toEqual({ text: "The first text." }));
+  });
+
   it("adds a style with an example and edits and pins an entry", async () => {
     const mock = setup(core(), {
       "POST /api/core/items": coreItem({ id: "n", text: "x", kind: "style" }),
@@ -441,18 +471,26 @@ describe("InstructionsPage", () => {
   });
 
   it("suggests the voices of the nodes in the persona form", async () => {
-    setup(core(), {
-      "GET /api/nodes": [
-        { id: "a", name: "node-a", voice: { speak: { installed: true, voices: ["piper-one", "pokka-de"] } } },
-        { id: "b", name: "node-b", voice: { speak: { installed: true, voices: ["pokka-de"] } } },
-        { id: "c", name: "node-c", voice: null },
-      ],
-    });
+    setup(core(), { "GET /api/voice/names": ["piper-one", "pokka-de"] });
     fireEvent.click(await screen.findByRole("button", { name: "Neue Persona aus Bausteinen" }));
     await waitFor(() => {
       const names = [...document.querySelectorAll("#persona-voices option")].map((o) => o.getAttribute("value"));
       expect(names).toEqual(["piper-one", "pokka-de"]);
     });
+  });
+
+  it("asks before a persona is removed, and names the system prompt that goes with one", async () => {
+    const own = persona({ id: "own", key: "legacy", name: "Eigener Text", components: { free_text: "Kurz." } });
+    const mock = setup(core(), { "DELETE /api/personas/own": null }, library({ own: [own] }));
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const card = (await screen.findAllByTestId("persona-card")).at(-1)!;
+    const gone = () => mock.calls.filter((c) => c.method === "DELETE");
+    fireEvent.click(within(card).getByRole("button", { name: "Entfernen" }));
+    await waitFor(() => expect(confirm.mock.calls[0]?.[0]).toContain("Dein System-Prompt wird damit gelöscht"));
+    expect(gone()).toHaveLength(0);
+    confirm.mockReturnValue(true);
+    fireEvent.click(within(card).getByRole("button", { name: "Entfernen" }));
+    await waitFor(() => expect(gone()).toHaveLength(1));
   });
 
   it("builds a personal persona from blocks", async () => {

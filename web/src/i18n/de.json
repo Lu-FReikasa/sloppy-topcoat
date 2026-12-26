@@ -437,7 +437,7 @@
     "remove": "Entfernen",
     "expertDrops": "Speichern schließt hier das Formular; seine ungespeicherten Änderungen gehen verloren.",
     "savedRestart": "Gespeichert und an den Node gesendet. Sein Programm für Modelle startet neu: Geladene Modelle werden entladen, bereitgehaltene danach wieder geladen.",
-    "restartHint": "Eine Änderung am Backend, an der llama.cpp-Version, an den CPU-Threads, an der Verteilung pro Modell, am Speicherwächter oder am VRAM, der frei bleibt, startet das Programm des Nodes für Modelle neu: Geladene Modelle werden entladen, bereitgehaltene danach wieder geladen.",
+    "restartHint": "Eine Änderung am Backend, an der llama.cpp-Version, an den CPU-Threads, am größten Kontext, an der Verteilung pro Modell, am Speicherwächter oder am VRAM, der frei bleibt, startet das Programm des Nodes für Modelle neu: Geladene Modelle werden entladen, bereitgehaltene danach wieder geladen.",
     "section": {
       "runtime": "Laufzeit",
       "context": "Kontextlänge",
@@ -677,7 +677,7 @@
   "settings": {
     "heading": "Meine Einstellungen",
     "systemPrompt": "Dein System-Prompt",
-    "systemPromptHint": "Wird hinter eine feste Regel gesetzt, die den Assistenten in der Sprache deiner Frage antworten lässt. Die Sprache der Oberfläche bleibt unberührt.",
+    "systemPromptHint": "Er ist die Persona „Eigener Text“ und gilt nur in Chats mit dieser Persona. Etwa die ersten 1200 Zeichen erreichen den Assistenten. Er antwortet trotzdem in der Sprache deiner Frage.",
     "temperature": "Temperatur (0–2)",
     "temperatureDefault": "Modell-Standard",
     "temperatureInvalid": "Gib eine Zahl zwischen 0 und 2 ein.",
@@ -686,7 +686,7 @@
     "address": "Anrede",
     "addressDu": "Du",
     "addressSie": "Sie",
-    "addressHint": "Gilt für deutsche Antworten und andere Sprachen mit förmlicher und vertraulicher Anrede.",
+    "addressHint": "Für Deutsch und andere Sprachen mit förmlicher und vertraulicher Anrede. Sie gilt, wo dein eigener System-Prompt verwendet wird; jede andere Persona bringt ihre eigene Anrede mit, auch die der Anwendung.",
     "memory": "Der Assistent führt Notizen über mich",
     "memoryHint": "Fakten und Vorlieben aus deinen Chats werden zu Notizen und in späteren Antworten genutzt.",
     "chatSection": "Chat",
@@ -1622,8 +1622,15 @@
     "none": "Noch keine Quelle.",
     "counts": "{{files}} Dateien, {{chunks}} Abschnitte",
     "embedded": "{{embedded}} von {{chunks}} Abschnitten mit Vektor",
-    "kept": "Ausgelassen: {{excluded}} Einträge durch die Ausschlussliste, {{blocked}} Abschnitte durch den Geheimnisfilter.",
+    "keptExcluded": "Ausschlussliste: {{count}} Einträge ausgelassen.",
+    "keptExcluded_one": "Ausschlussliste: {{count}} Eintrag ausgelassen.",
+    "keptBlocked": "Geheimnisfilter: {{count}} Abschnitte ausgelassen.",
+    "keptBlocked_one": "Geheimnisfilter: {{count}} Abschnitt ausgelassen.",
     "showBlocked": "Welche Dateien?",
+    "showFiles": "Dateien zeigen",
+    "hideFiles": "Dateien ausblenden",
+    "removeFile": "{{file}} entfernen",
+    "confirmRemoveFile": "{{file}} aus {{name}} entfernen? Der Text ist endgültig weg.",
     "status": {
       "new": "wartet",
       "indexing": "indexiert …",
@@ -1638,6 +1645,8 @@
     "reindex": "Neu indexieren",
     "delete": "Entfernen",
     "confirmDelete": "Quelle {{name}} und ihren Index entfernen? Die Dateien bleiben, wo sie sind.",
+    "confirmDeleteUpload": "Quelle {{name}} entfernen? Der hochgeladene Text ist endgültig weg.",
+    "confirmDeleteAutomatic": "Quelle {{name}} entfernen? Der Hub füllt sie selbst: Solange es Berichte gibt, kommt sie wieder.",
     "add": "Quelle hinzufügen",
     "addHint": "Der Ordner muss auf dem Tool-Node freigegeben sein (tools.docs_roots in dessen Konfiguration). Pfad leer lassen, wenn der Node nur einen Ordner freigibt.",
     "name": "Name",
@@ -1650,6 +1659,7 @@
     "uploadFiles": "Dateien",
     "uploadButton": "Hochladen",
     "uploadAdd": "Dateien hinzufügen",
+    "automatic": "Schreibt der Hub selbst ({{count}} Dateien)",
     "uploaded": "Von Hand ({{count}} Dateien)",
     "uploadFailed": "{{file}}: {{message}}",
     "exclude": "Wird nie gelesen (passende Datei- oder Ordnernamen, ohne Groß-/Kleinschreibung): {{list}}"
@@ -1667,8 +1677,8 @@
     "verifying": "{{model}} prüft die Antwort …",
     "verified": "Nachprüfung durch {{model}}: Die Antwort stützt sich auf die Belege.",
     "notVerified": "Nachprüfung durch {{model}}: Nicht alles ist durch die Belege gedeckt:",
-    "defaultLabel": "Qualität neuer Chats",
-    "defaultHint": "Schnell nutzt das schnelle Modell und höchstens zwei Werkzeugaufrufe; gründlich macht mehr Schritte und lässt das große Modell die Antwort noch einmal lesen. Jeder Chat kann das ändern.",
+    "defaultLabel": "Qualität deiner Chats",
+    "defaultHint": "Schnell nutzt das schnelle Modell und höchstens zwei Werkzeugaufrufe; gründlich macht mehr Schritte und lässt das große Modell die Antwort noch einmal lesen. Das gilt in jedem Chat ohne eigene Wahl, auch in älteren.",
     "hubHint": "Das Modell je Qualitätsstufe. Eine Stufe ohne Modell nutzt das Standardmodell; ein im Chat gewähltes Modell gilt für die Antwort immer. „Gründlich“ nutzt sein Modell auch für die Nachprüfung.",
     "hubModel": "Modell für „{{level}}“",
     "useDefault": "das Standardmodell",
@@ -1703,8 +1713,8 @@
     "hint": "Einschalten, damit der Assistent in diesem Chat im Web suchen und öffentliche Seiten lesen darf.",
     "via": "Der Assistent darf im Web suchen und öffentliche Seiten lesen (über {{node}}).",
     "unavailable": "Für die Websuche ist kein Werkzeug-Node freigegeben.",
-    "defaultLabel": "Internet ist in neuen Chats eingeschaltet",
-    "defaultHint": "Websuche und Lesen öffentlicher Seiten. Jeder Chat kann es für sich ein- oder ausschalten; nichts Privates kommt in eine Anfrage."
+    "defaultLabel": "Internet ist in deinen Chats eingeschaltet",
+    "defaultHint": "Websuche und Lesen öffentlicher Seiten. Das gilt in jedem Chat, auch in älteren, der nicht für sich umgeschaltet wurde; nichts Privates kommt in eine Anfrage."
   },
   "instructions": {
     "heading": "Anweisungen",
@@ -1773,7 +1783,8 @@
       "lang": {
         "en": "Englisch",
         "de": "Deutsch"
-      }
+      },
+      "takeOver": "Version {{version}} ins Formular übernehmen"
     },
     "recent": {
       "heading": "Zuletzt besprochen",
@@ -1817,7 +1828,7 @@
     "intro": "Wie der Assistent klingt. Eine Persona wird aus Bausteinen gebaut, nie von einem Modell erfunden; ihr Text darf 400 Token des Kerns belegen.",
     "defaultLabel": "Persona für neue Chats",
     "defaultNote": "Bestehende Chats behalten ihre; im Chat kannst du sie wechseln.",
-    "none": "Keine",
+    "none": "Die der Anwendung",
     "default": "Standard",
     "templates": "Vorlagen",
     "own": "Deine eigenen",
@@ -1871,11 +1882,6 @@
       "helped": "Hat geholfen",
       "unfit": "Unpassend"
     },
-    "banner": {
-      "text": "Du hast noch keine Stimme für den Assistenten gewählt.",
-      "start": "Einrichten",
-      "link": "Anweisungen"
-    },
     "wizard": {
       "start": "Fragebogen starten",
       "title": "Wie soll der Assistent klingen?",
@@ -1889,9 +1895,11 @@
       "next": "Weiter",
       "back": "Zurück",
       "confirm": "Das bin ich, übernehmen",
-      "later": "Später",
-      "skip": "Überspringen"
-    }
+      "later": "Später"
+    },
+    "confirmRemove": "Die Persona „{{name}}“ entfernen? Sie lässt sich nicht zurückholen. Ihre Chats laufen ohne sie weiter.",
+    "confirmRemoveTemplate": "Die Vorlage „{{name}}“ für alle Nutzer entfernen? Sie lässt sich nicht zurückholen. Chats mit ihr laufen ohne sie weiter.",
+    "confirmRemoveLegacy": "„{{name}}“ entfernen? Dein System-Prompt wird damit gelöscht. Seine Chats laufen ohne ihn weiter."
   },
   "report": {
     "proposalsHeading": "Vorgeschlagene Änderungen",
@@ -2742,13 +2750,10 @@
       "allGroups": "Alle Werkzeuggruppen",
       "internet": "Internet",
       "memory": "Gedächtnis",
-      "modelRole": "Modell",
       "useDefault": "wie die Person es eingestellt hat",
       "on": "an",
       "off": "aus",
       "incognito": "inkognito (keine Notizen)",
-      "fast": "schnell",
-      "deep": "gründlich",
       "save": "Speichern",
       "cancel": "Abbrechen",
       "builtin": "eingebaut",
@@ -2757,11 +2762,16 @@
       "delete": "Löschen",
       "copyAs": "Kopie von {{key}} als",
       "confirmDelete": "Die Anwendung {{key}} löschen?",
+      "confirmReplace": "Die Anwendung {{key}} gibt es schon. Überschreiben?",
+      "confirmReplaceProfile": "Das Profil {{name}} gibt es schon. Überschreiben?",
+      "confirmDiscard": "Die nicht gespeicherten Änderungen im offenen Formular verwerfen?",
+      "confirmDeleteProfile": "Das Profil {{name}} löschen? Wer es hat, bekommt das Standardprofil.",
       "done": "Erledigt.",
       "saved": "Gespeichert.",
       "profileName": "Name",
       "description": "Beschreibung",
       "defaultProfile": "Das Profil für Personen ohne eigenes",
+      "defaultProfileFixed": "Zum Ändern setzt du das Häkchen bei einem anderen Profil.",
       "workspaceRights": "Anwendungen",
       "toolRights": "Werkzeuggruppen",
       "notOffered": "nicht angeboten",
@@ -2776,12 +2786,6 @@
       "confirmEndSessions": "Alle Anmeldungen von {{name}} beenden? Die Browser sind sofort abgemeldet; bei der nächsten Anmeldung wird die Rolle neu gelesen. API-Schlüssel bleiben.",
       "endSessionsConfirm": "Anmeldungen beenden",
       "sessionsEnded": "Anmeldungen von {{name}} beendet."
-    },
-    "group": {
-      "docs": "Dokumente",
-      "mail": "E-Mail-Entwürfe",
-      "image": "Bildbearbeitung",
-      "chords": "Akkordblätter (PDF)"
     }
   },
   "inbox": {
@@ -2964,6 +2968,8 @@
     "body": "Text",
     "save": "Speichern",
     "saved": "Gespeichert.",
+    "clash": "Dieser Eintrag hat sich inzwischen geändert, auch in Feldern, die du hier bearbeitet hast: {{fields}}. Dein Text steht noch hier; „Speichern“ setzt ihn an die Stelle der neueren Fassung.",
+    "takeStored": "Neuere Fassung übernehmen",
     "moveTo": "Verschieben unter",
     "move": "Verschieben",
     "moved": "Verschoben. Die Nummer bleibt.",
@@ -3086,7 +3092,6 @@
     "fieldPercent": "Erledigt (%)",
     "fieldEstimate": "Schätzung (Minuten)",
     "milestone": "Meilenstein",
-    "favorite": "Favorit",
     "repeat": "Wiederholung",
     "repeatNone": "Wiederholt sich nicht",
     "repeatEvery": "alle",
@@ -3194,7 +3199,8 @@
     "historyFrom": "Von Version",
     "historyTo": "Bis Version",
     "showChanges": "Änderungen zeigen",
-    "restoreVersion": "Diese Version wiederherstellen",
+    "restoreVersion": "Version {{rev}} wiederherstellen",
+    "restoreCurrent": "Unter „Bis Version“ steht die aktuelle Fassung. Wähle dort eine frühere, um sie wiederherzustellen.",
     "versionRestored": "Wiederhergestellt. Es ist eine neue Version entstanden; der Verlauf behält beide.",
     "versionLabel": "Version {{rev}}",
     "diffTitle": "Titel",
@@ -3852,6 +3858,7 @@
     "remove": "Entfernen",
     "cancel": "Abbrechen",
     "confirmRemove": "Das Plug-in {{key}} mit allen Versionen entfernen?",
+    "confirmRollBack": "Version {{version}} von {{key}} für alle in Kraft setzen?",
     "removed": "{{key}} entfernt.",
     "enabledNote": "{{key}} ist an.",
     "disabledNote": "{{key}} ist aus.",
@@ -3944,7 +3951,7 @@
     "preview": "Vorschau",
     "previewEnd": "Vorschau beenden",
     "create": "Theme anlegen",
-    "saved": "\"{{name}}\" ist abgelegt. Du kannst es unter Look auswählen."
+    "saved": "\"{{name}}\" ist abgelegt. Du kannst es unter Aussehen auswählen."
   },
   "themes": {
     "heading": "Themes",
@@ -3957,6 +3964,8 @@
     "new": "Neues Theme",
     "copyName": "{{name}} (Kopie)",
     "confirmDelete": "Das Theme {{key}} löschen? Wer es gewählt hatte, sieht danach das Terminal.",
+    "confirmReplace": "Das Theme {{key}} gibt es schon. Überschreiben?",
+    "confirmDiscard": "Die nicht gespeicherten Änderungen an {{name}} verwerfen?",
     "newHeading": "Neues Theme",
     "editHeading": "{{name}} ändern",
     "key": "Schlüssel",
@@ -3982,9 +3991,9 @@
     },
     "barItems": "Was die Taskleiste enthält",
     "items": {
-      "start": "Startknopf (Palette)",
+      "start": "Startknopf (Startseite)",
       "programs": "Anwendungen",
-      "clock": "Uhr (UTC)",
+      "clock": "Uhr",
       "status": "Verbindung",
       "me": "Menü der Person"
     },
@@ -4727,9 +4736,10 @@
     "notApplied": "Nicht übernommen, das Theme wäre kaputt: {{list}}",
     "noReply": "(keine Antwort)",
     "savedIteration": "„{{name}}“ ist gespeichert und als Iteration {{n}} ({{number}}) abgelegt.",
-    "saved": "„{{name}}“ ist gespeichert; du wählst es unter „Look“.",
+    "saved": "„{{name}}“ ist gespeichert; du wählst es unter „Aussehen“.",
     "control": "Regler",
     "name": "Name des Themes",
+    "newName": "Neues Theme",
     "forTask": "für {{number}} {{title}}",
     "live": "Live auf dem Desktop",
     "undo": "Zurück",
@@ -4751,7 +4761,6 @@
       "close": "Schließen",
       "overlay": "Overlay"
     },
-    "likeOpen": "wie Öffnen",
     "ms": "Dauer: {{ms}} ms",
     "play": {
       "open": "Öffnen abspielen",
@@ -4760,6 +4769,7 @@
     },
     "shape": "Basis, Anordnung, Taskleiste",
     "base": "Basis",
+    "baseNone": "keine",
     "layout": "Anordnung",
     "bar": "Taskleiste",
     "findings": "Befunde des Hubs",

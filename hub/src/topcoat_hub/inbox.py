@@ -23,7 +23,7 @@ from sqlalchemy import String, and_, case, cast, delete, exists, func, or_, sele
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import task_titles, work_repo
-from topcoat_hub.handover_akte import filed_in
+from topcoat_hub.handover_akte import filed_in, of_tasks
 from topcoat_hub.memory_store import MemoryStore
 from topcoat_hub.models import (
     AgentTask,
@@ -672,7 +672,8 @@ async def akten_of(
     db: AsyncSession, user_id: uuid.UUID, tasks: Sequence[AgentTask]
 ) -> dict[uuid.UUID, Project]:
     """The Akte each task belongs to, whatever ties them: a node or message of the Akte, the page a
-    run was started on, or the turn that handed the task on (:func:`_task_akten`). An earlier try
+    run was started on, the turn that handed the task on (:func:`_task_akten`), or the turns a
+    hand-over was written from (:func:`handover_akte.of_tasks`). An earlier try
     belongs where its node or message lies, a check where its coordinator does. Of several Akten a
     confidential one counts."""
     known = {t.id: t for t in tasks}
@@ -699,6 +700,11 @@ async def akten_of(
         if task is not None and (akte.confidential or not _is_confidential(found.get(task))):
             found[task] = akte
     found |= await _earlier_tries(db, user_id, [t for t in known.values() if t.id not in found])
+    for task, filed in (await of_tasks(db, user_id, list(known))).items():
+        if filed is None or filed.akte is None:
+            continue
+        if filed.akte.confidential or not _is_confidential(found.get(task)):
+            found[task] = filed.akte
     out = {}
     for t in tasks:
         own, above_it = found.get(t.id), found.get(t.parent_id) if t.parent_id else None
@@ -963,7 +969,8 @@ async def _refresh_digest_items(db: AsyncSession, user_id: uuid.UUID) -> bool:
 async def _filed_nowhere(
     db: AsyncSession, user_id: uuid.UUID, tasks: Sequence[AgentTask]
 ) -> set[uuid.UUID]:
-    """The tasks whose turn (a check's: its coordinator's) has a filing that names no Akte."""
+    """The tasks whose turn (a check's: its coordinator's) has a filing that names no Akte, and the
+    hand-overs none of whose turns is filed."""
     turn_of = {t.id: t.parent_id or t.id for t in tasks}
     rows = await db.scalars(
         select(Message.agent_task_id)
@@ -976,6 +983,8 @@ async def _filed_nowhere(
         )
     )
     outside = set(rows)
+    handed_over = await of_tasks(db, user_id, {*turn_of, *turn_of.values()})
+    outside |= {task for task, filed in handed_over.items() if filed is None}
     return {task for task, above in turn_of.items() if task in outside or above in outside}
 
 
@@ -1027,10 +1036,9 @@ async def _refresh_proposal_items(db: AsyncSession, user_id: uuid.UUID) -> bool:
 
 
 async def _refresh_handover_items(db: AsyncSession, user_id: uuid.UUID) -> bool:
-    """Name the Akte a hand-over that ended belongs to (:func:`handover_akte.filed_in`):
-    ``ref["akte"]``, and in ``ref["filed"]`` the answer whose filing says so. When that answer was
-    deleted, or its chat, what is named holds. One whose Akte was deleted for good is settled. True
-    when an item changed."""
+    """Name the Akte a hand-over that ended belongs to (``ref["akte"]``,
+    :func:`handover_akte.filed_in`). One whose Akte was deleted for good is settled. True when an
+    item changed."""
     rows = await db.execute(
         select(InboxItem, Handover)
         .join(Handover, cast(Handover.id, String) == InboxItem.source_ref)
@@ -1046,30 +1054,13 @@ async def _refresh_handover_items(db: AsyncSession, user_id: uuid.UUID) -> bool:
     changed = False
     for item, handover in rows.all():
         filed = await filed_in(db, handover)
-        akte, by = (filed.akte, filed.message_id) if filed else (None, None)
-        gone = filed is not None and akte is None
-        if "akte" in item.ref:
-            named = await db.scalar(
-                select(Project).where(
-                    Project.user_id == user_id, Project.id == uuid.UUID(item.ref["akte"]["id"])
-                )
-            )
-            said_by = item.ref["filed"]
-            stands = await db.scalar(
-                select(TurnFiling.id).where(
-                    TurnFiling.user_id == user_id, TurnFiling.message_id == said_by
-                )
-            )
-            gone = named is None
-            if stands is None and not _is_confidential(akte):
-                akte, by = named, said_by
-        if gone:
+        if filed is not None and filed.akte is None:
             InboxStore._resolve(item, handled_elsewhere=True)
             changed = True
             continue
-        ref = {k: v for k, v in item.ref.items() if k not in ("akte", "filed")}
-        if akte is not None:
-            ref |= {"akte": {"id": str(akte.id), "title": akte.title}, "filed": by}
+        ref = {k: v for k, v in item.ref.items() if k != "akte"}
+        if filed is not None and filed.akte is not None:
+            ref["akte"] = {"id": str(filed.akte.id), "title": filed.akte.title}
         if item.ref != ref:
             item.ref = ref
             changed = True

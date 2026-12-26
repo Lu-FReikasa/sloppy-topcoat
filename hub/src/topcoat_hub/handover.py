@@ -33,7 +33,7 @@ from topcoat_hub.auth import CurrentUser
 from topcoat_hub.chat_store import ChatStore
 from topcoat_hub.config import Settings
 from topcoat_hub.gateway import Gateway
-from topcoat_hub.handover_akte import CONTEXT_MESSAGES
+from topcoat_hub.handover_akte import CONTEXT_MESSAGES, remember
 from topcoat_hub.inbox import Candidate, InboxStore
 from topcoat_hub.incognito import IncognitoStore
 from topcoat_hub.job_log import job_context
@@ -391,6 +391,8 @@ class HandoverService:
             # when the conversation was read, not when the model was done with the draft: what was
             # said in between is not in it (handover_akte.py)
             read_at = await db.scalar(select(func.clock_timestamp()))
+            read = Handover(user_id=user.uuid, conversation_id=source, created_at=read_at)
+            await remember(db, read)  # a message may be deleted while the model drafts
         if from_app == memory_scope.clean_application(to_application):
             raise HandoverError(
                 409, "same_application", "the request is already in that application"
@@ -414,6 +416,7 @@ class HandoverService:
             dossier_hash=dossier_hash(from_app, key, dossier),
             status="proposed",
             created_at=read_at,
+            akten=read.akten,
         )
         async with self.sessionmaker() as db:
             db.add(row)

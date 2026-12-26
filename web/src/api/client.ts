@@ -161,6 +161,7 @@ import type {
   WikiTakeOver,
   WikiTree,
   WizardState,
+  SystemRulesVersion,
   KnowledgeHit,
   KnowledgeSource,
   KnowledgeStatus,
@@ -1067,6 +1068,11 @@ export class ApiClient {
     return this.request("GET", "/api/voice");
   }
 
+  /** The names of the nodes' voices, to pick one from: for everybody (the node list is not). */
+  voiceNames(): Promise<string[]> {
+    return this.request<string[]>("GET", "/api/voice/names");
+  }
+
   /** Where the voice WebSocket is and what its first frame signs in with (a browser cannot put
    *  a header on a WebSocket). */
   voiceSocket(): { url: string; token: string } {
@@ -1166,6 +1172,11 @@ export class ApiClient {
       "DELETE",
       `/api/core/household/items/${encodeURIComponent(id)}`,
     );
+  }
+
+  /** Every version of the fixed rules in one language, newest first; empty without rules. */
+  systemRulesVersions(lang: "en" | "de"): Promise<SystemRulesVersion[]> {
+    return this.request("GET", `/api/core/system/${lang}/versions`);
   }
 
   putSystemRules(
@@ -3784,6 +3795,14 @@ export class ApiClient {
     return this.request<void>(
       "DELETE",
       `/api/knowledge/sources/${encodeURIComponent(id)}`,
+    );
+  }
+
+  /** Admin. Take one file out of an upload source; its text is gone. */
+  deleteKnowledgeFile(id: string, path: string): Promise<void> {
+    return this.request<void>(
+      "DELETE",
+      `/api/knowledge/sources/${encodeURIComponent(id)}/files?path=${encodeURIComponent(path)}`,
     );
   }
 
