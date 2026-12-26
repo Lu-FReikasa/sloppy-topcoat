@@ -1594,6 +1594,107 @@ def unwired_problems(files: Mapping[str, str], new: set[str] | frozenset[str]) -
     return problems
 
 
+# --- new parameters nobody passes ---------------------------------------------------------------
+
+NEVER_PASSED = "is passed by no caller"
+
+
+def _functions_by_name(tree: ast.Module) -> dict[str, tuple[ast.arguments, ast.stmt, str, bool]]:
+    """``name`` / ``Class.name`` -> (arguments, node, the name a call uses, a method), of the
+    functions whose parameters only their callers fill: no decorator that hands them in, and no
+    method of a class with a base (another caller knows the interface)."""
+    out: dict[str, tuple[ast.arguments, ast.stmt, str, bool]] = {}
+    for top in tree.body:
+        cls = top if isinstance(top, ast.ClassDef) else None
+        if cls is not None and (cls.bases or cls.decorator_list):
+            continue
+        for fn in cls.body if cls is not None else [top]:
+            if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            decorators = {_base_name(d) for d in fn.decorator_list}
+            if decorators - _PLAIN_DECORATORS:
+                continue
+            called = cls.name if cls is not None and fn.name == "__init__" else fn.name
+            method = cls is not None and "staticmethod" not in decorators
+            name = f"{cls.name}.{fn.name}" if cls is not None else fn.name
+            out[name] = (fn.args, fn, called, method)
+    return out
+
+
+def _added_parameters(
+    had: ast.arguments, args: ast.arguments, method: bool
+) -> list[tuple[str, int, ast.expr]]:
+    """``(name, position in a call or -1, default)`` of the parameters with a default that
+    ``args`` has and ``had`` has not."""
+    known = {a.arg for a in [*had.posonlyargs, *had.args, *had.kwonlyargs]}
+    positional = [*args.posonlyargs, *args.args]
+    first = len(positional) - len(args.defaults)
+    added = [
+        (a.arg, i - method, d)
+        for i, (a, d) in enumerate(zip(positional[first:], args.defaults, strict=True), first)
+    ]
+    added += [(a.arg, -1, d) for a, d in zip(args.kwonlyargs, args.kw_defaults, strict=True) if d]
+    return [entry for entry in added if entry[0] not in known]
+
+
+def unpassed_parameters(files: Mapping[str, str], before: Mapping[str, str | None]) -> list[str]:
+    """A parameter with a default that the draft adds to a function the live code has, and that no
+    code of the draft, tests aside, passes: unchanged code cannot pass a name that is new, so the
+    change never takes effect (live 2026-12-25, DF3). A default that names a function or object is
+    a seam for tests and stays."""
+    trees: dict[str, ast.Module] = {}
+    for path, text in files.items():
+        if path.endswith(".py") and not is_test_file(path):
+            try:
+                trees[path] = parse_python(text)
+            except SyntaxError:
+                return []  # reported on its own
+    calls: dict[str, list[ast.Call]] = {}
+    handed_on: set[str] = set()  # read but not called: a callback, whose calls are not seen
+    for tree in trees.values():
+        called: set[int] = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and (name := _base_name(node.func)):
+                calls.setdefault(name, []).append(node)
+                called.add(id(node.func))
+        handed_on |= {
+            name
+            for node in ast.walk(tree)
+            if isinstance(node, (ast.Name, ast.Attribute))
+            and isinstance(node.ctx, ast.Load)
+            and id(node) not in called
+            and (name := _base_name(node))
+        }
+    problems: list[str] = []
+    for path, tree in trees.items():
+        was = before.get(path)
+        if not was or not path.startswith("hub/src/"):
+            continue
+        try:
+            old = _functions_by_name(parse_python(was))
+        except SyntaxError:
+            continue
+        for name, (args, fn, called_as, method) in _functions_by_name(tree).items():
+            if name not in old or called_as in handed_on:
+                continue
+            for arg, index, default in _added_parameters(old[name][0], args, method):
+                if isinstance(default, (ast.Name, ast.Attribute, ast.Lambda)):
+                    continue
+                if any(
+                    any(k.arg in (arg, None) for k in call.keywords)
+                    or any(isinstance(a, ast.Starred) for a in call.args)
+                    or (index >= 0 and len(call.args) > index)
+                    for call in calls.get(called_as, [])
+                ):
+                    continue
+                problems.append(
+                    f"{path}:{fn.lineno}: the new parameter {arg} of {name} {NEVER_PASSED}: "
+                    "outside the tests nothing sets it, so the change has no effect. Change the "
+                    "place that calls it, too, or compute the value inside the function."
+                )
+    return problems
+
+
 # --- new web files nobody imports ---------------------------------------------------------------
 
 _WEB_CODE = (".ts", ".tsx")
@@ -1642,4 +1743,5 @@ async def draft_problems(
     problems += await attribute_problems(files, read, before)
     problems += await catalogue_problems(files, read)
     problems += unwired_problems(files, new)
+    problems += unpassed_parameters(files, before or {})
     return problems
