@@ -115,9 +115,7 @@ class Gateway:
     async def call_streamed(
         self, requested, path, payload, label="", min_context=0, placement=None
     ):  # type: ignore[no-untyped-def]
-        self.sent.append(
-            {"messages": payload["messages"], "min_context": min_context, "placement": placement}
-        )
+        self.sent.append({**payload, "min_context": min_context, "placement": placement})
         return OK
 
 
@@ -167,6 +165,30 @@ async def test_a_planner_whose_node_is_not_reloaded_fits_the_context_it_has() ->
     assert prompt_budget.message_chars(gw.sent[0]["messages"]) <= prompt_budget.budget_chars(
         8192, 3500
     )
+
+
+@pytest.mark.asyncio
+async def test_a_thinking_planner_gets_room_for_its_reasoning_beside_its_answer() -> None:
+    gw = Gateway(context=8192)
+    messages = [{"role": "user", "content": "plan this"}]
+    p = ports(gw, block_planner_min_context=16384, block_planner_think_tokens=6000)
+    await p.ask(messages, PICKED, 3500, 0.0, think=True, role="planner")  # type: ignore[arg-type]
+    sent = gw.sent[0]
+    assert sent["max_tokens"] == 9500 and sent["reasoning_budget_tokens"] == 6000
+    assert sent["reasoning_effort"] == "low"
+    assert sent["chat_template_kwargs"] == {"enable_thinking": True}
+    assert sent["min_context"] == 22384
+
+
+@pytest.mark.asyncio
+async def test_with_no_think_tokens_the_planner_does_not_think() -> None:
+    gw = Gateway(context=8192)
+    messages = [{"role": "user", "content": "plan this"}]
+    p = ports(gw, block_planner_think_tokens=0)
+    await p.ask(messages, PICKED, 3500, 0.0, think=True, role="planner")  # type: ignore[arg-type]
+    sent = gw.sent[0]
+    assert sent["max_tokens"] == 3500 and "reasoning_budget_tokens" not in sent
+    assert sent["chat_template_kwargs"] == {"enable_thinking": False}
 
 
 @pytest.mark.asyncio

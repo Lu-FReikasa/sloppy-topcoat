@@ -415,6 +415,10 @@ class Settings(BaseSettings):
     # everything found so far (#604). 0 = do not ask; every ask step is still cut to the context
     # the node has (blocks/prompt_budget.py).
     block_planner_min_context: int = 16384
+    # A planner step that thinks ("think": true: the plan of an issue) reasons with low effort and
+    # at most this many tokens, on top of the room for its answer and of the context above. Without
+    # it a thinking planner spends the answer's room and writes no plan. 0 = it does not think.
+    block_planner_think_tokens: int = 6000
 
     # Chat (E2-01). The default model is the default of the pool (PRG-00 R2): the admin picks
     # it on the pools page (stored in hub_settings), else the best answering model of the pools.

@@ -468,8 +468,17 @@ class HubBlockPorts:
         }
         if schema is not None and model_profiles.family_of(model) in SCHEMA_WITHOUT_THINKING:
             think = False
+        budget = 0
+        if think and role == "planner":
+            budget = int(getattr(self.settings, "block_planner_think_tokens", 0) or 0)
+            think = budget > 0
         if think is not None:  # the program's own word on reasoning (a check that must answer JSON)
             payload["chat_template_kwargs"] = {"enable_thinking": think}
+        if budget > 0:  # the reasoning gets its own room, the answer keeps what the block gave it
+            max_tokens += budget
+            payload["max_tokens"] = max_tokens
+            payload["reasoning_effort"] = "low"
+            payload["reasoning_budget_tokens"] = budget
         if schema is not None and model not in _NO_SCHEMA:
             payload["response_format"] = {
                 "type": "json_schema",
@@ -478,7 +487,7 @@ class HubBlockPorts:
         if picked is not None and picked.exclusive and picked.node:
             await self.gateway.unload_others(picked.node, picked.model)
         floor = int(getattr(self.settings, "block_planner_min_context", 0) or 0)
-        min_context = floor if role == "planner" else 0
+        min_context = floor + budget if role == "planner" and floor else 0
         payload["messages"], placement = await self._fit(
             requested, messages, max_tokens, min_context
         )
