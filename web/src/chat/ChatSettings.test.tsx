@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -7,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ApiClient } from "../api/client";
+import { announceInstructionsChange } from "../instructions/personaUi";
 import { jsonResponse, mockFetch } from "../test/mockFetch";
 import type { ChatSettings as Settings } from "../types";
 import { ChatSettings } from "./ChatSettings";
@@ -184,7 +186,7 @@ describe("ChatSettings", () => {
     const { mock } = server();
     show(mock);
     const chat = await screen.findByTestId("settings-chat");
-    fireEvent.change(within(chat).getByLabelText("Qualität neuer Chats"), {
+    fireEvent.change(within(chat).getByLabelText("Qualität deiner Chats"), {
       target: { value: "fast" },
     });
     fireEvent.click(within(chat).getByRole("button", { name: "Speichern" }));
@@ -273,7 +275,7 @@ describe("ChatSettings", () => {
     show(mock);
     const chat = await screen.findByTestId("settings-chat");
     const box = within(chat).getByLabelText(
-      /Internet ist in neuen Chats eingeschaltet/,
+      /Internet ist in deinen Chats eingeschaltet/,
     );
     expect((box as HTMLInputElement).checked).toBe(true);
     fireEvent.click(box);
@@ -281,5 +283,46 @@ describe("ChatSettings", () => {
     await waitFor(() => expect(puts(mock)).toHaveLength(1));
     expect(puts(mock)[0]?.body).toMatchObject({ internet: false });
     expect(state.user.internet).toBe(false);
+  });
+
+  it("follows a system prompt changed as a persona, and never writes the old one back", async () => {
+    const { mock, state } = server();
+    show(mock);
+    const chat = await screen.findByTestId("settings-chat");
+    const prompt = within(chat).getByLabelText<HTMLTextAreaElement>("Dein System-Prompt");
+    fireEvent.change(within(chat).getByLabelText(/Temperatur/), { target: { value: "0.7" } });
+    // another window changed it: this page has not heard of it, saving keeps it all the same
+    state.user = { ...state.user, system_prompt: "Changed elsewhere." };
+    fireEvent.click(screen.getByLabelText("Der Assistent führt Notizen über mich"));
+    fireEvent.click(within(screen.getByTestId("settings-memory")).getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(puts(mock)).toHaveLength(1));
+    expect(state.user.system_prompt).toBe("Changed elsewhere.");
+    // the persona editor beside it says so: the field follows, the unsaved temperature stays
+    state.user = { ...state.user, system_prompt: "Edited as a persona." };
+    act(() => announceInstructionsChange());
+    await waitFor(() => expect(prompt.value).toBe("Edited as a persona."));
+    expect(within(chat).getByLabelText<HTMLInputElement>(/Temperatur/).value).toBe("0.7");
+    fireEvent.click(within(chat).getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(puts(mock)).toHaveLength(2));
+    expect(state.user).toMatchObject({ system_prompt: "Edited as a persona.", temperature: 0.7 });
+  });
+
+  it("follows what is stored again once a field is set back by hand", async () => {
+    const { mock, state } = server();
+    show(mock);
+    const chat = await screen.findByTestId("settings-chat");
+    const quality = within(chat).getByLabelText<HTMLSelectElement>("Qualität deiner Chats");
+    const memory = screen.getByLabelText<HTMLInputElement>("Der Assistent führt Notizen über mich");
+    const [was, notes] = [quality.value, memory.checked];
+    fireEvent.change(quality, { target: { value: "fast" } });
+    fireEvent.change(quality, { target: { value: was } });
+    fireEvent.click(memory);
+    fireEvent.click(memory);
+    state.user = { ...state.user, quality: "thorough", memory_enabled: !notes };
+    act(() => announceInstructionsChange());
+    await waitFor(() => expect(quality.value).toBe("thorough"));
+    expect(memory.checked).toBe(!notes);
+    for (const button of screen.getAllByRole<HTMLButtonElement>("button", { name: "Speichern" }))
+      expect(button.disabled).toBe(true);
   });
 });
