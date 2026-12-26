@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { UnauthorizedError, type ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
 import { formatDateTime } from "../format";
+import { showDirections } from "../shell/directionMarks";
 import type { MemoryQuestion, QuestionAnswer } from "../types";
 import { announceMemoryChange } from "./useQuestions";
 
@@ -61,6 +62,7 @@ function QuestionCard({ api, question, onDone }: Props) {
 
   return (
     <article
+      ref={showDirections}
       className="question-card card"
       data-testid="question-card"
       aria-busy={busy}
