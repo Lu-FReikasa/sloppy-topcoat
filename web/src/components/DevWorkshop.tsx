@@ -5,6 +5,7 @@ import { describeError, toActionError } from "../errors";
 import type { DevRepo, NodeSummary, ToolResult } from "../types";
 import { PushPanel } from "./PushPanel";
 import { askConfirm } from "./askConfirm";
+import { workshopRepo } from "./devRepoPlace";
 
 interface Props {
   api: ApiClient;
@@ -94,6 +95,17 @@ export function DevWorkshop({ api, nodes }: Props) {
     devNodes.find((n) => n.id === nodeId) ??
     devNodes.find((n) => n.connected) ??
     devNodes[0];
+  const cards = (repos ?? []).map((r) => {
+    const worked = workshopRepo(r, repos ?? []);
+    // a local repository lives on one node: its steps go there, whatever is chosen above
+    const at = worked.node_id
+      ? nodes.find((n) => n.id === worked.node_id)
+      : node;
+    return { repo: r, worked, nodeId: at?.connected ? at.id : null };
+  });
+  // the choice is only there while it decides something (not before the list is here, or it would
+  // show for a moment and vanish)
+  const choosing = cards.some((c) => !c.worked.node_id);
 
   return (
     <section className="dev-workshop">
@@ -106,7 +118,7 @@ export function DevWorkshop({ api, nodes }: Props) {
       )}
       {devNodes.length === 0 ? (
         <p className="muted">{t("workshop.noNode")}</p>
-      ) : (
+      ) : !choosing ? null : (
         <p>
           <label>
             {t("workshop.node")}{" "}
@@ -129,12 +141,13 @@ export function DevWorkshop({ api, nodes }: Props) {
       ) : repos.length === 0 ? (
         <p className="muted">{t("workshop.noRepos")}</p>
       ) : (
-        repos.map((r) => (
+        cards.map((c) => (
           <RepoCard
-            key={r.id}
+            key={c.repo.id}
             api={api}
-            repo={r}
-            nodeId={node?.connected ? node.id : null}
+            repo={c.repo}
+            worked={c.worked}
+            nodeId={c.nodeId}
           />
         ))
       )}
@@ -145,10 +158,13 @@ export function DevWorkshop({ api, nodes }: Props) {
 function RepoCard({
   api,
   repo,
+  worked,
   nodeId,
 }: {
   api: ApiClient;
   repo: DevRepo;
+  /** What the workshop works on for it: itself, or its local clone. */
+  worked: DevRepo;
   nodeId: string | null;
 }) {
   const { t } = useTranslation();
@@ -245,9 +261,19 @@ function RepoCard({
           {repo.name} <code>{repo.full_name}</code>
         </h2>
         <span className="chip">
-          {t(`repos.mode${repo.mode}`, { defaultValue: repo.mode })}
+          {repo.kind === "local"
+            ? t("repos.kindLocal")
+            : t(`repos.mode${repo.mode}`, { defaultValue: repo.mode })}
         </span>
       </div>
+      {worked.kind === "local" && (
+        <p className="muted small" data-testid="workshop-place">
+          {t(worked === repo ? "workshop.localHere" : "workshop.viaClone", {
+            name: worked.name,
+            node: worked.node ?? "?",
+          })}
+        </p>
+      )}
       {nodeId === null && <p className="muted">{t("workshop.nodeOffline")}</p>}
       <div className="dialog-actions">
         <button
@@ -333,7 +359,12 @@ function RepoCard({
       )}
       {shown && <Result shown={shown} diff={diff} />}
       {pushing && writable && (
-        <PushPanel api={api} repo={repo} offline={nodeId === null} />
+        <PushPanel
+          api={api}
+          repo={repo}
+          nodeId={nodeId ?? undefined}
+          offline={nodeId === null}
+        />
       )}
     </article>
   );

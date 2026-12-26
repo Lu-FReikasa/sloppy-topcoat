@@ -135,6 +135,7 @@ class AutoEmbedder:
         self.preferred = preferred.strip().lower()
         self._current: Embedder = HashingEmbedder()
         self.switched_to: str | None = None
+        self._by_choice = False  # the model in use is the admin's choice, not the first bge-m3
         # called after a switch (the knowledge base re-embeds at once instead of at the next run)
         self.on_switch: Callable[[str], Awaitable[object]] | None = None
 
@@ -176,6 +177,7 @@ class AutoEmbedder:
             return
         self._current = GatewayEmbedder(self.gateway, wanted)
         self.switched_to = wanted
+        self._by_choice = True
         log.info("embeddings: using %s, as chosen on the Responsibilities page", wanted)
         if self.on_switch is not None:
             try:
@@ -190,7 +192,9 @@ class AutoEmbedder:
             before = self.switched_to
             await self._follow_choice()
             return self.switched_to if self.switched_to != before else None
-        if self.switched_to is not None or not self.preferred:
+        # after a choice was taken back, the chosen model stays in use until the first bge-m3 is
+        # served, so the notes stay searchable by meaning
+        if (self.switched_to is not None and not self._by_choice) or not self.preferred:
             return None
         try:
             models = await self.gateway.list_models()
@@ -199,10 +203,13 @@ class AutoEmbedder:
         for m in models:
             name = str(m.get("id", ""))
             if self.preferred in name.lower():
+                self._by_choice = False
+                if name == self.switched_to:  # it was the choice already: the vectors stay
+                    return None
                 self._current = GatewayEmbedder(self.gateway, name)
                 self.switched_to = name
                 log.info(
-                    "embeddings: %s is served now, switching from the transitional embedder; "
+                    "embeddings: %s is served now and in use from here on; "
                     "vectors are refreshed by the next re-index / consolidation",
                     name,
                 )
@@ -221,8 +228,6 @@ class AutoEmbedder:
         started = time.monotonic()
         while True:
             await self.refresh()
-            if self.switched_to is not None and not self._wanted():
-                return  # the first served bge-m3 is in use and nothing is chosen
             starting = self.switched_to is None and time.monotonic() - started < interval
             await asyncio.sleep(min(first, interval) if starting else interval)
 

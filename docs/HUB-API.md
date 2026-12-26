@@ -649,10 +649,12 @@ a note file has `source_type=kb`, `source_ref {path, sha256, source, verified, c
 
 | Request | Meaning |
 |---|---|
-| `GET /api/core?context=` | the caller's core: `budget {total, used, context, parts{system, persona, rules, profile, household, recent}{budget, used}, cut[], examples_dropped}`, `rules[]`, `profile[]` (pinned first), `household[]`, `system[]` (`{id, lang, text, version}`), `recent[]` (the latest chats as key terms), `proposals[]`, `preview` (the block exactly as a new conversation gets it), `admin`. `context` (1024..1000000, default 16384) picks the budget: below 8192 the small core (500) |
+| `GET /api/core?context=` | the caller's core: `budget {total, used, context, parts{system, persona, rules, profile, household, recent}{budget, used}, cut[], examples_dropped}`, `rules[]`, `profile[]` (pinned first), `household[]`, `removed[]` (removed rules and styles, they can be brought back), `household_removed[]` (for an admin, else empty), `system[]` (`{id, lang, text, version}`), `recent[]` (the latest chats as key terms), `proposals[]`, `preview` (the block exactly as a new conversation gets it), `admin`. `context` (1024..1000000, default 16384) picks the budget: below 8192 the small core (500) |
 | `POST /api/core/items` `{kind: style\|rule, text, example?, core?}` | the user writes an instruction (their own click); `422 secret_blocked` if the text looks like a secret |
 | `PATCH /api/core/items/{id}` `{text?, example?, core?}` | change, or pin / unpin a note (a version each; undo with `POST /api/memory/{id}/revert` or `/restore`) |
 | `DELETE /api/core/items/{id}` | soft delete (restorable) |
+| `POST /api/core/items/{id}/purge` · `POST /api/core/household/items/{id}/purge` | a removed entry goes for good, with its history (`204`; `409 not_removed` while it is in use, and for the two rules the hub writes itself); the household's: **admin only** |
+| `GET /api/core/household/items/{id}` · `POST …/{id}/restore` | an entry with its `versions` (everybody; a removed one an admin) / bring a removed one back (**admin only**) |
 | `POST/PATCH/DELETE /api/core/household/items[/{id}]` | the household's basics; **admin only** (`403` otherwise, an API key never counts as admin); everybody reads them in the core |
 | `PUT /api/core/system/{lang}` `{text}` · `GET /api/core/system/{lang}/versions` | the fixed rule block of `en` / `de`; changing it is **admin only**, a new version each time; the assistant can never change it |
 | `GET /api/core/proposals` | open proposals: `{id, action: add\|change\|remove\|pin\|unpin\|kb_edit, kind, text, example, core, weak, reason, evidence{quote?, markdown?, path?, review?}, diff{before, after}, target_id, origin: chat\|care, status}` |
