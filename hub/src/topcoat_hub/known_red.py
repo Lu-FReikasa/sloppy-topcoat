@@ -76,11 +76,9 @@ def new_errors(output: str, live: str) -> bool:
     may (its list is missing or cut)."""
     if ERRORS_MARK not in output:
         return True
-    listed = [
-        re.sub(r"^\s*\d+ ", "", ln)
-        for ln in output.rsplit(ERRORS_MARK, 1)[1].splitlines()
-        if ln.strip()
-    ]
+    # the list ends at the script's next heading (the node's result, D155)
+    under = re.split(r"(?m)^=== ", output.rsplit(ERRORS_MARK, 1)[1])[0]
+    listed = [re.sub(r"^\s*\d+ ", "", ln) for ln in under.splitlines() if ln.strip()]
     if len(listed) >= MAX_ERRORS or any(len(ln.encode()) >= MAX_ERROR_CHARS for ln in listed):
         return True
     there = {

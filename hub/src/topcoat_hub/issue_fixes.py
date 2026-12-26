@@ -431,7 +431,7 @@ def node_problem(paths: list[str], log: str) -> str:
     image without Go prints neither."""
     # only the last line says how it went: a test can print the same words
     last = next((ln.strip() for ln in reversed(log.splitlines()) if ln.strip()), "")
-    if last == NODE_FAILED and (_touches(paths, "node/") or _touches(paths, "proto/")):
+    if last == NODE_FAILED and touches_node(paths):
         return "the node's checks failed"
     if _touches(paths, "node/") and last != NODE_OK:
         return (
@@ -439,6 +439,11 @@ def node_problem(paths: list[str], log: str) -> str:
             "deploy/workshop/pytest/Dockerfile)"
         )
     return ""
+
+
+def touches_node(paths: list[str]) -> bool:
+    """Whether the workshop's node checks judge a draft: they read ``node/`` and ``proto/``."""
+    return any(p.startswith(("node/", "proto/")) for p in paths)
 
 
 def touches_web(paths: list[str]) -> bool:
@@ -844,6 +849,7 @@ NODE_FAILED = "=== node: failed"
 _WEB_PART = re.compile(
     r"^=== web\b.*?(?=^=== (?:hub|the errors|node)\b|\Z)", re.MULTILINE | re.DOTALL
 )
+_NODE_PART = re.compile(r"^=== node\b.*?(?=^=== (?:hub|the errors)\b|\Z)", re.MULTILINE | re.DOTALL)
 _PASSED_LINE = re.compile(r"\b\d+ passed\b")
 _RED = re.compile(r"\b\d+ (?:failed|errors?)\b")
 
@@ -869,6 +875,14 @@ def without_web(log: str) -> str:
     A workshop image from before #981 ends the run at its red web gate: that is then all there is
     to say, and it stays."""
     left = _WEB_PART.sub("", log)
+    return left if left.strip() else log
+
+
+def without_node(log: str) -> str:
+    """A workshop run's output without the node's checks: they say nothing about a draft that
+    changes neither ``node/`` nor ``proto/`` (:func:`node_problem`), and their lines would push the
+    hub's and the web's out of what is kept."""
+    left = _NODE_PART.sub("", log)
     return left if left.strip() else log
 
 
@@ -2258,6 +2272,10 @@ class FixService:
         if state == "passed":
             await self._set(fix_id, state="passed", tests=tests)
             return
+        text = str(out.get("log") or "")
+        if not touches_node(_draft_paths(fix)):
+            text = without_node(text)
+            tests["output"] = text[-6000:]
         if not touches_web(_draft_paths(fix)):
             # a fix of the hub alone: a red web part is the image's (older packages), not the fix's
             web = web_only_failure(tests["output"])
@@ -2265,7 +2283,7 @@ class FixService:
                 tests["web"] = f"the web checks of the workshop failed, not part of this fix: {web}"
                 await self._set(fix_id, state="passed", tests=tests)
                 return
-            tests["output"] = without_web(str(out.get("log") or ""))[-6000:]
+            tests["output"] = without_web(text)[-6000:]
         if known_red:
             tests["known_red"] = list(known_red)
             if excused and not node:
