@@ -26,6 +26,7 @@ from topcoat_hub import draft_lint
 from topcoat_hub.code_symbols import MASKED, parse_python
 
 Read = Callable[[list[str]], Awaitable[dict[str, str | None]]]
+Search = Callable[[str, str], Awaitable[list[str]]]  # (extended regex, path) -> live files
 
 CATALOGUES = ("web/src/i18n/en.json", "web/src/i18n/de.json")
 HUB_SRC = "hub/src/"
@@ -1644,53 +1645,82 @@ def _added_parameters(
 ) -> list[tuple[str, int, ast.expr]]:
     """``(name, position in a call or -1, default)`` of the parameters with a default that
     ``args`` has and ``had`` has not, and that no call written for ``had`` can fill: one that took
-    ``**`` took every name, and a place that took a value before still gets it (a renamed one)."""
+    ``**`` took every name, and a renamed parameter still gets the values of its place. One put
+    before a parameter that is still there is no renamed one."""
     if had.kwarg is not None:
         return []
-    places = len(had.posonlyargs) + len(had.args)
-    known = {a.arg for a in [*had.posonlyargs, *had.args, *had.kwonlyargs]}
+    places = [a.arg for a in [*had.posonlyargs, *had.args]]
+    known = {*places, *(a.arg for a in had.kwonlyargs)}
     positional = [*args.posonlyargs, *args.args]
+    now = {a.arg for a in [*positional, *args.kwonlyargs]}
     first = len(positional) - len(args.defaults)
     added = [
         (a.arg, i - method, d)
         for i, (a, d) in enumerate(zip(positional[first:], args.defaults, strict=True), first)
-        if i >= places and had.vararg is None
+        if had.vararg is None and (i >= len(places) or places[i] in now)
     ]
     added += [(a.arg, -1, d) for a, d in zip(args.kwonlyargs, args.kw_defaults, strict=True) if d]
     return [entry for entry in added if entry[0] not in known]
 
 
-def _calls_by_name(tree: ast.Module) -> list[tuple[str, ast.Call]]:
-    """The calls of a module with the name of what they call: an import under another name as the
-    name it has at home, and ``cls(...)`` in a class as the class."""
-    home = {
+def _switched_off(default: ast.expr) -> bool:
+    """Whether a default says "nothing given": ``None``, ``False``, 0 or something empty. With any
+    other value the parameter works without a caller (``first=3.0`` of ``AutoEmbedder.watch``)."""
+    if isinstance(default, ast.Constant):
+        return not default.value
+    if isinstance(default, (ast.Tuple, ast.List)):
+        return not default.elts
+    if isinstance(default, ast.Dict):
+        return not default.keys
+    return (
+        isinstance(default, ast.Call)
+        and not default.args
+        and not default.keywords
+        and _base_name(default.func) in {"dict", "frozenset", "list", "set", "tuple"}
+    )
+
+
+def _imported_as(tree: ast.Module) -> dict[str, str]:
+    """The names a module imports under another name -> the name each has at home."""
+    return {
         alias.asname: alias.name
         for node in ast.walk(tree)
         if isinstance(node, ast.ImportFrom)
         for alias in node.names
         if alias.asname
     }
+
+
+_OWN_CLASS = frozenset({"cls", "type(self)", "self.__class__"})
+
+
+def _calls_by_name(tree: ast.Module) -> list[tuple[str, ast.Call]]:
+    """The calls of a module with the name of what they call: an import under another name as the
+    name it has at home, and ``cls(...)`` or ``type(self)(...)`` in a class as the class."""
+    home = _imported_as(tree)
     own = {
         id(call.func): cls.name
         for cls in ast.walk(tree)
         if isinstance(cls, ast.ClassDef)
         for call in _walk_own(cls)
-        if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "cls"
+        if isinstance(call, ast.Call) and ast.unparse(call.func) in _OWN_CLASS
     }
     out: list[tuple[str, ast.Call]] = []
     for node in ast.walk(tree):
-        if isinstance(node, ast.Call) and (name := _base_name(node.func)):
+        if isinstance(node, ast.Call):
+            name = own.get(id(node.func)) or _base_name(node.func)
             if isinstance(node.func, ast.Name):
-                name = own.get(id(node.func)) or home.get(name) or name
-            out.append((name, node))
+                name = home.get(name or "", name)
+            if name:
+                out.append((name, node))
     return out
 
 
-def unpassed_parameters(files: Mapping[str, str], before: Mapping[str, str | None]) -> list[str]:
-    """A parameter with a default that the draft adds to a function the live code has, and that no
-    code of the draft, tests aside, passes: unchanged code cannot pass a name that is new, so the
-    change never takes effect (live 2026-12-25, DF3). A default that names a function or object is
-    a seam for tests and stays."""
+def _dead_parameters(
+    files: Mapping[str, str], before: Mapping[str, str | None]
+) -> list[tuple[str, str, str]]:
+    """``(name a call uses, parameter, problem)`` of :func:`unpassed_parameters`, as far as the
+    files of the draft tell."""
     trees: dict[str, ast.Module] = {}
     for path, text in files.items():
         if path.endswith(".py") and not is_test_file(path):
@@ -1705,7 +1735,7 @@ def unpassed_parameters(files: Mapping[str, str], before: Mapping[str, str | Non
         for callee, call in _calls_by_name(tree):
             calls.setdefault(callee, []).append(call)
             called.add(id(call.func))
-        handed_on |= {
+        names = {
             name
             for node in ast.walk(tree)
             if isinstance(node, (ast.Name, ast.Attribute))
@@ -1713,10 +1743,12 @@ def unpassed_parameters(files: Mapping[str, str], before: Mapping[str, str | Non
             and id(node) not in called
             and (name := _base_name(node))
         }
-    problems: list[str] = []
+        home = _imported_as(tree)
+        handed_on |= names | {home[n] for n in names if n in home}
+    dead: list[tuple[str, str, str]] = []
     for path, tree in trees.items():
         was = before.get(path)
-        if not was or not path.startswith("hub/src/"):
+        if not was or not path.startswith(HUB_SRC):
             continue
         try:
             old = _functions_by_name(parse_python(was))
@@ -1726,7 +1758,7 @@ def unpassed_parameters(files: Mapping[str, str], before: Mapping[str, str | Non
             if name not in old or called_as in handed_on:
                 continue
             for arg, index, default in _added_parameters(old[name][0], args, method):
-                if isinstance(default, (ast.Name, ast.Attribute, ast.Lambda)):
+                if not _switched_off(default):
                     continue
                 if any(
                     any(k.arg in (arg, None) for k in call.keywords)
@@ -1735,12 +1767,54 @@ def unpassed_parameters(files: Mapping[str, str], before: Mapping[str, str | Non
                     for call in calls.get(called_as, [])
                 ):
                     continue
-                problems.append(
+                problem = (
                     f"{path}:{fn.lineno}: the new parameter {arg} of {name} {NEVER_PASSED}: "
                     "outside the tests nothing sets it, so the change has no effect. Change the "
                     "place that calls it, too, or compute the value inside the function."
                 )
-    return problems
+                dead.append((called_as, arg, problem))
+    return dead
+
+
+MAX_CALLERS_READ = 20  # files; a name called in more of them says too little about who calls it
+
+
+async def _live_code_passes(
+    callee: str, arg: str, files: Mapping[str, str], read: Read, search: Search
+) -> bool:
+    """Whether a file the draft leaves alone calls ``callee`` with ``arg`` or with ``**``: a draft
+    may add the very parameter a call already names (a ``TypeError`` so far), or a field to the
+    dict or model a call hands on whole."""
+    found = await search(rf"(^|[^A-Za-z0-9_]){callee}\(", HUB_SRC.rstrip("/"))
+    others = [p for p in found if p.endswith(".py") and p not in files]
+    if len(others) > MAX_CALLERS_READ:
+        return True
+    texts = await read(others) if others else {}
+    for text in texts.values():
+        try:
+            tree = parse_python(text or "")
+        except SyntaxError:
+            continue
+        for name, call in _calls_by_name(tree):
+            if name == callee and any(k.arg in (arg, None) for k in call.keywords):
+                return True
+    return False
+
+
+async def unpassed_parameters(
+    files: Mapping[str, str],
+    before: Mapping[str, str | None],
+    read: Read,
+    search: Search | None = None,
+) -> list[str]:
+    """A parameter the draft adds to a function the live code has, whose default says "nothing
+    given" and that no code, tests aside, passes: the change never takes effect (live 2026-12-25,
+    DF3). ``search`` finds the callers the draft leaves alone."""
+    return [
+        problem
+        for callee, arg, problem in _dead_parameters(files, before)
+        if search is None or not await _live_code_passes(callee, arg, files, read, search)
+    ]
 
 
 # --- new web files nobody imports ---------------------------------------------------------------
@@ -1775,11 +1849,13 @@ async def draft_problems(
     before: Mapping[str, str | None] | None = None,
     *,
     whole: bool = True,
+    search: Search | None = None,
 ) -> list[str]:
     """Every problem of the draft's files as they will stand (``files``: path -> text after the
     draft; ``new``: the paths it creates; ``before``: their live texts). ``read`` gives live texts
     of the modules they import. ``whole``: False when a file the draft edits could not be read and
-    is missing from ``files``; what only the whole draft can show is not checked then."""
+    is missing from ``files``; what only the whole draft can show is not checked then.
+    ``search`` finds live files by a pattern."""
     problems: list[str] = []
     for path, text in files.items():
         was = (before or {}).get(path)
@@ -1795,5 +1871,5 @@ async def draft_problems(
     problems += await catalogue_problems(files, read)
     problems += unwired_problems(files, new)
     if whole:  # the file that is missing may be the one that passes it
-        problems += unpassed_parameters(files, before or {})
+        problems += await unpassed_parameters(files, before or {}, read, search)
     return problems

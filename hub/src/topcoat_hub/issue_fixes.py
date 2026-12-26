@@ -1535,12 +1535,16 @@ class FixService:
             async def read_more(more: list[str]) -> dict[str, str | None]:
                 return await self.read_live(user_id, more)
 
+            async def search(pattern: str, path: str) -> list[str]:
+                return await self.search_live(user_id, pattern, path)
+
             problems += await draft_checks.draft_problems(
                 done,
                 read_more,
                 {f["path"] for f in new_files or []},
                 files,
                 whole=not unread,
+                search=search,
             )
         log.info(
             "fix check: %d edit(s), %d of %d file(s) read%s, %d problem(s)",
