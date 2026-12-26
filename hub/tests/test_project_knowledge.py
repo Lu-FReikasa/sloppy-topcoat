@@ -16,6 +16,7 @@ from tests.users import make_user
 from topcoat_hub.models import DEV_ADMIN_ID, KnowledgeFile, KnowledgeSource
 from topcoat_hub.project_knowledge import SOURCE, ProjectReportIndex, slug
 from topcoat_hub.project_store import ProjectStore
+from topcoat_hub.project_templates import TemplateStore
 
 
 def test_names_are_plain_ascii() -> None:
@@ -174,3 +175,24 @@ async def test_a_confidential_akte_leaves_the_index(client: TestClient) -> None:
     akte = await store.get_project(DEV_ADMIN_ID, akte.id)
     await store.set_confidential(DEV_ADMIN_ID, akte.id, revision=akte.revision, on=False)
     assert await index.sync_user(DEV_ADMIN_ID) == 2
+
+
+async def test_a_copy_of_a_confidential_akte_with_content_stays_out(client: TestClient) -> None:
+    """The copy starts with the switch (D138), so nothing of it is indexed, its nodes included."""
+    sessionmaker = client.app.state.sessionmaker
+    store = ProjectStore(sessionmaker)
+    templates = TemplateStore(sessionmaker)
+    index = ProjectReportIndex(sessionmaker, client.app.state.knowledge)
+
+    akte = await store.create_project(DEV_ADMIN_ID, title="Health", description="PLAN")
+    await store.create_node(DEV_ADMIN_ID, akte.id, kind="task", title="Call", body="NUMBER")
+    akte = await store.get_project(DEV_ADMIN_ID, akte.id)
+    await store.set_confidential(DEV_ADMIN_ID, akte.id, revision=akte.revision, on=True)
+    kept = await templates.save(DEV_ADMIN_ID, akte.id, name="Kit")
+    made = await templates.create_project(DEV_ADMIN_ID, kept.id, title="From the kit")
+    copy = await templates.duplicate(DEV_ADMIN_ID, akte.id, title="Copy")
+    for new in (made, copy):
+        assert (await store.get_project(DEV_ADMIN_ID, new)).confidential is True
+        assert [n.title for n in await store.tree(DEV_ADMIN_ID, new)] == ["Call"]
+    await index.sync_user(DEV_ADMIN_ID)
+    assert await files_of(client, DEV_ADMIN_ID) == {}

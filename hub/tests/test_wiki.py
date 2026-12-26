@@ -213,6 +213,12 @@ def test_projekte_verwaltung_chat_and_entwicklung_read_the_wiki_in_its_current_v
     assert "B Hub/B12 Wissensbasis" in missing.value.message
 
 
+def test_an_application_of_ones_own_reads_the_wiki_too(client: TestClient) -> None:
+    # whether it may is a matter of its tool groups (app_scope.ceiling), not of its key
+    assert {"wiki.list", "wiki.read"} <= capabilities(client, "wiki-2")
+    assert invoke(client, "wiki-2", "wiki.list", {})["pages"] == []
+
+
 def test_wiki_list_with_a_query_names_the_pages_that_hold_its_words_best_first(
     client: TestClient,
 ) -> None:

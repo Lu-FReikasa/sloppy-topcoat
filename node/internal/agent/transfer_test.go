@@ -356,3 +356,80 @@ func TestATransferIsNotClaimedOnceAGameStarted(t *testing.T) {
 		t.Fatalf("refused after the game: %+v", perr)
 	}
 }
+
+func cancelArgs(id string) string { return fmt.Sprintf(`{"transfer_id":%q}`, id) }
+
+func TestModelTransferCancelStopsTheSource(t *testing.T) {
+	cfg := xferConfig(`"models.send","models.receive","models.cancel_transfer"`)
+	n := newXferNode(t, cfg, 100<<30)
+	writeModel(t, n.dir, "have", 100000)
+	if res := n.hc.action(t, "models.cancel_transfer", cancelArgs(xferID)); res.OK || res.Error.Code != protocol.ErrInvalidArgs {
+		t.Fatalf("cancel with nothing running: %+v", res)
+	}
+	if res := n.hc.action(t, "models.send", sendArgs("have")); !res.OK {
+		t.Fatalf("%+v", res.Error)
+	}
+	ready := n.hc.waitEvent(t, protocol.EventTransferReady)
+	ep := fmt.Sprintf("127.0.0.1:%d", int(ready["port"].(float64)))
+
+	// Another transfer's id, no id or anything more stops nothing.
+	for _, args := range []string{
+		cancelArgs("3c1f0a52-8f4e-4d2b-9a07-000000000000"), cancelArgs("nope"), `{}`,
+		`{"transfer_id":"` + xferID + `","all":true}`,
+	} {
+		if res := n.hc.action(t, "models.cancel_transfer", args); res.OK || res.Error.Code != protocol.ErrInvalidArgs {
+			t.Fatalf("%s: %+v", args, res)
+		}
+	}
+	if c, err := net.DialTimeout("tcp", ep, time.Second); err != nil {
+		t.Fatalf("the socket closed too early: %v", err)
+	} else {
+		c.Close()
+	}
+
+	res := n.hc.action(t, "models.cancel_transfer", cancelArgs(xferID))
+	if !res.OK || res.Result.(map[string]any)["role"] != "send" {
+		t.Fatalf("%+v %+v", res, res.Error)
+	}
+	assertNoTransfer(t, n.h.agent) // the answer means: free for the next one
+	if c, err := net.DialTimeout("tcp", ep, 200*time.Millisecond); err == nil {
+		c.Close()
+		t.Fatal("the socket is still open")
+	}
+	if res := n.hc.action(t, "models.send", sendArgs("have")); !res.OK {
+		t.Fatalf("next send: %+v", res.Error)
+	}
+}
+
+func TestModelTransferCancelStopsTheTarget(t *testing.T) {
+	cfg := xferConfig(`"models.send","models.receive","models.cancel_transfer"`)
+	n := newXferNode(t, cfg, 100<<30)
+	// A source that accepts the connection and never answers.
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	part := filepath.Join(n.dir, "new.gguf.part")
+	if err := os.WriteFile(part, []byte("abc"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	args := receiveArgs("new", 10, strings.Repeat("a", 64), strings.Repeat("c", 64), ln.Addr().String())
+	if res := n.hc.action(t, "models.receive", args); !res.OK {
+		t.Fatalf("%+v", res.Error)
+	}
+	res := n.hc.action(t, "models.cancel_transfer", cancelArgs(xferID))
+	if !res.OK || res.Result.(map[string]any)["role"] != "receive" {
+		t.Fatalf("%+v %+v", res, res.Error)
+	}
+	assertNoTransfer(t, n.h.agent)
+	if d := waitTransfer(t, n.hc, "receive", "failed"); d["error_code"] != "canceled" {
+		t.Fatalf("%v", d)
+	}
+	if _, err := os.Stat(filepath.Join(n.dir, "new.gguf")); !os.IsNotExist(err) {
+		t.Fatal("a model appeared after the cancel")
+	}
+	if _, err := os.Stat(part); err != nil {
+		t.Fatalf("the .part file is gone: %v", err)
+	}
+}

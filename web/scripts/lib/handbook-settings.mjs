@@ -74,7 +74,7 @@ export function settingsIn(lang, { personas, core, memory }) {
       rules: [entry(920, "rule", say.language), entry(921, "rule", say.rule, { version: 2 }), entry(922, "style", say.style[0], { example: say.style[1] })],
     },
     "/api/memory": {
-      ...memory, questions: [], runs: [], blocked: 0, applications: { core: 3, chat: 4 }, counts: { active: 7, superseded: 1, disputed: 0, deleted: 0, archived: 2 },
+      ...memory, questions: [], runs: [], blocked: 0, applications: { core: 3, chat: 4 }, purgeable: 0, counts: { active: 3, superseded: 1, disputed: 0, deleted: 0, archived: 2 },
       items: [
         note(925, say.notes[0], { tags: [say.pets[0]] }),
         note(926, say.notes[1], { kind: "preference", tags: ["preferences"], core: true }),

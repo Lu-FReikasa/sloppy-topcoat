@@ -2,7 +2,8 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { toActionError } from "../errors";
-import { formatDateTime } from "../format";
+import { formatDateMinute, formatDateTime } from "../format";
+import type { Translate } from "../i18n/translate";
 import type { CareChange, CareSettings, MemoryCareOverview, MemoryRun } from "../types";
 
 interface Props {
@@ -91,6 +92,25 @@ function changesOf(run: MemoryRun): CareChange[] {
   return Array.isArray(raw) ? (raw as CareChange[]) : [];
 }
 
+/** Why the care did it: the hub's own reasons in the person's language, a model's as it gave it. */
+function reasonOf(c: CareChange, t: Translate, locale: string): string {
+  const why = c.why;
+  switch (why?.code) {
+    case "expired":
+      return t("memory.care.why.expired", { at: formatDateMinute(why.at, locale) ?? "–" });
+    case "unused":
+      return t("memory.care.why.unused", { useful: pct(why.useful), reliable: pct(why.reliable), days: why.days });
+    case "unconfirmed":
+      return t("memory.care.why.unconfirmed", { days: why.days });
+    case "bound":
+      return t("memory.care.why.bound", { node: why.node });
+    case "no_machine":
+      return t("memory.care.why.noMachine");
+    default:
+      return c.reason;
+  }
+}
+
 function CareRun({
   run,
   locale,
@@ -144,7 +164,7 @@ function CareRun({
                       </span>
                     )}
                   </p>
-                  <p className="muted small">{c.reason}</p>
+                  <p className="muted small">{reasonOf(c, t, locale)}</p>
                   {c.undo &&
                     (undone.has(key) ? (
                       <span className="muted small" role="status">

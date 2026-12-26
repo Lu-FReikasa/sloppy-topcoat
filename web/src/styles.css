@@ -1027,6 +1027,8 @@ td.resident input.priority {
   gap: 0.5rem 1rem;
   margin: 0.5rem 0 0.75rem;
 }
+/* locked by a switch above: some fields of a form still count, so it has to show which do not */
+.pressure-form .field-grid input:disabled { opacity: 0.5; }
 
 .field-grid label {
   display: flex;
@@ -2811,13 +2813,21 @@ button.small {
   margin: 0;
 }
 
-.transfer-target {
-  display: block;
+/* two classes: `.form label` stacks a label over its field, here the button stands beside the
+   text, and a text of several lines stays beside it */
+.form .transfer-target,
+.form .transfer-confirm {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 0.5rem;
+  overflow-wrap: anywhere;
+}
+.form .transfer-target {
   padding: 0.2rem 0;
 }
-
-.transfer-confirm {
-  display: block;
+.transfer-target > input,
+.transfer-confirm > input {
+  flex: none;
 }
 
 /* Settings that rarely change stay folded on the node page. */
@@ -3668,6 +3678,15 @@ pre.diff {
   width: 100%;
   box-sizing: border-box;
 }
+/* seven buttons in one row: a button that does not fit goes to the next line, uncut */
+.dev-workshop .dialog-actions {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+/* beside a long repository name the chip breaks between words, never inside one ("loka-l") */
+.dev-workshop .detail-head > .chip {
+  overflow-wrap: break-word;
+}
 /* a lone checkbox in a grid row keeps its own size, not a full-width strip (#354) */
 .form-grid > input[type="checkbox"] {
   justify-self: start;
@@ -3935,6 +3954,13 @@ pre.diff {
   }
 }
 
+/* the kinds of a model set by hand, beside its select */
+.kind-choice {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.8rem;
+}
+
 /* the table of programs (Scheduling): an ordered list of names with its buttons beside each */
 .name-list {
   list-style: none;
@@ -3952,6 +3978,11 @@ pre.diff {
   flex: 1 1 8rem;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+/* a long model name among the choices must not push the fields out of the card on a phone */
+.scheduling .row-actions,
+.scheduling .row-actions select {
+  max-width: 100%;
 }
 
 /* the diff between two versions of a report */

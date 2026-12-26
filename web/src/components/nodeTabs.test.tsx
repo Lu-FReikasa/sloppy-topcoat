@@ -92,6 +92,7 @@ function setup(detail: NodeDetail) {
       ],
       enabled: ["files.read"],
       usable: ["files.read"],
+      named_only: ["files.read"],
       grants: [],
     },
     "GET /api/tool-calls?node_id=n1": [],

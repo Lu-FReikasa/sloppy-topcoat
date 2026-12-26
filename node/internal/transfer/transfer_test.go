@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -124,6 +125,31 @@ func TestResume(t *testing.T) {
 	b, _ := os.ReadFile(dest)
 	if !bytes.Equal(b, f.data) {
 		t.Fatal("content differs after resume")
+	}
+}
+
+// A partial file that was already complete (a transfer canceled at the last moment) needs nothing
+// from the source, but the source must not stay open for it until its TTL.
+func TestResumeOfACompleteFileReleasesTheSource(t *testing.T) {
+	f := newFixture(t, 1<<20)
+	s := start(t, f.cfg())
+	dest := filepath.Join(f.dir, "dst.gguf")
+	if err := os.WriteFile(dest+".part", f.data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Fetch(context.Background(), ep(s), s.CertSHA256(), testToken, dest, int64(len(f.data)), f.sha, nil); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(dest); !bytes.Equal(b, f.data) {
+		t.Fatal("content differs")
+	}
+	select {
+	case <-s.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("the source stayed open")
+	}
+	if err := s.Wait(); err != nil {
+		t.Fatalf("Wait = %v", err)
 	}
 }
 
@@ -298,6 +324,27 @@ func TestContextCancelAndClose(t *testing.T) {
 		t.Fatalf("Wait = %v", s.Wait())
 	}
 	s.Close() // idempotent
+}
+
+func TestACanceledFetchLeavesNoModel(t *testing.T) {
+	f := newFixture(t, 2<<20)
+	dest := filepath.Join(f.dir, "dst.gguf")
+	// Everything but the rename is there: a canceled fetch must not turn it into a model.
+	if err := os.WriteFile(dest+".part", f.data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	err := Fetch(ctx, []string{"127.0.0.1:1"}, strings.Repeat("0", 64), testToken, dest, int64(len(f.data)), f.sha, nil)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("Fetch = %v", err)
+	}
+	if _, err := os.Stat(dest); !os.IsNotExist(err) {
+		t.Fatal("a model appeared after the cancel")
+	}
+	if st, err := os.Stat(dest + ".part"); err != nil || st.Size() != int64(len(f.data)) {
+		t.Fatalf("the .part file is gone: %v", err)
+	}
 }
 
 func TestNoListenerBeforeStart(t *testing.T) {

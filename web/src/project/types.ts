@@ -86,7 +86,7 @@ export interface ProjectLinkedConversation {
   last_at: string;
 }
 
-/** One approval of several task nodes, run one after another (project_runs.py). */
+/** One approval of several task nodes, run side by side (project_runs.py). */
 export interface ProjectBatch {
   id: string;
   project_id: string;

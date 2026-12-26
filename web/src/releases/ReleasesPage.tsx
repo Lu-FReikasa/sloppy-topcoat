@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
+import { formatDecimal } from "../format";
 import "./releases.css";
 import {
   KeyFileError,
@@ -34,8 +35,8 @@ export const BROWSER_SIGNING: Signing = {
 
 const POLL_MS = 3000;
 
-function mb(bytes: number): string {
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+function mb(bytes: number, locale: string): string {
+  return `${formatDecimal(bytes / (1024 * 1024), locale)} MB`;
 }
 
 /** Development › Releases: builds the build service made, and the one step that puts a node
@@ -48,7 +49,7 @@ export function ReleasesPage({
   api: ApiClient;
   signing?: Signing;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [overview, setOverview] = useState<ReleasesOverview | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -143,7 +144,7 @@ export function ReleasesPage({
       <ul>
         {overview.published.map((r) => (
           <li key={`${r.channel}-${r.os}-${r.arch}-${r.version}`}>
-            {r.channel} {r.version} · {r.os}/{r.arch} · {mb(r.size)} ·{" "}
+            {r.channel} {r.version} · {r.os}/{r.arch} · {mb(r.size, i18n.language)} ·{" "}
             <code>{r.sha256.slice(0, 12)}</code>
           </li>
         ))}
@@ -253,7 +254,7 @@ function BuildDetail({
   rolloutNode: string | null;
   onPublished: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   return (
     <article className="release-detail" aria-label={t("releases.detail")}>
       <dl className="project-facts">
@@ -307,7 +308,7 @@ function BuildDetail({
               <tr key={a.name}>
                 <td>{a.name}</td>
                 <td>{a.os ? `${a.os}/${a.arch}` : "–"}</td>
-                <td>{a.size ? mb(a.size) : "–"}</td>
+                <td>{a.size ? mb(a.size, i18n.language) : "–"}</td>
                 <td>
                   <code>{a.sha256 ?? a.digest ?? ""}</code>
                 </td>
@@ -362,7 +363,7 @@ function SigningPanel({
   knownKeys: string[];
   onPublished: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [channel, setChannel] = useState("stable");
   const [preview, setPreview] = useState<ReleasePreview | null>(null);
   const [key, setKey] = useState<KeyState>({ state: "none" });
@@ -470,7 +471,7 @@ function SigningPanel({
           <ul>
             {preview.manifests.map((m) => (
               <li key={m.platform}>
-                {m.platform} · {mb(m.size)} · <code>{m.sha256}</code>
+                {m.platform} · {mb(m.size, i18n.language)} · <code>{m.sha256}</code>
               </li>
             ))}
           </ul>
