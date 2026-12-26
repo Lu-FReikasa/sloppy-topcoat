@@ -67,6 +67,9 @@ class CoreOverview(Answer):
     rules: list[CoreNote]
     profile: list[CoreNote]
     household: list[CoreNote]
+    # what was removed and can be brought back; the household's for an admin only
+    removed: list[MemoryItemOut]
+    household_removed: list[MemoryItemOut]
     system: list[SystemRule]
     recent: list[RecentChat]
     proposals: list[ProposalOut]

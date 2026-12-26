@@ -13,6 +13,14 @@ interface CardProps {
   onError: (err: unknown) => void;
 }
 
+/** What an update did (the node's `workshop.pull`): a branch with commits of its own stays as it is,
+ *  and the node's `reason` is then another than "already up to date". */
+function pullNote(r: Record<string, unknown>): string {
+  if (r.updated === false && r.reason !== "already up to date")
+    return "repos.pullOwnCommits";
+  return "repos.pulled";
+}
+
 /** One local repository (ARCHITECTURE D76): it lives in the workshop of a dev node, where the
  *  assistant edits and tests it on work branches. Its branches are listed under it, each named
  *  with the repository, so it is plain which repository a branch belongs to; taking a branch into
@@ -49,15 +57,17 @@ export function LocalRepoCard({
   async function step(
     fn: () => Promise<Record<string, unknown>>,
     done: (r: Record<string, unknown>) => string,
-  ) {
+  ): Promise<boolean> {
     setNote(null);
     try {
       const r = await fn();
       setNote(done(r));
       if (open) await load();
       onChanged();
+      return true;
     } catch (err) {
       onError(err);
+      return false;
     }
   }
 
@@ -120,10 +130,11 @@ export function LocalRepoCard({
     e.preventDefault();
     const name = newName.trim();
     if (!name) return;
-    await step(
+    const made = await step(
       () => api.createRepoBranch(repo.id, name, from || undefined),
       () => "",
     );
+    if (!made) return; // the name stays in its field, to correct it
     setNewName("");
     setOpen(true);
     await load();
@@ -210,8 +221,8 @@ export function LocalRepoCard({
             onClick={() =>
               void step(
                 () => api.pullRepoBranch(repo.id),
-                () =>
-                  t("repos.pulled", {
+                (r) =>
+                  t(pullNote(r), {
                     branch: repo.default_branch,
                     name: upstream.full_name,
                   }),

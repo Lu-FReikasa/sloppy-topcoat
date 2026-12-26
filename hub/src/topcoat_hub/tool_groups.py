@@ -110,6 +110,7 @@ HUB_VIEWS = (
     "project",  # the Akten (2026-12-19: the one chat works in them)
 )  # fmt: skip
 SELECTABLE = tuple(k for k in KEYS if k != WEB)
+REPORT_IMAGE = "research.report.image"  # the hub's own tool that fetches a page's picture
 
 
 def is_github(tool: dict[str, Any]) -> bool:
@@ -374,7 +375,8 @@ def apply_scope(
         servers = only(servers, scope["groups"])
         servers += [t for t in own if t not in servers]
     if not internet_on(scope):
-        return servers
+        # the hub fetches the pictures of a report from the web
+        return [t for t in servers if t["capability"] != REPORT_IMAGE]
     web_node = pick_web_node(available)
     web = [
         t

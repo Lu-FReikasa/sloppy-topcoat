@@ -317,7 +317,7 @@ def test_the_answer_to_a_filed_issue_names_only_what_the_person_can_do(role: str
 @pytest.mark.asyncio
 async def test_a_step_of_a_large_task_says_why_it_did_not_start(monkeypatch: Any) -> None:
     async def tick(*_a: Any) -> None:
-        raise RunError("the program issue_investigate runs only for an administrator")
+        raise RunError("a run of this task is already active")
 
     async def get_node(*_a: Any) -> Any:
         return SimpleNamespace()
@@ -325,7 +325,7 @@ async def test_a_step_of_a_large_task_says_why_it_did_not_start(monkeypatch: Any
     coord = SimpleNamespace(store=SimpleNamespace(get_node=get_node), tick=tick)
     monkeypatch.setattr(large_tasks, "coordinator", lambda _r: coord)
     monkeypatch.setattr(large_tasks, "_ports", lambda *_a: (None, None, None))
-    user = CurrentUser(id=str(uuid.uuid4()), name="", role="user")
+    user = CurrentUser(id=str(uuid.uuid4()), name="", role="admin")
     request: Any = SimpleNamespace()
     with pytest.raises(HTTPException) as refused:
         await large_tasks.tick_large_task(uuid.uuid4(), request, user)

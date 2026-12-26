@@ -41,6 +41,7 @@ from topcoat_hub.models import ChatReview, Conversation, JobRecord, Node, NodeIn
 from topcoat_hub.node_policy import (
     CHANNEL_ROWS,
     EMBED,
+    FAMILY,
     MAX_PAUSE_HOURS,
     POLICY_KEY,
     PRIORITIES,
@@ -182,6 +183,15 @@ async def _view(request: Request, db: AsyncSession) -> dict[str, Any]:
                 "loaded": [m["name"] for m in summary["loaded"]],
                 # the models on the node's disk: what a row of the table can name
                 "models": sorted({m["name"] for m in summary.get("models") or []}),
+                # and their families (D143): a row that names one takes every quantisation of it.
+                # Not those of embedding models: the page offers these for rows that answer
+                "families": sorted(
+                    {
+                        FAMILY + model_facts.family(m["name"])
+                        for m in summary.get("models") or []
+                        if "embedding" not in model_facts.detect(m["name"])
+                    }
+                ),
             }
         )
     stored = await get_hub_setting(db, POLICY_KEY)
@@ -267,12 +277,15 @@ async def put_scheduling(
     log.info("scheduling changed by %s: %s", user.name, policy.to_json())
     services(request).scheduling_log.add("policy", user.name, _describe(policy))
     view = await _store(request, db, policy, user, "policy", _describe(policy))
-    if policy.embedding_model != current.embedding_model:
-        embedder = getattr(services(request), "embedder", None)
-        refresh = getattr(embedder, "refresh", None)
-        if refresh is not None:
-            spawn(refresh())
+    _follow_embedding(request, current, policy)
     return view
+
+
+def _follow_embedding(request: Request, old: NodePolicy, new: NodePolicy) -> None:
+    """Another embedding model, or none chosen any more, counts now and not at the next look."""
+    refresh = getattr(getattr(services(request), "embedder", None), "refresh", None)
+    if new.embedding_model != old.embedding_model and refresh is not None:
+        spawn(refresh())
 
 
 async def _row_preview(state: Any, key: str) -> dict[str, Any]:
@@ -329,6 +342,15 @@ async def _row_preview(state: Any, key: str) -> dict[str, Any]:
     }
 
 
+def _on_house_models(resolver: Any, key: str) -> bool:
+    """Whether house models serve the work of this row. A row that names only nodes without one, or
+    a house model on workers alone, leaves the decision to the row's own models."""
+    if key in ("api", EMBED):
+        return False
+    role = key if key in ("check", "background") else "answer"
+    return bool(resolver.house_entries(role, key))
+
+
 async def _table_view(request: Request) -> dict[str, Any]:
     state = services(request)
     policy: NodePolicy = state.gateway.policy
@@ -340,6 +362,8 @@ async def _table_view(request: Request) -> dict[str, Any]:
         "priorities": list(PRIORITIES),
         "rows": {k: row.to_json() for k, row in policy.applications.items()},
         "preview": {k: await _row_preview(state, k) for k in keys},
+        # the rows whose work goes to house models now: their own model lists do not decide
+        "house_rows": [k for k in keys if _on_house_models(state.gateway.resolver, k)],
     }
 
 
@@ -377,6 +401,20 @@ async def put_table(
     return await _table_view(request)
 
 
+def _kind_facts(gateway: Any, name: str, header: Any) -> dict[str, Any]:
+    """The kinds of a model and where they come from, and the same without the admin's own choice:
+    what the model would go back to."""
+    chosen, proven = gateway.policy.model_kinds, gateway.proven_kinds
+    kinds = model_facts.kinds_of(name, chosen, proven, header)
+    return {
+        "kinds": list(kinds),
+        "tags": model_facts.tags(name, header, kinds),
+        "kinds_source": model_facts.source_of(name, chosen, proven, header),
+        "kinds_found": list(model_facts.kinds_of(name, None, proven, header)),
+        "kinds_found_source": model_facts.source_of(name, None, proven, header),
+    }
+
+
 async def _pools_view(request: Request) -> dict[str, Any]:
     gateway = services(request).gateway
     policy: NodePolicy = gateway.policy
@@ -402,21 +440,7 @@ async def _pools_view(request: Request) -> dict[str, Any]:
                         "name": name,
                         "loaded": loaded,
                         "available": policy.in_pool(view.name, name),
-                        "kinds": list(
-                            model_facts.kinds_of(
-                                name, policy.model_kinds, gateway.proven_kinds, view.gguf.get(name)
-                            )
-                        ),
-                        "tags": model_facts.tags(
-                            name,
-                            view.gguf.get(name),
-                            model_facts.kinds_of(
-                                name, policy.model_kinds, gateway.proven_kinds, view.gguf.get(name)
-                            ),
-                        ),
-                        "kinds_source": model_facts.source_of(
-                            name, policy.model_kinds, gateway.proven_kinds, view.gguf.get(name)
-                        ),
+                        **_kind_facts(gateway, name, view.gguf.get(name)),
                         # what the probes proved: tools, embedding (True, False, or None = never)
                         "capabilities": model_facts.capabilities(gateway.proofs, name),
                         # the setting the admin took from the bench, per kind of work
@@ -938,10 +962,16 @@ async def reset_scheduling(
     db: AsyncSession = Depends(get_db),
     user: CurrentUser = Depends(require_admin),
 ) -> Any:
-    """Back to the environment's order and background nodes, nothing kept free, no pause."""
+    """Back to the environment's order and background nodes, nothing kept free, no pause. The nodes
+    no longer keep their former house models loaded."""
+    current: NodePolicy = services(request).gateway.policy
+    policy = NodePolicy()
     log.info("scheduling reset by %s", user.name)
     services(request).scheduling_log.add("reset", user.name)
-    return await _store(request, db, NodePolicy(), user, "reset", "back to the defaults")
+    view = await _store(request, db, policy, user, "reset", "back to the defaults")
+    _follow_embedding(request, current, policy)
+    await _sync_house_residents(request, db, current, policy)
+    return view
 
 
 @router.post("/scheduling/pause", response_model=SchedulingView)
@@ -1002,6 +1032,7 @@ async def restore_policy(
     log.info("node policy restored to change %s by %s", change_id, user.name)
     services(request).scheduling_log.add("restore", user.name, f"change {change_id}")
     await _store(request, db, policy, user, "restore", f"state after change {change_id}")
+    _follow_embedding(request, current, policy)
     await _sync_house_residents(request, db, current, policy)
     return {"changes": await policy_history.entries(db)}
 

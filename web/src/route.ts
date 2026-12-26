@@ -186,6 +186,10 @@ export function libraryHref(id?: string): string {
   return id ? `#/library/${encodeURIComponent(id)}` : "#/library";
 }
 
+export function handoverHref(id: string): string {
+  return `#/handovers/${encodeURIComponent(id)}`;
+}
+
 export function sheetsHref(id?: string): string {
   return id ? `#/sheets/${encodeURIComponent(id)}` : "#/sheets";
 }
