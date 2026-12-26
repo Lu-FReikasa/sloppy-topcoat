@@ -193,8 +193,8 @@ describe("restartNeeded", () => {
     ).toBe(true);
   });
 
-  it("is true for the llama.cpp release, the threads and the VRAM margin", () => {
-    for (const patch of [{ llamacppRelease: "b11223" }, { threads: 7 }, { vramMarginMb: 512 }])
+  it("is true for the llama.cpp release, the threads, the VRAM margin and the largest context", () => {
+    for (const patch of [{ llamacppRelease: "b11223" }, { threads: 7 }, { vramMarginMb: 512 }, { maxContext: 65536 }])
       expect(restartNeeded(CONFIG, applyForm(CONFIG, { ...formFromConfig(CONFIG), ...patch }))).toBe(true);
   });
 

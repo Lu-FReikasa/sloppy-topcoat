@@ -970,8 +970,8 @@
             "en": "Largest context the node picks",
             "de": "Größter Kontext, den der Node wählt"
           },
-          "en": "For large tasks the context gets as big as memory allows, but not bigger than this. \"Automatic\" goes up to the length the model was trained for. A change counts only after the node has restarted.",
-          "de": "Für große Aufgaben macht der Node den Kontext so groß, wie sein Speicher es zulässt, aber nicht größer als hier. „Automatisch“ geht bis zu der Länge, für die das Modell trainiert ist. Eine Änderung gilt erst, wenn der Node neu gestartet ist."
+          "en": "For large tasks the context gets as big as memory allows, but not bigger than this. \"Automatic\" goes up to the length the model was trained for. A change unloads the loaded models.",
+          "de": "Für große Aufgaben macht der Node den Kontext so groß, wie sein Speicher es zulässt, aber nicht größer als hier. „Automatisch“ geht bis zu der Länge, für die das Modell trainiert ist. Eine Änderung entlädt die geladenen Modelle."
         },
         {
           "key": "nodeConfig.add",
