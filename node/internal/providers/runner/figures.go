@@ -22,15 +22,17 @@ const vramFile = "memfit-device.json"
 func (l *LlamaServer) deviceKey(model string) string {
 	mb := l.opts.ModelBackends[model]
 	var b strings.Builder
-	b.WriteString(model)
-	if mb.Backend != "" {
-		b.WriteString("|backend=" + mb.Backend)
-	}
-	if mb.GPULayers != nil {
-		fmt.Fprintf(&b, "|gpu_layers=%d", *mb.GPULayers)
+	backend, gpuLayers := l.backendFor(model) // the node's own backend counts too
+	b.WriteString(model + "|backend=" + backend)
+	if gpuLayers != nil {
+		fmt.Fprintf(&b, "|gpu_layers=%d", *gpuLayers)
 	}
 	if mb.NCPUMoe != nil {
 		fmt.Fprintf(&b, "|n_cpu_moe=%d", *mb.NCPUMoe)
+	}
+	if gpuLayers == nil && mb.NCPUMoe == nil && l.opts.FitMarginMB > 0 {
+		// only --fit, which picks the layers itself, looks at the margin
+		fmt.Fprintf(&b, "|fit_margin_mb=%d", l.opts.FitMarginMB)
 	}
 	if mb.KVCacheType != "" {
 		b.WriteString("|kv_cache_type=" + mb.KVCacheType)

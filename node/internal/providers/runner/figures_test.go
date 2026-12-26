@@ -110,3 +110,58 @@ func TestAFigureCountsOnlyForTheSettingsItWasMeasuredWith(t *testing.T) {
 		}
 	}
 }
+
+// The node's own backend and the margin --fit leaves free are settings too, though they are not in
+// the model's entry.
+func TestAFigureCountsOnlyForTheNodeSettingsItWasMeasuredWith(t *testing.T) {
+	data := ""
+	load := func(backend string, marginMB int64, mb ModelBackend, deviceMB string) string {
+		t.Helper()
+		fs := &fakeStarter{log: "load_tensors:        CUDA0 model buffer size =  " + deviceMB + " MiB\n"}
+		l, dir := newTestServer(t, backend, fs, func(o *LlamaServerOptions) {
+			o.GPU = gpuList{{Index: 0, Vendor: "nvidia", VRAMTotalMB: 8000}}
+			o.ModelBackends = map[string]ModelBackend{"m": mb}
+			o.FitMarginMB = marginMB
+			if data != "" {
+				o.DataDir = data
+			}
+		})
+		if data == "" {
+			data = dir
+			sparseModel(t, filepath.Join(data, "models"), "m.gguf", 1<<20)
+		}
+		if _, err := l.Load(context.Background(), "m", LoadOptions{ContextLength: 4096}); err != nil {
+			t.Fatal(err)
+		}
+		if err := l.Unload(context.Background(), "m"); err != nil {
+			t.Fatal(err)
+		}
+		got, _ := argOf(fs.started[0].args, "--moe-cache-mib")
+		return got
+	}
+	moe := 99
+	fit, offload := ModelBackend{MoECacheMiB: 4000}, ModelBackend{NCPUMoe: &moe, MoECacheMiB: 4000}
+	named := offload
+	named.Backend = "cuda"
+	for _, c := range []struct {
+		name     string
+		backend  string
+		marginMB int64
+		settings ModelBackend
+		deviceMB string
+		want     string
+	}{
+		{"fit fills the card", "vulkan", 0, fit, "6900.00", "4000"},
+		{"fit leaves room for the cache", "vulkan", 5000, fit, "3000.00", "4000"},
+		{"the larger margin again", "vulkan", 5000, fit, "3000.00", "4000"},
+		{"the first margin again", "vulkan", 0, fit, "6900.00", "588"},
+		{"an expert offload", "vulkan", 0, offload, "5000.00", "4000"},
+		{"the margin means nothing without fit", "vulkan", 5000, offload, "5000.00", "2488"},
+		{"another node backend", "cuda", 0, offload, "4500.00", "4000"},
+		{"the same backend named for the model", "cuda", 0, named, "4500.00", "2988"},
+	} {
+		if got := load(c.backend, c.marginMB, c.settings, c.deviceMB); got != c.want {
+			t.Errorf("%s: asks for a cache of %q, want %q", c.name, got, c.want)
+		}
+	}
+}
