@@ -31,6 +31,7 @@ from topcoat_hub.auth import CurrentUser
 from topcoat_hub.gateway import is_context_full_error
 from topcoat_hub.models import AgentTask, Order, ProjectMandate, ProjectNode, User
 from topcoat_hub.project_base import INBOX_TITLES, Invalid, ProjectError, is_inbox
+from topcoat_hub.project_changesets import one_transaction
 from topcoat_hub.project_events import SYSTEM, Actor
 from topcoat_hub.project_messages import RETRIED_KEY
 from topcoat_hub.project_store import ProjectStore
@@ -1107,30 +1108,33 @@ class MessageService:
         """The person's click on the card of an order that waits: release this order AND give the
         mandate for its repository and branch. The scope is taken from the order itself, not from
         anything the page sends, so the card and the mandate cannot differ: one repository, one
-        branch, ``create_prototype`` and ``fix``, whether the hub may push, an expiry."""
+        branch, ``create_prototype`` and ``fix``, whether the hub may push, an expiry. The order,
+        its mandate and the first use are one transaction: an order that no longer waits gives
+        no mandate."""
         person = self._as(Actor("person"))
         order = await person.get_node(user_id, order_id)
         if order.message_type != "project.order" or order.msg_state != "awaiting_click":
             raise Invalid("only an order that awaits the person can be released")
         spec = order.payload or {}
-        mandate = await person.create_mandate(
-            user_id,
-            order.project_id,
-            repo=spec["repo"],
-            branch=spec["branch"],
-            actions=list(project_mandates.ORDER_ACTIONS),
-            push=push,
-            text=text,
-            days=days,
-            chain_id=order.chain_id,
-        )
-        order = await person.set_message_state(
-            user_id, order.id, "sent", reason="released with a mandate",
-            stats={"mandate_id": str(mandate.id)},
-        )  # fmt: skip
-        mandate = await self._as(SYSTEM).use_mandate(
-            user_id, mandate.id, what="order", payload={"node": str(order.id)}
-        )
+        async with one_transaction(person) as store:
+            mandate = await store.create_mandate(
+                user_id,
+                order.project_id,
+                repo=spec["repo"],
+                branch=spec["branch"],
+                actions=list(project_mandates.ORDER_ACTIONS),
+                push=push,
+                text=text,
+                days=days,
+                chain_id=order.chain_id,
+            )
+            order = await store.set_message_state(
+                user_id, order.id, "sent", reason="released with a mandate",
+                stats={"mandate_id": str(mandate.id)}, expect="awaiting_click",
+            )  # fmt: skip
+            mandate = await store.with_actor(SYSTEM).use_mandate(
+                user_id, mandate.id, what="order", payload={"node": str(order.id)}
+            )
         order, note = await self.queue(user_id, admin, order)
         return order, mandate, note
 

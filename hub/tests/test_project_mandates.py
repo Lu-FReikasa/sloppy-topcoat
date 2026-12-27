@@ -4,6 +4,7 @@ inside it, and what the hub does with an answer of Development.
 The agent queue is a fake that stores real tasks. The push under a mandate runs through the real
 proposal service against the fake dev node of the workshop tests (see further down)."""
 
+import asyncio
 import json
 import uuid
 from datetime import timedelta
@@ -25,6 +26,7 @@ from topcoat_hub.message_tools import MessageTools
 from topcoat_hub.models import DEV_ADMIN_ID, DevRepo, Node
 from topcoat_hub.project_events import SYSTEM
 from topcoat_hub.project_mandates import ORDER_ACTIONS as ACTIONS
+from topcoat_hub.project_mandates import active
 from topcoat_hub.project_store import Invalid, NotFound, ProjectStore
 from topcoat_hub.project_tools import ProjectTools
 from topcoat_hub.proposals import MandatePush
@@ -280,6 +282,60 @@ async def test_the_person_releases_an_order_and_the_mandate_comes_from_the_order
     assert again.status_code == 422
     listed = client.get(f"/api/project/projects/{setup.project_id}/mandates", headers=AUTH)
     assert [m["id"] for m in listed.json()["mandates"]] == [mandate["id"]]
+
+
+async def test_an_order_and_its_mandate_go_out_together_or_not_at_all(
+    setup: Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    order = uuid.UUID((await setup.draft())["id"])
+    service = MessageService(ProjectStore(setup.sm, SYSTEM), setup.queue)
+    create = ProjectStore.create_mandate
+
+    async def stopped_first(self: ProjectStore, *args: Any, **more: Any) -> Any:
+        await setup.store.set_message_state(DEV_ADMIN_ID, order, "stopped", reason="stop")
+        return await create(self, *args, **more)
+
+    monkeypatch.setattr(ProjectStore, "create_mandate", stopped_first)
+    with pytest.raises(Invalid, match="stopped, not awaiting_click"):
+        await service.release_order(DEV_ADMIN_ID, True, order)
+    assert await setup.store.mandates_of(DEV_ADMIN_ID, setup.project_id) == []
+    lines = await setup.store.timeline(DEV_ADMIN_ID, setup.project_id, limit=200)
+    assert not [e for e in lines if e.kind.startswith("mandate.")]
+    assert (await setup.draft(action="fix"))["message"]["state"] == "awaiting_click"
+    assert setup.queue.started == []
+
+
+async def test_two_clicks_on_one_order_give_one_mandate(setup: Setup) -> None:
+    service = MessageService(ProjectStore(setup.sm, SYSTEM), setup.queue)
+    for n in range(5):
+        order = uuid.UUID((await setup.draft(branch=f"{BRANCH}-{n}"))["id"])
+        out = await asyncio.gather(
+            *(service.release_order(DEV_ADMIN_ID, True, order) for _ in range(2)),
+            return_exceptions=True,
+        )
+        assert sorted(type(o).__name__ for o in out) == ["Invalid", "tuple"], out
+        given = await setup.store.mandates_of(DEV_ADMIN_ID, setup.project_id)
+        assert len([m for m in given if active(m)]) == n + 1
+        assert len(setup.queue.started) == n + 1
+
+
+async def test_a_release_and_a_stop_at_once_leave_one_answer(setup: Setup) -> None:
+    """Whichever comes first wins; neither waits for the other for ever."""
+    service = MessageService(ProjectStore(setup.sm, SYSTEM), setup.queue)
+    for n in range(10):
+        order = uuid.UUID((await setup.draft(branch=f"{BRANCH}-{n}"))["id"])
+        out = await asyncio.gather(
+            service.release_order(DEV_ADMIN_ID, True, order),
+            setup.store.set_message_state(DEV_ADMIN_ID, order, "stopped", expect="awaiting_click"),
+            return_exceptions=True,
+        )
+        assert [type(o) for o in out if isinstance(o, Exception)] == [Invalid], out
+        given = [
+            m
+            for m in await setup.store.mandates_of(DEV_ADMIN_ID, setup.project_id)
+            if m.branch == f"{BRANCH}-{n}"
+        ]
+        assert len(given) == (0 if isinstance(out[0], Exception) else 1)
 
 
 async def test_the_body_cannot_widen_what_the_card_showed(
