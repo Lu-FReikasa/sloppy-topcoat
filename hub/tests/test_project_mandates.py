@@ -338,6 +338,34 @@ async def test_a_release_and_a_stop_at_once_leave_one_answer(setup: Setup) -> No
         assert len(given) == (0 if isinstance(out[0], Exception) else 1)
 
 
+async def test_an_order_stopped_while_its_task_starts_ends_that_task(
+    setup: Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    order = await setup.store.get_node(DEV_ADMIN_ID, uuid.UUID((await setup.draft())["id"]))
+    service = MessageService(ProjectStore(setup.sm, SYSTEM), setup.queue)
+    start = setup.queue.start
+    started: list[uuid.UUID] = []
+    canceled: list[uuid.UUID] = []
+
+    async def stopped_then(*args: Any, **more: Any) -> Any:
+        assert order.chain_id is not None
+        task = await start(*args, **more)
+        started.append(task.id)
+        await service.stop_chain(DEV_ADMIN_ID, order.chain_id)
+        assert canceled == []
+        return task
+
+    async def cancel(_user: uuid.UUID, task_id: uuid.UUID) -> None:
+        canceled.append(task_id)
+
+    monkeypatch.setattr(setup.queue, "cancel", cancel)
+    monkeypatch.setattr(setup.queue, "start", stopped_then)
+    released, mandate, note = await service.release_order(DEV_ADMIN_ID, True, order.id)
+    assert released.msg_state == "stopped" and "stopped" in note
+    assert released.stats == {"mandate_id": str(mandate.id)}
+    assert len(started) == 1 and canceled == started
+
+
 async def test_the_body_cannot_widen_what_the_card_showed(
     setup: Setup, client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
