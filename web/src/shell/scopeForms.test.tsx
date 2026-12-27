@@ -3,11 +3,11 @@ import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiClient } from "../api/client";
 import i18n from "../i18n";
+import { AskAgent, ScopeEditor } from "../project/AgentScopeForms";
 import { AktenScopeCard } from "../project/AktenScopeCard";
-import { ChangeSetCard } from "../project/ChangeSets";
+import { ChangeSetCard } from "../project/ChangeSetCard";
 import { IssuePanel } from "../project/IssuePanel";
 import { MessageBlock } from "../project/MessageBlock";
-import { AskAgent, ScopeEditor } from "../project/ProjectForms";
 import { SingleChanges } from "../project/SingleChanges";
 import { SubtaskView } from "../project/SubtaskView";
 import { TrashPage } from "../project/TrashPage";
@@ -226,6 +226,27 @@ describe("the forms and cards that wait for a click are drawn in the trusted sur
     fill(root, "input", "Old[U+202E]");
     fireEvent.click(button(root, i18n.t("project.deleteForGood")));
     await waitFor(() => expect(api.purgeProject).toHaveBeenCalledWith("p9", title, "keep_timeline"));
+  });
+
+  it("starts the form anew for another entry of the trash: what was typed or chosen does not count there", async () => {
+    const api = {
+      projectTrash: vi.fn(async () => ({ projects: [{ id: "p1", title: "Old" }, { id: "p2", title: "Old" }], nodes: [] })),
+      purgeProject: vi.fn(async () => undefined),
+    };
+    const { container, findAllByRole } = render(
+      <TrashPage api={api as unknown as ApiClient} projects={[]} tick={0} onChanged={noop} onError={noop} />,
+    );
+    const [first, second] = await findAllByRole("button", { name: /^Delete for good: Old/ });
+    fireEvent.click(first!);
+    let root = await surface(container, "Old");
+    fill(root, "input", "Old");
+    fireEvent.click(within(root as unknown as HTMLElement).getByLabelText(i18n.t("project.purgeAll")));
+    fireEvent.click(second!);
+    root = await surface(container, "Old");
+    expect(button(root, i18n.t("project.deleteForGood")).disabled).toBe(true);
+    fill(root, "input", "Old");
+    fireEvent.click(button(root, i18n.t("project.deleteForGood")));
+    await waitFor(() => expect(api.purgeProject).toHaveBeenCalledWith("p2", "Old", "keep_timeline"));
   });
 
   it("deletes for good only after the title is typed into the form in the surface", async () => {

@@ -10,10 +10,10 @@ import type { ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
 import { formatInt } from "../format";
 import { showDirections } from "../shell/directionMarks";
-import { TrustedSurface } from "../shell/TrustedSurface";
 import { summarizeTestOutput } from "../summaries";
 import { BriefPanel } from "./BriefPanel";
 import { fixHistory, fixReason, shortPrint, type FixRow } from "./fixHistory";
+import { ProbeScopeCard, SelfTestScopeCard } from "./IssueScopeCards";
 import type { IssueFix, IssuePlan, ProjectMandate, ProjectNode } from "./types";
 import { usePoll } from "../data/usePoll";
 
@@ -108,9 +108,6 @@ export function IssuePanel({
   // it works (hub FixService.answered)
   const live = shown.filter((f) => f.state === "live").at(-1);
   const asks = !!live && !live.rollout?.answer && task.status !== "dropped";
-  // the card in the GUI's language; the click names it, so the hub stores the text that was read
-  const language = i18n.resolvedLanguage === "de" ? "de" : "en";
-  const probeScope = probeScopes[language];
   const history = fixHistory(shown);
 
   return (
@@ -197,65 +194,11 @@ export function IssuePanel({
       {running && <p className="project-muted small">{t("issues.running")}</p>}
       {isAdmin && <BriefPanel api={api} task={task} busy={busy} act={act} onError={onError} />}
 
-      {isAdmin && probeScope && (
-        // the scope card of the investigation's tries (hub issue_probes.py, D83): the whole scope
-        // is shown before the click, and the click is the only way a probe mandate comes to be
-        <TrustedSurface>
-          <div data-testid="issue-probes">
-            <p>
-              <strong>{t("issues.probes")}</strong>{" "}
-              {probes ? t("issues.probesActive", { until: new Date(probes.expires_at).toLocaleString(), uses: probes.uses }) : ""}
-            </p>
-            <p className="small">{probeScope}</p>
-            <div className="dialog-actions">
-              {probes ? (
-                <button type="button" disabled={busy} onClick={() => void act(() => api.revokeProjectMandate(probes.id))}>
-                  {t("issues.probesRevoke")}
-                </button>
-              ) : (
-                <button type="button" disabled={busy} onClick={() => void act(() => api.allowProbes(task.id, language))}>
-                  {t("issues.probesAllow")}
-                </button>
-              )}
-            </div>
-          </div>
-        </TrustedSurface>
+      {isAdmin && (
+        <ProbeScopeCard api={api} issueId={task.id} mandate={probes} scopes={probeScopes} busy={busy} act={act} />
       )}
-
       {isAdmin && selfTest && (
-        // the self-test scope of this issue (hub fix_selftest.py, D144): what it covers and what
-        // it never covers stands before the click, and the click is the only way it comes to be
-        <TrustedSurface>
-          <div data-testid="issue-selftest">
-            <p>
-              <strong>{t("issues.selfTest")}</strong>{" "}
-              {selfTest.mandate
-                ? t("issues.selfTestActive", {
-                    until: new Date(selfTest.mandate.expires_at).toLocaleString(),
-                    uses: selfTest.mandate.uses,
-                  })
-                : ""}
-            </p>
-            <p className="small">
-              {t("issues.selfTestScope", { repo: selfTest.repo, branch: selfTest.branch, days: selfTest.days })}
-            </p>
-            <div className="dialog-actions">
-              {selfTest.mandate ? (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void act(() => api.revokeProjectMandate(selfTest.mandate!.id))}
-                >
-                  {t("issues.selfTestRevoke")}
-                </button>
-              ) : (
-                <button type="button" disabled={busy} onClick={() => void act(() => api.allowSelfTests(task.id))}>
-                  {t("issues.selfTestAllow")}
-                </button>
-              )}
-            </div>
-          </div>
-        </TrustedSurface>
+        <SelfTestScopeCard api={api} issueId={task.id} selfTest={selfTest} busy={busy} act={act} />
       )}
 
       {plan && !running && (

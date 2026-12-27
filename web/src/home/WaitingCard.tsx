@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { ApiError, type ApiClient } from "../api/client";
 import { ProposalQueue } from "../instructions/ProposalQueue";
 import { QuestionCards } from "../memory/QuestionCard";
-import { ChangeSetCard } from "../project/ChangeSets";
+import { ChangeSetCard } from "../project/ChangeSetCard";
 import { MessageBlock } from "../project/MessageBlock";
 import { SingleChanges } from "../project/SingleChanges";
 import { changeOfSet, isCallSet } from "../project/singleChange";
