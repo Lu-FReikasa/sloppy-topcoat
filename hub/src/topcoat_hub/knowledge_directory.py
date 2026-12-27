@@ -32,7 +32,9 @@ _WORD_LINES = re.compile(
 )
 _HEADING = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t#]*$")
 _ALIASES = re.compile(r"^\s*(?:aliases?|auch|also)\s*:\s*(?P<v>.+)$", re.IGNORECASE)
-_ARROW = re.compile(r"^\s*[-*]\s*\*{0,2}(?P<name>[^*:>→]+?)\*{0,2}\s*(?:→|->|=>)\s*(?P<refs>.+)$")
+# the name is cut out by _arrow: spaces around it in the pattern would try every split of a long run
+_ARROW = re.compile(r"^\s*[-*](?P<name>[^:>→]*)(?P<arrow>→|(?<=[-=])>)\s*(?P<refs>.+)$")
+_BOLD = re.compile(r"\*{0,2}([^*]+)\*{0,2}")
 
 
 @dataclass(frozen=True)
@@ -89,6 +91,18 @@ def _refs_in(text: str) -> list[Ref]:
     return out
 
 
+def _arrow(line: str) -> tuple[str, str] | None:
+    """The name and the references of a one-line entry ``- name -> path:1-9``, or None."""
+    m = _ARROW.match(line)
+    if m is None:
+        return None
+    left = m.group("name")
+    if m.group("arrow") == ">":
+        left = left[:-1]  # the - or = of the arrow
+    name = _BOLD.fullmatch(left.strip())
+    return (name.group(1).strip(), m.group("refs")) if name else None
+
+
 def parse(text: str) -> list[Entry]:
     """The entries of a directory file; lines that are none of the forms above are ignored."""
     entries: list[Entry] = []
@@ -110,9 +124,9 @@ def parse(text: str) -> list[Entry]:
             else:
                 current = None
             continue
-        arrow = _ARROW.match(line)
-        if arrow and _PATH.search(arrow.group("refs")):
-            entries.append(Entry(arrow.group("name").strip(), [], _refs_in(arrow.group("refs"))))
+        arrow = _arrow(line)
+        if arrow and _PATH.search(arrow[1]):
+            entries.append(Entry(arrow[0], [], _refs_in(arrow[1])))
             continue
         if current is None:
             continue

@@ -2,6 +2,7 @@
 language at a time, drawn by the workshop browser in en and de at 1920 and 1366."""
 
 import base64
+import time
 import uuid
 from types import SimpleNamespace
 from typing import Any
@@ -138,3 +139,31 @@ def test_the_cut_keeps_the_mockup_within_the_nodes_byte_limit() -> None:
     html, removed = mockup.clean("<p>" + "ä" * 190_000 + "</p>")
     assert len(html.encode("utf-8")) <= mockup.MAX_BYTES
     assert removed and removed[0].startswith("the end past")
+
+
+def test_css_urls_go_and_an_unquoted_picture_in_the_page_stays() -> None:
+    data = "background:url(data:image/png;base64,AAAA)"
+    html, removed = mockup.clean(
+        f"<style>a{{{data}}}b{{background:url( 'https://example.com/x' )}}"
+        "c{background:URL(//example.com/y)}</style><p>url(</p>"
+    )
+    assert data in html and "example.com" not in html and html.endswith("<p>url(</p>")
+    assert removed == ["2 CSS url() reference(s)"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "url(" + " " * 200_000,  # 1,600 spaces took 1.6 s
+        "url(" * 50_000,
+        " " * 200_000,
+        "<" + " " * 200_000,
+        "<link" * 40_000,
+        "```html" + "\n" * 200_000,
+    ],
+    ids=["spaces in url", "open urls", "spaces", "spaces in a tag", "open tags", "empty lines"],
+)
+def test_a_long_run_in_a_mockup_stays_fast(text: str) -> None:
+    started = time.perf_counter()
+    mockup.clean(mockup.extract(text))
+    assert time.perf_counter() - started < 0.5

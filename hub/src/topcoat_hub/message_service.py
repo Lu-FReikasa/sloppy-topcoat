@@ -8,13 +8,17 @@ Every step is a line of the Akte. Nothing here asks a model; the result is writt
 stored evidence (``message_result.py``).
 """
 
+import asyncio
 import contextlib
+import contextvars
 import logging
 import uuid
 from datetime import UTC, datetime
 from typing import Any
+from weakref import WeakValueDictionary
 
 from sqlalchemy import or_, select
+from sqlalchemy.orm import aliased
 
 from topcoat_hub import (
     message_check,
@@ -29,7 +33,7 @@ from topcoat_hub import (
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.auth import CurrentUser
 from topcoat_hub.gateway import is_context_full_error
-from topcoat_hub.models import AgentTask, Order, ProjectMandate, ProjectNode, User
+from topcoat_hub.models import AgentTask, Order, Project, ProjectMandate, ProjectNode, User
 from topcoat_hub.project_base import INBOX_TITLES, Invalid, ProjectError, is_inbox
 from topcoat_hub.project_events import SYSTEM, Actor
 from topcoat_hub.project_messages import RETRIED_KEY
@@ -43,6 +47,10 @@ ANSWERING = ("research", "dev", "admin", "sheets")  # sheets: larger reworks (20
 SECRETARY = "assistant"  # a request of the secretary (D112): its answer goes back to it, unreviewed
 
 log = logging.getLogger(__name__)
+
+# one start of a review at a time per result: its delivery and the retry of a refused one may meet.
+# Not a row lock: the start opens sessions of its own (RunService does the same)
+_REVIEW_STARTS: WeakValueDictionary[uuid.UUID, asyncio.Lock] = WeakValueDictionary()
 
 TASK_ENDED = ("done", "failed", "canceled")
 # the states of a request in which its employee no longer works on it: its order must not be open
@@ -543,7 +551,7 @@ class MessageService:
         for state in states:
             await self._as(SYSTEM).set_message_state(user_id, request.id, state, reason=reason)
         if reply is not None and states == ["delivered"]:
-            await self.start_review(user_id, request, reply)  # nothing else would ever start it
+            await self.start_review(user_id, request, reply)
             await self._watch(user_id, request)
             return
         if request.chain_id:
@@ -767,9 +775,19 @@ class MessageService:
         self, user_id: uuid.UUID, request: ProjectNode, result: ProjectNode
     ) -> ProjectNode:
         """Start the reviewer run for a delivered message. The run gets the allow-list of
-        :data:`REVIEW_CAPABILITIES`; if the queue refuses it, the message stays ``delivered``."""
+        :data:`REVIEW_CAPABILITIES`; if the queue refuses it, the message stays ``delivered`` and
+        :meth:`start_waiting_reviews` tries again."""
         if self.agents is None:
             return result
+        async with _REVIEW_STARTS.setdefault(result.id, asyncio.Lock()):
+            now = await self.store.get_node(user_id, result.id)
+            if now.msg_state != "delivered":  # started meanwhile, or the chain was stopped
+                return now
+            return await self._start_review(user_id, request, now)
+
+    async def _start_review(
+        self, user_id: uuid.UUID, request: ProjectNode, result: ProjectNode
+    ) -> ProjectNode:
         project = await self.store.get_project(user_id, result.project_id)
         user = CurrentUser(
             id=str(user_id), name="", role="admin" if await self._admin(user_id) else "user"
@@ -784,13 +802,62 @@ class MessageService:
                 capabilities=list(REVIEW_CAPABILITIES),
                 project_id=result.project_id,
             )
-        except Exception:  # the queue refused: the message waits as ``delivered``
+        except Exception as exc:  # the queue refused: the message waits as ``delivered``
+            reason = getattr(exc, "message", None) or str(exc) or type(exc).__name__
+            log.warning("the review of the result %s waits: %s", result.id, reason)
             return result
         system = self._as(SYSTEM)
         await system.set_message_state(user_id, request.id, "reviewing", reason="being reviewed")
         return await system.set_message_state(
             user_id, result.id, "reviewing", reason="reviewer run started", task_id=task.id,
         )  # fmt: skip
+
+    async def start_waiting_reviews(self, user_id: uuid.UUID | None = None) -> int:
+        """Start the reviews the queue refused, oldest first: when a task of the person ended (its
+        place is free now), and at startup for everyone (``user_id`` None). Never raises: what the
+        ended task brings next must not depend on it. Returns how many were started."""
+        if self.agents is None:
+            return 0
+        request, result = aliased(ProjectNode), aliased(ProjectNode)
+        reviewed = [name for name, spec in messages.load().types.items() if spec.needs_review]
+        statement = (
+            select(result.user_id, request.id, result.id)
+            .join(request, result.in_reply_to == request.id)
+            .join(Project, Project.id == result.project_id)
+            .where(
+                request.user_id == result.user_id,
+                result.message_type.in_(reviewed),
+                result.msg_state == "delivered",
+                request.msg_state == "delivered",
+                result.trashed_at.is_(None),
+                request.trashed_at.is_(None),
+                Project.trashed_at.is_(None),
+            )
+            .order_by(result.created_at)
+        )
+        if user_id is not None:
+            statement = statement.where(result.user_id == user_id)
+        started = 0
+        try:
+            async with self.store._sessionmaker() as db:
+                waiting = (await db.execute(statement)).all()
+        except Exception:
+            log.exception("the waiting reviews could not be read")
+            return 0
+        for owner, request_id, result_id in waiting:
+            try:
+                request_node = await self.store.get_node(owner, request_id)
+                result_node = await self.store.get_node(owner, result_id)
+                # in an empty context: the task that just ended may have been any other work, and
+                # its marks (job_log, work_repo, the gateway's) are not those of this review
+                node = await asyncio.create_task(
+                    self.start_review(owner, request_node, result_node),
+                    context=contextvars.Context(),
+                )
+                started += node.msg_state == "reviewing"
+            except Exception:  # one result never stops the others
+                log.exception("the review of the result %s could not be started", result_id)
+        return started
 
     async def apply_verdict(
         self, user_id: uuid.UUID, result: ProjectNode, verdict: dict[str, Any]

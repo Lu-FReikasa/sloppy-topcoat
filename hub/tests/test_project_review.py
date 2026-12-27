@@ -2,13 +2,15 @@
 hub acting on that verdict. The agent queue is a fake that stores real tasks; the reviewer's call
 is made by the test."""
 
+import asyncio
+import logging
 import uuid
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
-from topcoat_hub import message_check
+from topcoat_hub import message_check, work_repo
 from topcoat_hub.agent_service import AgentError, ToolsAdapter
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.message_service import REVIEW_CAPABILITIES, MessageService
@@ -78,6 +80,7 @@ class Queue:
         self.sm = sessionmaker
         self.refuse = refuse
         self.started: list[dict[str, Any]] = []
+        self.slow = 0.0
 
     async def start(
         self,
@@ -92,8 +95,10 @@ class Queue:
     ) -> AgentTask:
         if self.refuse:
             raise AgentError(503, "agent_disabled", "off")
+        await asyncio.sleep(self.slow)
         self.started.append(
             {
+                "repo": work_repo.current(),
                 "prompt": prompt,
                 "application": application,
                 "origin": origin,
@@ -223,14 +228,55 @@ async def test_a_delivered_result_is_verified_and_a_restricted_reviewer_is_start
     assert result.task_id is not None  # the reviewer's task belongs to the message under review
 
 
-async def test_without_a_queue_the_result_waits_as_delivered(
-    world: World, client: TestClient
+async def test_a_refused_review_waits_as_delivered_and_is_started_later(
+    world: World, caplog: pytest.LogCaptureFixture
 ) -> None:
     request, _ = await world.setup()
     world.queue.refuse = True
-    await world.deliver(request)
+    with caplog.at_level(logging.WARNING, "topcoat_hub.message_service"):
+        await world.deliver(request)
     result = await world.result()
     assert result.msg_state == "delivered"
+    assert f"the review of the result {result.id} waits: off" in caplog.text
+    assert await world.service.start_waiting_reviews(DEV_ADMIN_ID) == 0  # still refused
+    world.queue.refuse = False
+    assert await world.service.start_waiting_reviews(uuid.uuid4()) == 0  # somebody else's end
+    assert (await world.result()).msg_state == "delivered"
+    token = work_repo._CURRENT.set("the ended task's")
+    try:
+        assert await world.service.start_waiting_reviews(DEV_ADMIN_ID) == 1
+    finally:
+        work_repo._CURRENT.reset(token)
+    review = world.queue.started[-1]
+    assert review["origin"] == "review" and review["repo"] != "the ended task's"
+    assert (await world.result()).msg_state == "reviewing"
+    assert await world.state_of(request.id) == "reviewing"
+    await world.submit(await world.result(), "accept")  # the reviewer's task is the right one
+    assert await world.state_of(request.id) == "accepted"
+
+
+async def test_two_ends_at_once_start_a_waiting_review_once(world: World) -> None:
+    request, _ = await world.setup()
+    world.queue.refuse = True
+    await world.deliver(request)
+    world.queue.refuse, world.queue.slow = False, 0.1
+    started = await asyncio.gather(*[world.service.start_waiting_reviews() for _ in range(3)])
+    assert [r["origin"] for r in world.queue.started].count("review") == 1, started
+    assert (await world.result()).msg_state == "reviewing"
+
+
+async def test_a_stopped_or_trashed_result_gets_no_late_review(world: World) -> None:
+    stopped, _ = await world.setup()
+    world.queue.refuse = True
+    await world.deliver(stopped)
+    await world.service.stop_chain(DEV_ADMIN_ID, stopped.chain_id)
+    world.queue.refuse = False
+    trashed, _ = await world.setup()
+    world.queue.refuse = True
+    await world.deliver(trashed)
+    await world.store.trash_node(DEV_ADMIN_ID, (await world.result()).id)
+    world.queue.refuse = False
+    assert await world.service.start_waiting_reviews() == 0
 
 
 async def test_the_text_of_a_result_is_cleaned_before_anyone_reads_it(world: World) -> None:
