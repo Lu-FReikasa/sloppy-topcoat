@@ -2567,7 +2567,7 @@ class AgentLoop:
         polling = a.capability == agent_tests.STATUS
         if polling and isinstance(a.input, dict):
             # asking for a running test again and again is how one waits: the node holds the call
-            # for up to 15 s, and the hub asks again (see _wait_for_test)
+            # for up to 15 s, and the hub asks again (see _wait_for_rest)
             a.input = {
                 **a.input,
                 "wait_seconds": agent_tests.wait_seconds(a.input.get("wait_seconds")),
@@ -2792,6 +2792,9 @@ class AgentLoop:
                 and s.web.origins.is_person(str(a.input.get("url") or ""))
             )
             not_given = s.web.url_refusal(a.capability, a.input)
+            # a workshop run with a network is refused by the tool service after a screen read,
+            # and a change of the scratch copy marks it (#477)
+            offline = {"offline": True} if s.web.screen_read and networked else {}
             result = await self.tools.invoke(
                 s.caller,
                 uuid.UUID(match["node_id"]),
@@ -2800,12 +2803,10 @@ class AgentLoop:
                 s.task_id,
                 **({"person_url": True} if vouched else {}),
                 **({"url_refusal": not_given} if not_given else {}),
-                # a workshop run with a network is refused by the tool service after a screen read,
-                # and a change of the scratch copy marks it (#477)
-                **({"offline": True} if s.web.screen_read and networked else {}),
+                **offline,
             )
-            if polling and result.get("ok"):
-                result = await self._wait_for_test(s, match["node_id"], a, result)
+            if result.get("ok"):
+                result = await self._wait_for_rest(s, match["node_id"], a, result, offline)
         except ToolError as exc:
             if exc.code in ("private_data", URL_NOT_GIVEN):
                 # the refused input is not kept: it held private data, or may (a made-up URL)
@@ -3025,7 +3026,10 @@ class AgentLoop:
             s.file_reads = {k: v for k, v in s.file_reads.items() if not k.startswith(reads)}
             s.file_shown = {k: v for k, v in s.file_shown.items() if not k.startswith(reads)}
             s.file_total = {k: v for k, v in s.file_total.items() if not k.startswith(reads)}
-        s.seen[key] = ev.ref
+        # a step that goes on is no answer yet: the same call, with its job_id or without, is how
+        # the model waits for the rest, never a repeat
+        if agent_tests.next_ask(a.capability, a.input, result.get("output")) is None:
+            s.seen[key] = ev.ref
         s.outputs[key] = KeptOutput.kept(full, shown, a.capability in LOG_CAPABILITIES)
         if file_key:
             s.file_reads.setdefault(file_key, []).append(ev.ref)
@@ -3139,17 +3143,26 @@ class AgentLoop:
         for text in notes:
             await self._step(s.user_id, s.task_id, "step_check", {"tool": tool, "note": text})
 
-    async def _wait_for_test(
-        self, s: "_Run", node_id: str, a: prompts.ToolAction, result: dict[str, Any]
+    async def _wait_for_rest(
+        self,
+        s: "_Run",
+        node_id: str,
+        a: prompts.ToolAction,
+        result: dict[str, Any],
+        offline: dict[str, Any],
     ) -> dict[str, Any]:
-        """``repo.test_status`` for a run that is still going: ask the node again (it holds each
-        call for up to 15 s) until the run is over, ``test_wait_seconds`` have passed or the task's
-        time is nearly used up. The model gets one answer, not one turn per 15 seconds."""
+        """A test run or a long step (a node build, a first fetch) that is still going: ask the
+        node again (it holds each call for up to 15 s) until it is over, ``test_wait_seconds`` have
+        passed or the task's time is nearly used up. The model gets one answer, not one turn per
+        15 seconds."""
         until = min(time.monotonic() + s.limits.test_wait_seconds, s.deadline - 10)
-        while agent_tests.state_of(result.get("output")) == "running" and time.monotonic() < until:
+        while time.monotonic() < until:
+            ask = agent_tests.next_ask(a.capability, a.input, result.get("output"))
+            if ask is None:
+                break
             try:
                 again = await self.tools.invoke(
-                    s.caller, uuid.UUID(node_id), a.capability, a.input, s.task_id
+                    s.caller, uuid.UUID(node_id), a.capability, ask, s.task_id, **offline
                 )
             except ToolError:
                 break

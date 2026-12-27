@@ -1,11 +1,11 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../api/client";
 import { IncognitoPage } from "../incognito/IncognitoPage";
 import { TalkPage } from "../talk/TalkPage";
 import { jsonResponse, mockFetch } from "../test/mockFetch";
 import type { ChatMessage, ConversationDetail } from "../types";
-import { acceptable, MAX_IMAGE_BYTES, MAX_IMAGES, pastedImages } from "./images";
+import { acceptable, MAX_IMAGE_BYTES, MAX_IMAGES, pastedImages, useImageDraft } from "./images";
 
 /** The eight bytes a PNG file starts with: enough for the browser side, which reads no pixels. */
 const PNG_SIGNATURE = "\x89PNG\r\n\x1a\n";
@@ -259,5 +259,26 @@ describe("images in incognito", () => {
       PNG_DATA_URL,
     );
     expect(screen.getByRole("status").textContent).toContain("kann keine Bilder sehen");
+  });
+});
+
+describe("the images of a message that could not go out", () => {
+  const images = (from: number, n: number) =>
+    Array.from({ length: n }, (_, i) => ({ key: `k${from + i}`, name: "a.png", preview: "", data: "" }));
+
+  it("come back before the ones chosen since", () => {
+    const { result } = renderHook(() => useImageDraft());
+    act(() => result.current.setImages(images(9, 1)));
+    act(() => result.current.putBack(images(1, 2)));
+    expect(result.current.images.map((i) => i.key)).toEqual(["k1", "k2", "k9"]);
+    expect(result.current.problem).toBeNull();
+  });
+
+  it("say so when not all of them fit", () => {
+    const { result } = renderHook(() => useImageDraft());
+    act(() => result.current.setImages(images(9, 1)));
+    act(() => result.current.putBack(images(1, MAX_IMAGES)));
+    expect(result.current.images).toHaveLength(MAX_IMAGES);
+    expect(result.current.problem).toBe("count");
   });
 });

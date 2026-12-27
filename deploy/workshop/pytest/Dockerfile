@@ -4,7 +4,7 @@
 #   docker build -f deploy/workshop/pytest/Dockerfile -t topcoat-pytest:2 .
 #
 # The build context needs hub/pyproject.toml, hub/uv.lock, hub/README.md, web/package.json,
-# web/package-lock.json and deploy/workshop/.
+# web/package-lock.json, node/go.mod, node/go.sum and deploy/workshop/.
 #
 # The workshop runs `pytest -q` in /work as an unprivileged user, without network, with a read-only
 # root file system and /tmp as the only writable place (besides /work). `pytest` in this image is a
@@ -40,6 +40,14 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
 WORKDIR /opt/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund && npm cache clean --force
+
+# Go and the node's modules (D155): the node's checks run without network too. Rebuild when
+# node/go.mod or node/go.sum changes.
+COPY --from=golang:1.27 /usr/local/go /usr/local/go
+WORKDIR /opt/gomod-src
+COPY node/go.mod node/go.sum ./
+RUN GOMODCACHE=/opt/gomod GOTOOLCHAIN=local /usr/local/go/bin/go mod download all \
+    && rm -rf /opt/gomod-src
 
 COPY deploy/workshop/pytest/run-tests.sh /usr/local/bin/pytest
 RUN chmod 0755 /usr/local/bin/pytest
