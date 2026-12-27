@@ -34,7 +34,14 @@ from topcoat_hub.agent_store import ACTIVE, AgentStore
 from topcoat_hub.auth import CurrentUser
 from topcoat_hub.gateway import is_context_full_error
 from topcoat_hub.models import AgentTask, Order, Project, ProjectMandate, ProjectNode, User
-from topcoat_hub.project_base import INBOX_TITLES, Invalid, ProjectError, is_inbox
+from topcoat_hub.project_base import (
+    INBOX_TITLES,
+    Invalid,
+    NotFound,
+    ProjectError,
+    is_inbox,
+    lock_node,
+)
 from topcoat_hub.project_changesets import one_transaction
 from topcoat_hub.project_events import SYSTEM, Actor
 from topcoat_hub.project_messages import RETRIED_KEY
@@ -45,6 +52,7 @@ from topcoat_hub.sheet_proposals import SHEET_ORDER
 ACTION_OF = {"research": "request_report", "dev": "request_report", "admin": "read_released"}
 # the applications whose agents answer through ``<app>.message.send``
 ANSWERING = ("research", "dev", "admin", "sheets")  # sheets: larger reworks (2026-12-20)
+STOPPED_FIRST = "the request was stopped before it was queued"
 SECRETARY = "assistant"  # a request of the secretary (D112): its answer goes back to it, unreviewed
 
 log = logging.getLogger(__name__)
@@ -280,18 +288,30 @@ class MessageService:
         task, reason = await self._start_task(user_id, admin, node, screen_read, model)
         if task is None:  # the queue refused: the request stays sent, and says why
             return node, reason
+        node = await self._queued(user_id, node, task)
+        return node, STOPPED_FIRST if node.msg_state == "stopped" else ""
+
+    async def _queued(
+        self,
+        user_id: uuid.UUID,
+        node: ProjectNode,
+        task: Any,
+        reason: str = "in the agent queue",
+        stats: dict[str, Any] | None = None,
+    ) -> ProjectNode:
+        """The request whose ``task`` was just started waits in the queue with it. One that was
+        stopped meanwhile stays stopped and the task is canceled: the stop did not know it yet."""
         try:
-            node = await self._as(SYSTEM).set_message_state(
-                user_id, node.id, "queued", reason="in the agent queue", task_id=task.id
+            return await self._as(SYSTEM).set_message_state(
+                user_id, node.id, "queued", reason=reason, task_id=task.id, stats=stats
             )
         except Invalid:
             node = await self.store.get_node(user_id, node.id)
             if node.msg_state != "stopped":
                 raise
-            # stopped while its task was being started: the stop did not know the task yet
-            await self.agents.cancel(user_id, task.id)
-            return node, "the request was stopped before it was queued"
-        return node, ""
+            if self.agents is not None:
+                await self.agents.cancel(user_id, task.id)
+            return node
 
     async def _start_task(
         self,
@@ -333,9 +353,9 @@ class MessageService:
     ) -> bool:
         """A task of an order of the secretary that failed because the model's context was full
         (slots taken by other requests, or the conversation no longer fits one) is started once
-        more, decided by the error class in code. True when it was; a second failure of the same
-        request fails the order as before. The new task keeps the old one's pinned model and its
-        screen-read mark."""
+        more, decided by the error class in code. True when it was (or was stopped meanwhile); a
+        second failure of the same request fails the order as before. The new task keeps the old
+        one's pinned model and its screen-read mark."""
         if not from_secretary(request) or (request.stats or {}).get(RETRIED_KEY):
             return False
         if not is_context_full_error(str(task.error or "")):
@@ -350,15 +370,15 @@ class MessageService:
         if started is None:
             log.info("order of %s: no retry after a full context (%s)", request.id, reason)
             return False
-        await self._as(SYSTEM).set_message_state(
+        now = await self._queued(
             user_id,
-            request.id,
-            "queued",
+            request,
+            started,
             reason="the model's context was full: started once more",
-            task_id=started.id,
             stats={RETRIED_KEY: {"auto": str(task.id)}},
         )
-        await self._tell_secretary(user_id, request, "queued")
+        if now.msg_state != "stopped":  # a stop told the secretary itself
+            await self._tell_secretary(user_id, request, "queued")
         return True
 
     async def retry_failed(self, user_id: uuid.UUID, admin: bool, request_id: uuid.UUID) -> str:
@@ -393,18 +413,21 @@ class MessageService:
             return "only a failed order can be tried again"
         started, reason = await self._start_task(user_id, admin, request, screen_read, model)
         if started is None:
-            await self._as(SYSTEM).set_message_state(user_id, request.id, "failed", reason=reason)
+            with contextlib.suppress(Invalid):  # stopped meanwhile: it stays stopped
+                await self._as(SYSTEM).set_message_state(
+                    user_id, request.id, "failed", reason=reason, expect="queued"
+                )
             return reason
-        await self._as(SYSTEM).set_message_state(
-            user_id, request.id, "queued", reason="in the agent queue", task_id=started.id
-        )
+        if (await self._queued(user_id, request, started)).msg_state == "stopped":
+            return STOPPED_FIRST
         await self._tell_secretary(user_id, request, "queued")
         return ""
 
     async def _mark_node(self, user_id: uuid.UUID, node: ProjectNode) -> ProjectNode:
         async with self.store._sessionmaker() as db:
-            row = await db.get(ProjectNode, node.id)
-            if row is None or row.user_id != user_id:
+            try:  # locked: a state set at the same moment writes the same field
+                row, _ = await lock_node(db, user_id, node.id)
+            except NotFound:
                 return node
             if not (row.stats or {}).get(screen_reads.SCOPE_KEY):
                 row.stats = {**(row.stats or {}), screen_reads.SCOPE_KEY: True}

@@ -5,12 +5,14 @@ several rounds, because the two may also happen to come one after the other."""
 import asyncio
 import uuid
 from collections.abc import Awaitable
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
+from topcoat_hub import screen_reads
 from topcoat_hub.akten import TurnFilings
 from topcoat_hub.message_service import MessageService
 from topcoat_hub.models import (
@@ -23,7 +25,7 @@ from topcoat_hub.models import (
 )
 from topcoat_hub.project_iterations import IterationStore
 from topcoat_hub.project_runs import RunStore
-from topcoat_hub.project_store import Conflict, Invalid, ProjectStore
+from topcoat_hub.project_store import Conflict, Invalid, NotFound, ProjectStore
 from topcoat_hub.secretary import waiting_room
 
 ROUNDS = 8
@@ -193,6 +195,35 @@ async def test_a_message_moves_on_while_the_case_gets_entries(
             store.trash_node(ME, message.id),
         )
         assert refusals(results) == [Invalid], results
+
+
+async def test_a_message_keeps_its_screen_mark_while_its_state_moves(
+    store: ProjectStore, case: Project
+) -> None:
+    service = MessageService(store, None)
+    for _ in range(ROUNDS * 2):
+        message = await store.add_message(
+            ME, case.id, type="research.proposal", sender="research", receiver="project",
+            payload={"title": "Do it", "why": "because", "steps": ["one"]},
+            state="awaiting_click",
+        )  # fmt: skip
+        results = await at_once(
+            service._mark_node(ME, message),
+            store.set_message_state(ME, message.id, "accepted", stats={"mandate_id": "m"}),
+        )
+        assert refusals(results) == [], results
+        stats = (await store.get_node(ME, message.id)).stats or {}
+        assert stats == {"mandate_id": "m", screen_reads.SCOPE_KEY: True}
+
+
+async def test_a_reminder_is_removed_once(store: ProjectStore, case: Project) -> None:
+    for _ in range(ROUNDS):
+        node = await task(store, case, fields={"due_at": datetime(2030, 1, 1, tzinfo=UTC)})
+        reminder = await store.add_reminder(ME, node.id, relative_to="due", offset_seconds=-3600)
+        results = await at_once(*(store.remove_reminder(ME, reminder.id) for _ in range(3)))
+        assert refusals(results) == [NotFound, NotFound], results
+    lines = await store.timeline(ME, case.id, kinds=["reminder.removed"], limit=200)
+    assert len(lines) == ROUNDS
 
 
 async def test_a_conversation_between_applications_stops_once(
