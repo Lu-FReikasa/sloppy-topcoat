@@ -3,9 +3,11 @@ lose what a page said, or keep a page's noise in the sheet (invented texts only)
 
 import asyncio
 import json
+import time
 import uuid
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
 from tests.conftest import AUTH
@@ -26,6 +28,36 @@ def test_a_reference_of_another_title_is_not_taken() -> None:
     assert [r["lyrics"] for r in refs] == ["right one"]
     assert sources.lrclib_hits(raw, "Unknown Title") == []
     assert [r["artist"] for r in sources.lrclib_hits(raw, "Example Song (Live)", "")] == ["Band"]
+
+
+@pytest.mark.parametrize(
+    ("song", "artist", "track", "by"),
+    [
+        ("Walking On The Example Road", "Band", "(Walking On) The Example Road", "Band"),
+        ("The Example Road", "Band", "(Walking On) The Example Road", "The Band"),
+        ("Песня примера", "Группа", "Песня примера", "Группа"),
+        ("Cafe Reve", "Band", "Café Rêve - 2011 Remaster", "Band"),
+        ("Example Song", "Band", "Example Song", "(Band)"),
+    ],
+)
+def test_the_same_title_written_otherwise_is_found(
+    song: str, artist: str, track: str, by: str
+) -> None:
+    assert len(sources.lrclib_hits(hits((track, by, "words")), song, artist)) == 1
+
+
+def test_a_named_artist_must_match_in_any_script() -> None:
+    raw = hits(("Example Song", "Somebody", "words"))
+    assert sources.lrclib_hits(raw, "Example Song", "Группа") == []
+    assert sources.lrclib_hits(raw, "Example Song", "!!!") == []
+
+
+def test_a_recording_with_a_few_words_is_not_the_reference() -> None:
+    sheet = chordpro.parse("[C]Today is the day we [G]sing\n[C]All the words we never [G]knew")
+    src = research.Source(sources.Found("u", "s", "t"), sheet)
+    whole = {"lyrics": "Today was a day we sang\nAll the words we never knew"}
+    assert research._best_reference([{"lyrics": "Today"}, whole], [src]) is whole
+    assert research._best_reference([], [src]) is None
 
 
 def test_the_reference_that_fits_the_sources_wins() -> None:
@@ -88,6 +120,12 @@ def test_a_chord_line_with_a_remark_on_a_chord_is_a_chord_line() -> None:
     assert "[C(add9)]" in plaintext.to_chordpro("C(add9)\nwords")
 
 
+def test_a_long_bracket_that_never_closes_is_read_at_once() -> None:
+    start = time.monotonic()
+    assert plaintext.chord_lines("G(" + "la " * 4000) == 0  # took minutes
+    assert time.monotonic() - start < 2
+
+
 def cleaned(text: str) -> str:
     sheet = chordpro.parse(text)
     rules.apply(sheet)
@@ -141,3 +179,16 @@ def test_a_research_shortens_to_the_usual_verses_and_keeps_all_in_the_history(
     assert [f["code"] for f in sheet["checks"]] == ["single_source", "shortened"]
     first = client.get(f"/api/sheets/{job.sheet_id}/history/1", headers=AUTH).json()
     assert "river freezes by the mill" in json.dumps(first)
+
+
+def test_a_sung_part_between_rulers_stays() -> None:
+    ruler = "==========\n"
+    out = cleaned(f"{ruler}[C]I got a hint of [G]summer\n[C]Second line [G]here\n{ruler}")
+    assert "hint of" in out and "Second line" in out and "===" not in out
+    out = cleaned(f"[C]One [G]more\n\n{ruler}words without chords\nonly a hint of rain\n{ruler}")
+    assert "a hint of rain" in out
+
+
+def test_a_sung_line_that_starts_like_a_plea_stays() -> None:
+    out = cleaned("[C]First [G]line\nThanks for watching over me\nThanks for watching!\n")
+    assert "watching over me" in out and "watching!" not in out

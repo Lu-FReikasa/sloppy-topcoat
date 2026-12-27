@@ -1954,10 +1954,10 @@ export class ApiClient {
   }
 
   /** The click on the card of an issue: the probe mandate of its investigation (hub issue_probes.py, D83). */
-  async allowProbes(issueId: string): Promise<{ mandate: ProjectMandate }> {
+  async allowProbes(issueId: string, language: "en" | "de"): Promise<{ mandate: ProjectMandate }> {
     return this.request(
       "POST",
-      `/api/project/nodes/${encodeURIComponent(issueId)}/probe-mandate`,
+      `/api/project/nodes/${encodeURIComponent(issueId)}/probe-mandate?language=${language}`,
       {},
       await this.card("probe_mandate", issueId),
     );
@@ -2223,7 +2223,7 @@ export class ApiClient {
       repo: string;
       days: number;
     };
-    probe_scope?: string;
+    probe_scope?: Partial<Record<"en" | "de", string>>;
   }> {
     return this.request(
       "GET",
@@ -3035,12 +3035,13 @@ export class ApiClient {
     return this.request<DevRepo>("POST", "/api/dev/repos/local", body);
   }
 
-  /** D76: a local clone of an external repository, to edit and test it in the workshop. */
+  /** D76: a local clone of an external repository, to edit and test it in the workshop. A large
+   *  one takes minutes: `running` says that it goes on, the same call again waits for it. */
   cloneLocalRepo(
     id: string,
     body: { name: string; node_id?: string },
-  ): Promise<DevRepo> {
-    return this.request<DevRepo>(
+  ): Promise<DevRepo | { running: true; name: string }> {
+    return this.request<DevRepo | { running: true; name: string }>(
       "POST",
       `/api/dev/repos/${encodeURIComponent(id)}/clone`,
       body,

@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from topcoat_hub import chat_loop, chat_tools
 
 OFFER = "Soll ich dir erklären, wie du das Logging aktivierst?"
-FIRST = f"Das Pixel 7 ist am Lu AP. In den Logs stehen keine WLAN-Abbrüche. {OFFER}"
+FIRST = f"Das Pixel 7 ist am Den AP. In den Logs stehen keine WLAN-Abbrüche. {OFFER}"
 
 
 def test_the_same_offer_is_not_made_twice() -> None:
@@ -28,11 +28,11 @@ def test_the_same_offer_is_not_made_twice() -> None:
 def test_a_report_that_says_what_the_one_before_said_is_a_finding() -> None:
     old = (
         "**Summary:** Ich konnte keine WLAN-Probleme in den Logs von gestern finden. Das Google "
-        "Pixel 7 ist aktuell stabil mit dem Lu AP verbunden.\n**Findings:** …"
+        "Pixel 7 ist aktuell stabil mit dem Den AP verbunden.\n**Findings:** …"
     )
     new = (
         "**Summary:** Ich konnte in den Logs von gestern keine WLAN-Probleme für dein Google "
-        "Pixel 7 finden. Das Gerät ist aktuell stabil mit dem Lu AP verbunden.\n**Findings:** …"
+        "Pixel 7 finden. Das Gerät ist aktuell stabil mit dem Den AP verbunden.\n**Findings:** …"
     )
     finding = chat_loop.repeated_result(new, old)
     assert finding is not None and finding["rule"] == "repeated_result"

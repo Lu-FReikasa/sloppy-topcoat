@@ -48,7 +48,7 @@ export function IssuePanel({
   const [fixes, setFixes] = useState<IssueFix[]>([]);
   const [plan, setPlan] = useState<IssuePlan | null>(null);
   const [probes, setProbes] = useState<ProjectMandate | null>(null);
-  const [probeScope, setProbeScope] = useState("");
+  const [probeScopes, setProbeScopes] = useState<Partial<Record<"en" | "de", string>>>({});
   const [selfTest, setSelfTest] = useState<Awaited<ReturnType<ApiClient["issueFixes"]>>["selftest"]>();
   const [hint, setHint] = useState("");
   const [busy, setBusy] = useState(false);
@@ -65,7 +65,7 @@ export function IssuePanel({
       setFixes(out.fixes);
       setPlan(out.plan ?? null);
       setProbes(out.probe_mandate ?? null);
-      setProbeScope(out.probe_scope ?? "");
+      setProbeScopes(out.probe_scope ?? {});
       setSelfTest(out.selftest);
     } catch (err) {
       onError(err);
@@ -104,7 +104,13 @@ export function IssuePanel({
 
   const running = task.status === "in_progress";
   const shown = fixes.filter((f) => f.state !== "discarded");
-  const live = shown.some((f) => f.state === "live");
+  // asked once per roll-out, also on the issue the roll-out closed: that says the fix runs, not that
+  // it works (hub FixService.answered)
+  const live = shown.filter((f) => f.state === "live").at(-1);
+  const asks = !!live && !live.rollout?.answer && task.status !== "dropped";
+  // the card in the GUI's language; the click names it, so the hub stores the text that was read
+  const language = i18n.resolvedLanguage === "de" ? "de" : "en";
+  const probeScope = probeScopes[language];
   const history = fixHistory(shown);
 
   return (
@@ -207,7 +213,7 @@ export function IssuePanel({
                   {t("issues.probesRevoke")}
                 </button>
               ) : (
-                <button type="button" disabled={busy} onClick={() => void act(() => api.allowProbes(task.id))}>
+                <button type="button" disabled={busy} onClick={() => void act(() => api.allowProbes(task.id, language))}>
                   {t("issues.probesAllow")}
                 </button>
               )}
@@ -320,7 +326,7 @@ export function IssuePanel({
         </ol>
       )}
 
-      {live && task.status !== "done" && (
+      {asks && (
         <div className="project-form">
           <p>{t("issues.confirmQuestion")}</p>
           <div className="project-actions">
@@ -340,7 +346,7 @@ export function IssuePanel({
                 onClick={() =>
                   void act(async () => {
                     await api.confirmIssue(task.id, { works: false, feedback: notWorking.trim() });
-                    setNotWorking("");
+                    setNotWorking(""); // the next roll-out asks anew
                   })
                 }
               >
@@ -408,9 +414,16 @@ function FixHistoryRow({
           {reason && <span className={f.error ? "error" : undefined}>{reason}</span>}
         </p>
       )}
-      {f.state === "passed" && core.length > 0 && (
+      {core.length > 0 && (
         <p className="project-fix-why small" data-testid="fix-core">
-          {t("issues.securityCore", { paths: core.join(", ") })}
+          {t(f.pr_only ? "issues.nodeCore" : "issues.securityCore", {
+            paths: core.join(", "),
+          })}
+        </p>
+      )}
+      {f.pr_only && core.length === 0 && (
+        <p className="project-fix-why small" data-testid="fix-pr-only">
+          {t("issues.prOnly")}
         </p>
       )}
       <details className="project-fix-output">
@@ -479,7 +492,7 @@ function FixHistoryRow({
             {t("issues.apply")}
           </button>
         )}
-        {isAdmin && f.state === "passed" && core.length === 0 && f.diff_sha256 && (
+        {isAdmin && f.state === "passed" && core.length === 0 && !f.pr_only && f.diff_sha256 && (
           <button type="button" disabled={busy} onClick={() => onRollout(f.id, f.diff_sha256 ?? "")}>
             {t("issues.rolloutButton")}
           </button>

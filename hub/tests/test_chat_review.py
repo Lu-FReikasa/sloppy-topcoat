@@ -772,7 +772,7 @@ def test_the_hub_check_flags_a_report_that_repeats_the_one_before(
     chat_once(client, "Was ist mit dem WLAN?", conv)
     answer_id = _answer_with_evidence(client, conv, {"E1": "Plex läuft"})
     engine = create_engine(client.app.state.settings.database_url)
-    summary = "**Summary:** Keine WLAN-Abbrüche in den Logs von gestern, das Pixel 7 ist am Lu AP."
+    summary = "**Summary:** Keine WLAN-Abbrüche in den Logs von gestern, das Pixel 7 ist am Den AP."
     with engine.begin() as c:
         for _ in range(2):  # two report cards before the answer, both saying the same
             c.execute(

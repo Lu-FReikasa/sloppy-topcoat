@@ -3759,6 +3759,27 @@
     "title": "CloneLocal",
     "type": "object"
    },
+   "CloneRunning": {
+    "additionalProperties": false,
+    "description": "A local clone that is still being made: the same request again waits for it.",
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "running": {
+      "const": true,
+      "title": "Running",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "running",
+     "name"
+    ],
+    "title": "CloneRunning",
+    "type": "object"
+   },
    "Commands": {
     "additionalProperties": false,
     "properties": {
@@ -6286,6 +6307,10 @@
       "title": "Issue Id",
       "type": "string"
      },
+     "pr_only": {
+      "title": "Pr Only",
+      "type": "boolean"
+     },
      "rollout": {
       "anyOf": [
        {
@@ -6343,6 +6368,7 @@
      "diff",
      "diff_sha256",
      "core_paths",
+     "pr_only",
      "tests",
      "rollout",
      "error",
@@ -8751,8 +8777,11 @@
       ]
      },
      "probe_scope": {
+      "additionalProperties": {
+       "type": "string"
+      },
       "title": "Probe Scope",
-      "type": "string"
+      "type": "object"
      },
      "selftest": {
       "$ref": "#/components/schemas/SelfTestScope"
@@ -28151,6 +28180,10 @@
       "title": "Issue Id",
       "type": "string"
      },
+     "pr_only": {
+      "title": "Pr Only",
+      "type": "boolean"
+     },
      "rollout": {
       "anyOf": [
        {
@@ -28219,6 +28252,7 @@
      "diff",
      "diff_sha256",
      "core_paths",
+     "pr_only",
      "tests",
      "rollout",
      "error",
@@ -34773,7 +34807,7 @@
   },
   "/api/dev/repos/{ref}/clone": {
    "post": {
-    "description": "A local clone of an external repository, to edit and test it in the workshop.",
+    "description": "A local clone of an external repository, to edit and test it in the workshop. A large one\ntakes minutes: 202 says that it goes on, and the same request again waits for it.",
     "operationId": "clone_local_api_dev_repos__ref__clone_post",
     "parameters": [
      {
@@ -34806,6 +34840,16 @@
        }
       },
       "description": "Successful Response"
+     },
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CloneRunning"
+        }
+       }
+      },
+      "description": "Accepted"
      },
      "422": {
       "content": {
@@ -41311,8 +41355,20 @@
   },
   "/api/project/fixes": {
    "get": {
-    "description": "The fixes running on the hub, with their diff (scripts/dev/pull-fixes.py brings them into\nthe maintainer's checkout before the next deploy from there).",
+    "description": "The fixes running on the hub, with their diff (scripts/dev/pull-fixes.py brings them into\nthe maintainer's checkout before the next deploy from there). With ``passed`` also the tested\nones that only a pull request can carry (``pr_only``, D155).",
     "operationId": "live_fixes_api_project_fixes_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "passed",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Passed",
+       "type": "boolean"
+      }
+     }
+    ],
     "responses": {
      "200": {
       "content": {
@@ -41323,6 +41379,16 @@
        }
       },
       "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
      }
     },
     "summary": "Live Fixes"
@@ -41875,7 +41941,7 @@
   },
   "/api/project/nodes/{issue_id}/probe-mandate": {
    "post": {
-    "description": "The person's click on the card \"Versuche erlauben\" of an issue: the probe mandate of its\ninvestigation (issue_probes.py, D83). The scope is the hub's, fixed by the issue: the request\nnames nothing but the issue.",
+    "description": "The person's click on the card \"Versuche erlauben\" of an issue: the probe mandate of its\ninvestigation (issue_probes.py, D83). The scope is the hub's, fixed by the issue: the request\nnames nothing but the issue and the language the card was shown in (``en``/``de``; without it\nthe person's stored one, else English), so the stored text is the one the card showed.",
     "operationId": "allow_probes_api_project_nodes__issue_id__probe_mandate_post",
     "parameters": [
      {
@@ -41886,6 +41952,22 @@
        "format": "uuid",
        "title": "Issue Id",
        "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "language",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Language"
       }
      }
     ],
