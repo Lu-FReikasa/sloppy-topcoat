@@ -483,6 +483,12 @@ def test_one_line_entries_in_every_spelling_and_a_run_of_spaces_stays_fast() -> 
     for line in ("- a*b -> a.md", "- a: b -> a.md", "- a > b -> a.md", "- ** -> a.md"):
         assert kdir.parse(line) == [], line
     started = time.perf_counter()  # 1,600 spaces took 7 s
-    for line in ("- " + " " * 20_000 + "x", "- a" + " " * 20_000 + "x", "- **" + " " * 20_000):
+    for line in (
+        "- " + " " * 20_000 + "x",
+        "- a" + " " * 20_000 + "x",
+        "- **" + " " * 20_000,
+        "# a" + " " * 20_000 + "x",
+        "- a -> " + "a." * 10_000,
+    ):
         kdir.parse(line)
     assert time.perf_counter() - started < 0.5

@@ -160,8 +160,17 @@ def test_css_urls_go_and_an_unquoted_picture_in_the_page_stays() -> None:
         "<" + " " * 200_000,
         "<link" * 40_000,
         "```html" + "\n" * 200_000,
+        "a```html\n" * 20_000,
     ],
-    ids=["spaces in url", "open urls", "spaces", "spaces in a tag", "open tags", "empty lines"],
+    ids=[
+        "spaces in url",
+        "open urls",
+        "spaces",
+        "spaces in a tag",
+        "open tags",
+        "empty lines",
+        "open fences",
+    ],
 )
 def test_a_long_run_in_a_mockup_stays_fast(text: str) -> None:
     started = time.perf_counter()

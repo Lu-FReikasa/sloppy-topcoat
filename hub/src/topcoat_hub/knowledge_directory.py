@@ -24,13 +24,14 @@ MAX_ENTITIES = 3  # hosts / services taken from one question
 MAX_REFS = 6  # sections returned from the directory
 DEFAULT_SPAN = 60  # lines of a section whose end the directory does not give
 
-_PATH = re.compile(r"(?P<path>[\w./\-]+\.(?:md|markdown|txt))", re.IGNORECASE)
+# starts only where a run of path characters starts: a long run is read once, not from every place
+_PATH = re.compile(r"(?<![\w./\-])(?P<path>[\w./\-]+\.(?:md|markdown|txt))", re.IGNORECASE)
 _DASH = "-\u2013\u2014"  # hyphen, en dash, em dash
 _COLON_LINES = re.compile(rf"^:(?P<a>\d+)(?:\s*[{_DASH}]\s*(?P<b>\d+))?")
 _WORD_LINES = re.compile(
     rf"(?:zeilen?|z\.|lines?|ll?\.|l)\s*(?P<a>\d+)(?:\s*[{_DASH}]\s*(?P<b>\d+))?", re.IGNORECASE
 )
-_HEADING = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t#]*$")
+_HEADING = re.compile(r"^(#{1,6})[ \t]+(.*[^ \t#\n]|[ \t#])[ \t#]*$")
 _ALIASES = re.compile(r"^\s*(?:aliases?|auch|also)\s*:\s*(?P<v>.+)$", re.IGNORECASE)
 # the name is cut out by _arrow: spaces around it in the pattern would try every split of a long run
 _ARROW = re.compile(r"^\s*[-*](?P<name>[^:>→]*)(?P<arrow>→|(?<=[-=])>)\s*(?P<refs>.+)$")
