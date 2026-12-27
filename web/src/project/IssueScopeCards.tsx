@@ -19,15 +19,19 @@ export function ProbeScopeCard({
   api,
   issueId,
   mandate,
-  scope,
+  scopes,
   busy,
   act,
 }: CardProps & {
   mandate: ProjectMandate | null;
-  /** what it covers, in the hub's words */
-  scope: string;
+  /** what it covers, in the hub's words, per GUI language; without the text there is no card */
+  scopes: Partial<Record<"en" | "de", string>>;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  // the card in the GUI's language; the click names it, so the hub stores the text that was read
+  const language = i18n.resolvedLanguage === "de" ? "de" : "en";
+  const scope = scopes[language];
+  if (!scope) return null;
   return (
     <TrustedSurface>
       <div data-testid="issue-probes">
@@ -42,7 +46,7 @@ export function ProbeScopeCard({
               {t("issues.probesRevoke")}
             </button>
           ) : (
-            <button type="button" disabled={busy} onClick={() => void act(() => api.allowProbes(issueId))}>
+            <button type="button" disabled={busy} onClick={() => void act(() => api.allowProbes(issueId, language))}>
               {t("issues.probesAllow")}
             </button>
           )}

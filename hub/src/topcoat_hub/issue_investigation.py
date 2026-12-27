@@ -150,7 +150,7 @@ OUTCOMES = (
     "plan_unreviewed",  # the plan fits the code; the second look gave no clear yes or ran out
     "plan_disputed",  # the plan fits the code; the lead kept it against an unconfirmed objection
     "plan_refused",  # the last plan was refused (by the hub's check or the second look)
-    "outside",  # the plan lies outside what the pipeline changes (desktop/, node/)
+    "outside",  # the plan lies outside what the pipeline changes (desktop/)
     "no_report",  # no report after all rounds
 )
 
@@ -517,19 +517,19 @@ def around_places(plan: Any, files: dict[str, str | None]) -> str:
 # --- round 0: the area (plan step 1.15) -------------------------------------------------------
 
 # what a fix may change (issue_fixes.ALLOWED) and the parts that only Claude Code changes
-INSIDE = ("hub/", "proto/", "docs/", "web/src/")
-OUTSIDE = ("desktop/", "node/")
+INSIDE = ("hub/", "proto/", "docs/", "web/src/", "node/")
+OUTSIDE = ("desktop/",)
 AREA_FINDINGS_CHARS = 12_000
 OUTSIDE_TEXT = (
     "**Untersuchung beendet: der Bereich liegt außerhalb der Fix-Pipeline.**\n\n"
-    "Das Issue betrifft {part} ({files}). Entwürfe des Hubs dürfen nur hub/, proto/, docs/ und "
-    "web/src/ ändern; {part} baut und testet die Werkstatt nicht. Das ist ein Fall für Claude "
-    "Code. Liegt die Ursache doch im Hub oder in der GUI, sag es in der Rückmeldung (mit einer "
-    "Datei oder einem Namen), dann untersucht die nächste Iteration dort."
+    "Das Issue betrifft {part} ({files}). Entwürfe des Hubs dürfen nur hub/, proto/, docs/, "
+    "web/src/ und node/ ändern; {part} baut und testet die Werkstatt nicht. Das ist ein Fall für "
+    "Claude Code. Liegt die Ursache doch im Hub, in der GUI oder im Node, sag es in der "
+    "Rückmeldung (mit einer Datei oder einem Namen), dann untersucht die nächste Iteration dort."
 )
 
 
-_REPO_PATH = re.compile(r"(?<![\w/.-])((?:hub|web/src|proto|docs)/[\w./-]+\.\w+)")
+_REPO_PATH = re.compile(r"(?<![\w/.-])((?:hub|web/src|proto|docs|node)/[\w./-]+\.\w+)")
 
 
 def inside_paths(text: str) -> list[str]:
@@ -538,7 +538,7 @@ def inside_paths(text: str) -> list[str]:
 
 
 def outside_part(files: list[str], existing: dict[str, str | None]) -> str:
-    """The part outside the pipeline (``desktop/`` or ``node/``) an area points to, or "": only
+    """The part outside the pipeline (``desktop/``) an area points to, or "": only
     when a named file stands there in the code and no named file lies where a fix may change
     (a guess of the model alone stops nothing)."""
     if any(f.startswith(INSIDE) for f in files):
@@ -931,7 +931,7 @@ async def investigate(
             raw = tests_out_of_steps({k: report.get(k) for k in ("summary", "steps", "test")})
             keep_true(report, raw)
             report["steps"], report["test"] = raw.get("steps"), raw.get("test")
-            # a plan whose steps all lie in desktop/ or node/ ends here: repair rounds cannot move
+            # a plan whose steps all lie in desktop/ ends here: repair rounds cannot move
             # it into the pipeline (live 2026-11-23, 3.2.3.2.1: steps in desktop/src-tauri)
             paths = [
                 str(s.get("path") or "") for s in raw.get("steps") or [] if isinstance(s, dict)
