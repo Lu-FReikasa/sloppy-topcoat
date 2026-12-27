@@ -32,6 +32,12 @@ _TITLE = re.compile(r"(?is)<title[^>]*>(.*?)</title>")
 _EASY = re.compile(r"\b(easy|simplified|simple|beginner|einfach|leicht)\b", re.I)
 
 
+def storable(text: str) -> str:
+    """Without what the database refuses in a text (a null character, half a surrogate pair): one
+    of them in a page or in the lyrics would lose the whole research when it is filed."""
+    return text.replace("\x00", "").encode("utf-8", "replace").decode()
+
+
 @dataclass
 class Found:
     """One source as read: the sheet as plain "chords over lyrics" text and what the page says."""
@@ -53,7 +59,8 @@ class Found:
     raw: str = ""  # everything the page printed as its sheet, uncleaned (kept for later checks)
 
     def __post_init__(self) -> None:
-        self.raw = self.raw or self.text
+        self.text = storable(self.text)
+        self.raw = storable(self.raw) or self.text
 
     def meta(self) -> dict[str, Any]:
         return {
@@ -199,9 +206,11 @@ def _keys(name: str) -> set[str]:
     """A title or an artist to compare by, in any script and without accents: as it is, and
     without what a release adds ("(Live)", "- Remastered 2011"). Both, since a bracket can also be
     part of the title ("(Walking On) The Example Road")."""
-    plain = "".join(c for c in normalize("NFKD", name.casefold()) if not combining(c))
+    plain = "".join(c for c in normalize("NFKD", name[:300].casefold()) if not combining(c))
     short = re.sub(r"\([^)]*\)|\[[^\]]*\]|\s[-\u2013]\s.*$", " ", plain)
-    keys = {" ".join(re.findall(r"[^\W_]+", t.replace("'", ""))) for t in (plain, short)} - {""}
+    keys = {
+        " ".join(re.findall(r"[^\W_]+", re.sub("['\u2019]", "", t))) for t in (plain, short)
+    } - {""}
     return keys or {plain.strip()} - {""}
 
 
@@ -228,7 +237,10 @@ def lrclib_hits(output: str, song: str, artist: str = "") -> list[dict[str, Any]
     for hit in data if isinstance(data, list) else [data]:
         if not isinstance(hit, dict) or not hit.get("plainLyrics"):
             continue
-        title, by = str(hit.get("trackName") or ""), str(hit.get("artistName") or "")
+        title, by, album, lyrics = (
+            storable(str(hit.get(k) or ""))
+            for k in ("trackName", "artistName", "albumName", "plainLyrics")
+        )
         if not _same_title(title, song):
             continue
         if artist.strip() and not _same_artist(by, artist):
@@ -237,9 +249,9 @@ def lrclib_hits(output: str, song: str, artist: str = "") -> list[dict[str, Any]
             {
                 "title": title,
                 "artist": by,
-                "album": hit.get("albumName") or "",
+                "album": album,
                 "duration": hit.get("duration"),
-                "lyrics": hit["plainLyrics"],
+                "lyrics": lyrics,
             }
         )
     return out
