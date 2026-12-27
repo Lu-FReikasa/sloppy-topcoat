@@ -113,12 +113,12 @@ func (f *fixture) call(t *testing.T, name string, in any) (map[string]any, error
 
 // invoke calls a capability. A long step (longsteps.go) that is still running after its wait, on a
 // slow machine a plain clone, is asked for again until it has ended, as the hub does; a call that
-// names wait_seconds or job_id gets the answer as it is.
+// names wait_seconds gets the answer as it is.
 func invoke(t *testing.T, ctx context.Context, c capability.Capability, raw json.RawMessage) (map[string]any, error) { //nolint:revive // test helper: t comes first
 	t.Helper()
 	var in map[string]any
 	_ = json.Unmarshal(raw, &in) // some tests send what is no object
-	asked := in["wait_seconds"] != nil || in["job_id"] != nil
+	asked := in["wait_seconds"] != nil
 	for {
 		out, err := c.Invoke(ctx, raw)
 		if err != nil {
