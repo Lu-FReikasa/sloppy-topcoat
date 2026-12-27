@@ -69,7 +69,7 @@ function sheetsIn(lang) {
       setlists: [{ id: uuid(710), name: say.setlist, items: [2, 0, 3].map((n) => ({ sheet_id: uuid(700 + n), newest: true })), updated_at: ago(20), created_at: ago(90) }],
     },
     [`/api/sheets/${SHEET_ID}`]: {
-      ...first, source_list: [],
+      ...first, source_list: [], checks: [], verse_choice: null,
       view: {
         title: first.title, artist: first.artist, instrument: "guitar", key: "A", key_estimated: false, shown_key: "G", capo: 2, capo_view: true,
         transpose: 0, original_key: "A", chordpro: "", flow: sections.map(({ lines: _lines, ...s }) => s), sections,

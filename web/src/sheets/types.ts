@@ -71,9 +71,22 @@ export interface SheetSource {
   reference: { title: string; artist: string; lyrics: string } | null;
 }
 
+/** One doubt about a sheet, computed by the hub; `detail` names where. */
+export interface SheetFinding {
+  code: string;
+  detail: string[];
+}
+
+export interface VerseChoice {
+  recordings: number;
+  verses: { index: number; label: string; line: string; sung: number | null; keep: boolean }[];
+}
+
 export interface SheetDetail extends SheetSummary {
   view: SheetView;
   source_list: SheetSource[];
+  checks: SheetFinding[];
+  verse_choice: VerseChoice | null;
 }
 
 export interface SheetDifference {
