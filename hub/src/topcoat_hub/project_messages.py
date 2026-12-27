@@ -27,6 +27,7 @@ from topcoat_hub.project_base import (
     bump,
     get_node,
     get_project,
+    lock_node,
     owned,
 )
 
@@ -310,14 +311,13 @@ class MessageMixin(StoreBase):
         state it must be in now (checked under the row's lock), for a move only one caller may
         make."""
         async with self._sessionmaker() as db:
-            node = await get_node(db, user_id, node_id, lock=True)
+            node, project = await lock_node(db, user_id, node_id)
             if node.message_type is None or node.msg_state is None:
                 raise Invalid("this is not a message")
             if expect is not None and node.msg_state != expect:
                 raise Invalid(f"the message is {node.msg_state}, not {expect}")
             if state not in TRANSITIONS.get(node.msg_state, ()):
                 raise Invalid(f"a message that is {node.msg_state} cannot become {state}")
-            project = await get_project(db, user_id, node.project_id, lock=True)
             before = node.msg_state
             node.msg_state = state
             if task_id is not None:

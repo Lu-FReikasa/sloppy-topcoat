@@ -1977,15 +1977,16 @@ async def list_fixes(
     from topcoat_hub.fix_selftest import DAYS as SELFTEST_DAYS
     from topcoat_hub.fix_selftest import selftest_branch
     from topcoat_hub.issue_fixes import LIVE_REPO
-    from topcoat_hub.issue_probes import ACTION, probe_branch, probe_scope
+    from topcoat_hub.issue_probes import ACTION, LANGUAGES, probe_branch, probe_scope
     from topcoat_hub.project_mandates import mandate_view
 
     store = _store(request)
     probes = None
-    scope = ""
+    scope: dict[str, str] = {}
     try:
         issue = await store.get_node(user.uuid, node_id)
-        scope = probe_scope(issue.number)  # what the card shows before the click, word for word
+        # what the card shows before the click, word for word, per language of the GUI
+        scope = {lang: probe_scope(issue.number, lang) for lang in LANGUAGES}
         found = await store.find_mandate(
             user.uuid, issue.project_id, LIVE_REPO, probe_branch(issue.number), ACTION
         )
@@ -2010,15 +2011,21 @@ async def list_fixes(
 
 
 @router.get("/fixes", response_model=LiveFixes, response_model_exclude_unset=True)
-async def live_fixes(request: Request, user: CurrentUser = Depends(api_user)) -> dict[str, Any]:
+async def live_fixes(
+    request: Request, passed: bool = False, user: CurrentUser = Depends(api_user)
+) -> dict[str, Any]:
     """The fixes running on the hub, with their diff (scripts/dev/pull-fixes.py brings them into
-    the maintainer's checkout before the next deploy from there)."""
-    from topcoat_hub.issue_fixes import fix_view
+    the maintainer's checkout before the next deploy from there). With ``passed`` also the tested
+    ones that only a pull request can carry (``pr_only``, D155)."""
+    from topcoat_hub.issue_fixes import fix_view, pullable
 
     fixes = services(request).fixes
     out = []
     store = _store(request)
-    for f in await fixes.live_fixes(user.uuid):
+    rows = await fixes.live_fixes(user.uuid)
+    if passed:
+        rows += [f for f in await fixes.waiting(user.uuid) if pullable(f)]
+    for f in rows:
         item = fix_view(f)
         with contextlib.suppress(ProjectError):
             issue = await store.get_node(user.uuid, f.issue_id)
@@ -2133,9 +2140,11 @@ async def confirm_issue(
     try:
         node = await store.get_node(user.uuid, node_id)
         if body.works:
-            node = await store.update_node(
-                user.uuid, node_id, revision=node.revision, status="done"
-            )
+            if node.status != "done":  # the roll-out closed it already, unless it was reopened
+                node = await store.update_node(
+                    user.uuid, node_id, revision=node.revision, status="done"
+                )
+            await services(request).fixes.answered(user.uuid, node_id, True)
             project = await store.get_project(user.uuid, node.project_id)
             return {"task": node_view(node, project.title), "run": None}
         program = await services(request).fixes.last_program(user.uuid, node_id)
@@ -2149,6 +2158,7 @@ async def confirm_issue(
         task = await services(request).project_runs.start_node(
             user.uuid, node_id, iterate=True, program=program
         )
+        await services(request).fixes.answered(user.uuid, node_id, False)
     except ProgramsBusy as exc:
         await _iterations(request).cancel(user.uuid, node_id)
         raise _busy() from exc

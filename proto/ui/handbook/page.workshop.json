@@ -33,8 +33,8 @@
             "en": "Fetch",
             "de": "Abrufen"
           },
-          "en": "Fetches the repository into the workshop, or the newest state of its default branch. The working copy follows only if it is on that branch and holds no change.",
-          "de": "Holt das Repository in die Werkstatt oder den neuesten Stand seines Standard-Branches. Die Arbeitskopie zieht nur nach, wenn sie auf diesem Branch steht und keine Änderung enthält."
+          "en": "Gets the repository, or the newest state of its default branch. The working copy follows only if it is on that branch without changes. A first fetch can take minutes and goes on by itself.",
+          "de": "Holt das Repository oder den neuesten Stand seines Standard-Branches. Die Arbeitskopie zieht nur nach, wenn sie auf diesem Branch steht und keine Änderung enthält. Das erste Abrufen kann Minuten dauern und läuft von selbst weiter."
         },
         {
           "key": "workshop.status",
@@ -138,8 +138,8 @@
             "en": "Build node",
             "de": "Node bauen"
           },
-          "en": "Builds the node for Linux and Windows from the working copy. Only for the repository of Topcoat itself. The files are unsigned; a build that takes longer than the node allows is stopped.",
-          "de": "Baut den Node für Linux und Windows aus der Arbeitskopie. Nur beim Repository von Topcoat selbst. Die Dateien sind unsigniert; dauert der Build länger, als der Node erlaubt, wird er abgebrochen."
+          "en": "Builds the node for Linux and Windows from the working copy, only for Topcoat's own repository. Takes minutes and goes on if you leave; the unsigned files are then under \"Kept builds\".",
+          "de": "Baut den Node für Linux und Windows aus der Arbeitskopie, nur beim Repository von Topcoat selbst. Das dauert Minuten und läuft weiter, wenn du gehst; die unsignierten Dateien stehen dann unter „Gespeicherte Builds“."
         },
         {
           "key": "workshop.builds",

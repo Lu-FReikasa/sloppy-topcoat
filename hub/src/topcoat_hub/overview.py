@@ -118,6 +118,8 @@ async def passed_fixes(db: AsyncSession, fixes: Any, user_id: uuid.UUID) -> list
         issue = issues.get(f.issue_id)
         if issue is None or f.issue_id in settled or issue.status in ("done", "dropped"):
             continue
+        if any(str(e.get("path", "")).startswith("node/") for e in [*f.edits, *f.files]):
+            continue  # no roll-out click: it leaves through a pull request (D155)
         refusal = base_refusal(build_info.BUILD, f.base_commit or "", f"fix-{issue.number}")
         out.append(Fix(f, issue, refusal))
     return out

@@ -39,6 +39,7 @@ from topcoat_hub.tools import Caller, ToolError
 log = logging.getLogger(__name__)
 
 ACTION = "probe"
+LANGUAGES = ("en", "de")  # the GUI's languages; the card and the stored text come in each
 DAYS = 1
 MAX_BYTES = 20_000
 WAIT_SECONDS = 600  # a try that runs longer is left to the node's own limits
@@ -49,8 +50,19 @@ def probe_branch(number: str) -> str:
     return f"{PROBE_PREFIX}{topic_of(number)}"
 
 
-def probe_scope(number: str) -> str:
-    """What the card says the mandate covers, word for word what the hub enforces."""
+def probe_scope(number: str, language: str = "de") -> str:
+    """What the card says the mandate covers, word for word what the hub enforces, in the GUI's
+    ``language`` (``en``/``de``; anything else is English). The click stores the text in the
+    language the card showed, so what was read is what was granted (D15, D83)."""
+    if language != "de":
+        return (
+            f"In the workshop ({LIVE_REPO}), on the branch {probe_branch(number)}, the "
+            f"investigation of issue {number} may write one new test file "
+            f"hub/tests/_probe_<n>.py per try (at most {MAX_BYTES // 1000} kB, no secrets) and "
+            "have only this file tested. After every try the workshop is discarded and goes back "
+            "to topcoat/live. No commit, no push, no other file. For "
+            f"{DAYS * 24} hours or until you revoke it."
+        )
     return (
         f"Die Untersuchung von Issue {number} darf in der Werkstatt ({LIVE_REPO}) auf dem Zweig "
         f"{probe_branch(number)} je Versuch eine neue Testdatei hub/tests/_probe_<n>.py schreiben "

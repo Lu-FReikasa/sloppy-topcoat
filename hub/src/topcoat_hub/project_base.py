@@ -89,9 +89,11 @@ def owned(model: Any, user_id: uuid.UUID) -> Any:
 async def get_project(
     db: AsyncSession, user_id: uuid.UUID, project_id: uuid.UUID, *, lock: bool = False
 ) -> Project:
+    """``lock``: until the transaction ends, and read as it is then, also when the session holds an
+    older copy of the row."""
     statement = select(Project).where(Project.id == project_id, owned(Project, user_id))
     if lock:
-        statement = statement.with_for_update()
+        statement = statement.with_for_update().execution_options(populate_existing=True)
     project = await db.scalar(statement)
     if project is None:
         raise NotFound("project")
@@ -101,14 +103,35 @@ async def get_project(
 async def get_node(
     db: AsyncSession, user_id: uuid.UUID, node_id: uuid.UUID, *, lock: bool = False
 ) -> ProjectNode:
+    """``lock``: as for :func:`get_project`. A change locks through :func:`lock_node`, which takes
+    the project first."""
     statement = select(ProjectNode).where(ProjectNode.id == node_id, owned(ProjectNode, user_id))
     if lock:
-        statement = statement.with_for_update()
+        statement = statement.with_for_update().execution_options(populate_existing=True)
     node = await db.scalar(statement)
     if node is None:
         raise NotFound("node")
     await attach_blockers(db, user_id, [node])
     return node
+
+
+async def lock_node(
+    db: AsyncSession, user_id: uuid.UUID, node_id: uuid.UUID
+) -> tuple[ProjectNode, Project]:
+    """A node and its project for a change: the project is locked first, then the node, and both
+    are read under their locks. Every change takes the two in this order, so two changes at once
+    wait for each other and never both for ever."""
+    place = select(ProjectNode.project_id).where(
+        ProjectNode.id == node_id, owned(ProjectNode, user_id)
+    )
+    while True:  # again only when the node moved to another project while this waited
+        project_id = await db.scalar(place)
+        if project_id is None:
+            raise NotFound("node")
+        project = await get_project(db, user_id, project_id, lock=True)
+        node = await get_node(db, user_id, node_id, lock=True)
+        if node.project_id == project.id:
+            return node, project
 
 
 async def get_nodes(
