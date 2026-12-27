@@ -28,6 +28,7 @@ from topcoat_hub.project_base import (
     StoreBase,
     flush,
     get_project,
+    lock_projects,
     owned,
 )
 from topcoat_hub.project_events import SYSTEM, EventLog
@@ -125,8 +126,8 @@ class LinkMixin(StoreBase):
         if from_id == to_id:
             raise Invalid("a project cannot be linked to itself")
         async with self._sessionmaker() as db:
-            source = await get_project(db, user_id, from_id)
-            target = await get_project(db, user_id, to_id)
+            projects = await lock_projects(db, user_id, [from_id, to_id])
+            source, target = projects[from_id], projects[to_id]
             if source.trashed_at is not None or target.trashed_at is not None:
                 raise Invalid("a project in the trash cannot be linked; restore it first")
             existing = await db.scalar(
@@ -160,14 +161,15 @@ class LinkMixin(StoreBase):
         """End a link: it stays in the history with the time it stopped to hold."""
         async with self._sessionmaker() as db:
             link = await db.scalar(
-                select(ProjectLink)
-                .where(ProjectLink.id == link_id, ProjectLink.user_id == user_id)
-                .with_for_update()
+                select(ProjectLink).where(ProjectLink.id == link_id, ProjectLink.user_id == user_id)
             )
-            if link is None or link.valid_to is not None:
+            if link is None:
                 raise NotFound("link")
-            source = await get_project(db, user_id, link.from_id)
-            target = await get_project(db, user_id, link.to_id)
+            projects = await lock_projects(db, user_id, [link.from_id, link.to_id])
+            source, target = projects[link.from_id], projects[link.to_id]
+            await db.refresh(link)  # under the locks
+            if link.valid_to is not None:
+                raise NotFound("link")
             link.valid_to = hub_now()
             await self._link_lines(db, user_id, "project.unlinked", link, source, target)
             await db.commit()

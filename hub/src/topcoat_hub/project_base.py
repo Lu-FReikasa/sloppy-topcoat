@@ -6,6 +6,7 @@ another person or application looks exactly like a missing row.
 """
 
 import uuid
+from collections.abc import Iterable
 from datetime import datetime
 from typing import Any
 
@@ -86,52 +87,91 @@ def owned(model: Any, user_id: uuid.UUID) -> Any:
     return (model.user_id == user_id) & (model.application == APPLICATION)
 
 
+def _locked(statement: Any) -> Any:
+    """The rows of ``statement``, locked for a change until the transaction ends and read as they
+    are then, also when the session holds an older copy. The lock lets another transaction insert
+    a row that points at them (``FOR NO KEY UPDATE``): it holds a weak lock of its own by then and
+    would otherwise wait for this one while this one waits for it."""
+    return statement.with_for_update(key_share=True).execution_options(populate_existing=True)
+
+
 async def get_project(
     db: AsyncSession, user_id: uuid.UUID, project_id: uuid.UUID, *, lock: bool = False
 ) -> Project:
-    """``lock``: until the transaction ends, and read as it is then, also when the session holds an
-    older copy of the row."""
     statement = select(Project).where(Project.id == project_id, owned(Project, user_id))
-    if lock:
-        statement = statement.with_for_update().execution_options(populate_existing=True)
-    project = await db.scalar(statement)
+    project = await db.scalar(_locked(statement) if lock else statement)
     if project is None:
         raise NotFound("project")
     return project
 
 
-async def get_node(
-    db: AsyncSession, user_id: uuid.UUID, node_id: uuid.UUID, *, lock: bool = False
-) -> ProjectNode:
-    """``lock``: as for :func:`get_project`. A change locks through :func:`lock_node`, which takes
-    the project first."""
-    statement = select(ProjectNode).where(ProjectNode.id == node_id, owned(ProjectNode, user_id))
-    if lock:
-        statement = statement.with_for_update().execution_options(populate_existing=True)
-    node = await db.scalar(statement)
+async def get_node(db: AsyncSession, user_id: uuid.UUID, node_id: uuid.UUID) -> ProjectNode:
+    """A node to read. A change takes it from :func:`lock_node`."""
+    node = await db.scalar(
+        select(ProjectNode).where(ProjectNode.id == node_id, owned(ProjectNode, user_id))
+    )
     if node is None:
         raise NotFound("node")
     await attach_blockers(db, user_id, [node])
     return node
 
 
+# --- locks --------------------------------------------------------------------------------------
+#
+# One order everywhere, so that two changes at once wait for each other and never both for ever:
+# first the projects (several in the order of their ids), then what lies in them (nodes, mandates,
+# relations, a conversation between applications). What a change compares or counts on (a revision,
+# a state, the next number) is read under these locks, never before. An order of the secretary and
+# the filing of a turn are locked before the projects (akten.py).
+
+
+async def lock_projects(
+    db: AsyncSession, user_id: uuid.UUID, project_ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, Project]:
+    return {i: await get_project(db, user_id, i, lock=True) for i in sorted(set(project_ids))}
+
+
+async def lock_nodes(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    node_ids: Iterable[uuid.UUID],
+    *,
+    also: Iterable[uuid.UUID] = (),
+) -> tuple[dict[uuid.UUID, ProjectNode], dict[uuid.UUID, Project]]:
+    """Nodes with their projects for a change, and the projects ``also``, each by its id."""
+    ids = sorted(set(node_ids))
+    while True:  # again only when a node moved to another project while this waited
+        rows = await db.execute(
+            select(ProjectNode.id, ProjectNode.project_id).where(
+                ProjectNode.id.in_(ids), owned(ProjectNode, user_id)
+            )
+        )
+        places = {node_id: project_id for node_id, project_id in rows}
+        if len(places) < len(ids):
+            raise NotFound("node")
+        projects = await lock_projects(db, user_id, {*also, *places.values()})
+        found = await db.scalars(
+            _locked(
+                select(ProjectNode)
+                .where(ProjectNode.id.in_(ids), owned(ProjectNode, user_id))
+                .order_by(ProjectNode.id)
+            )
+        )
+        nodes = {node.id: node for node in found}
+        if len(nodes) < len(ids):
+            raise NotFound("node")
+        if all(node.project_id in projects for node in nodes.values()):
+            await attach_blockers(db, user_id, list(nodes.values()))
+            return nodes, projects
+
+
 async def lock_node(
     db: AsyncSession, user_id: uuid.UUID, node_id: uuid.UUID
 ) -> tuple[ProjectNode, Project]:
-    """A node and its project for a change: the project is locked first, then the node, and both
-    are read under their locks. Every change takes the two in this order, so two changes at once
-    wait for each other and never both for ever."""
-    place = select(ProjectNode.project_id).where(
-        ProjectNode.id == node_id, owned(ProjectNode, user_id)
-    )
-    while True:  # again only when the node moved to another project while this waited
-        project_id = await db.scalar(place)
-        if project_id is None:
-            raise NotFound("node")
-        project = await get_project(db, user_id, project_id, lock=True)
-        node = await get_node(db, user_id, node_id, lock=True)
-        if node.project_id == project.id:
-            return node, project
+    """One node and its project for a change (:func:`lock_nodes`)."""
+    nodes, projects = await lock_nodes(db, user_id, [node_id])
+    node = nodes[node_id]
+    return node, projects[node.project_id]
 
 
 async def get_nodes(

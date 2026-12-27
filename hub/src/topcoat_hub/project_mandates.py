@@ -208,10 +208,9 @@ class MandateMixin(StoreBase):
 
     async def revoke_mandate(self, user_id: uuid.UUID, mandate_id: uuid.UUID) -> ProjectMandate:
         async with self._sessionmaker() as db:
-            mandate = await _mandate(db, user_id, mandate_id)
+            mandate, project = await _lock_mandate(db, user_id, mandate_id)
             if mandate.revoked_at is not None:
                 return mandate
-            project = await get_project(db, user_id, mandate.project_id, lock=True)
             if mandate.target == AKTEN:
                 # the Ablage has one scope: taking it back leaves none in force, also when an
                 # older one from before create_akten_scope replaced them is still active
@@ -238,6 +237,7 @@ class MandateMixin(StoreBase):
             )
             .order_by(ProjectMandate.created_at)
             .with_for_update()
+            .execution_options(populate_existing=True)
         )
         for row in list(rows):
             row.revoked_at = clock.hub_now()
@@ -268,10 +268,9 @@ class MandateMixin(StoreBase):
         """Count one use and write the line (``mandate.used``: an order sent, a branch pushed).
         Refuses a mandate that is not active any more."""
         async with self._sessionmaker() as db:
-            mandate = await _mandate(db, user_id, mandate_id, lock=True)
+            mandate, project = await _lock_mandate(db, user_id, mandate_id)
             if not active(mandate):
                 raise Invalid("the mandate is revoked or expired")
-            project = await get_project(db, user_id, mandate.project_id, lock=True)
             mandate.uses += 1
             mandate.last_used_at = clock.hub_now()
             await self._record(
@@ -415,8 +414,17 @@ async def _mandate(
         ProjectMandate.id == mandate_id, owned(ProjectMandate, user_id)
     )
     if lock:
-        statement = statement.with_for_update()
+        statement = statement.with_for_update().execution_options(populate_existing=True)
     mandate = await db.scalar(statement)
     if mandate is None:
         raise NotFound("mandate")
     return mandate
+
+
+async def _lock_mandate(
+    db: Any, user_id: uuid.UUID, mandate_id: uuid.UUID
+) -> tuple[ProjectMandate, Project]:
+    """A mandate and its project for a change, the project locked first (project_base)."""
+    found = await _mandate(db, user_id, mandate_id)
+    project = await get_project(db, user_id, found.project_id, lock=True)
+    return await _mandate(db, user_id, mandate_id, lock=True), project

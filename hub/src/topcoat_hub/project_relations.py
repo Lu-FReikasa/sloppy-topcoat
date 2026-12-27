@@ -23,7 +23,8 @@ from topcoat_hub.project_base import (
     blocker_graph,
     flush,
     get_node,
-    get_project,
+    lock_nodes,
+    lock_projects,
     owned,
 )
 from topcoat_hub.project_tree import TreeError, check_blocking
@@ -55,8 +56,8 @@ class RelationMixin(StoreBase):
         self, user_id: uuid.UUID, node_id: uuid.UUID, other_id: uuid.UUID, kind: str
     ) -> ProjectRelation:
         async with self._sessionmaker() as db:
-            node = await get_node(db, user_id, node_id)
-            other = await get_node(db, user_id, other_id)
+            nodes, _ = await lock_nodes(db, user_id, [node_id, other_id])
+            node, other = nodes[node_id], nodes[other_id]
             _check_pair(kind, node, other)
             if kind == "related":  # symmetric: stored once, in a fixed order
                 node, other = sorted((node, other), key=lambda n: str(n.id))
@@ -69,14 +70,17 @@ class RelationMixin(StoreBase):
         """End a relation: it stays in the history with the time it stopped to hold."""
         async with self._sessionmaker() as db:
             relation = await db.scalar(
-                select(ProjectRelation)
-                .where(ProjectRelation.id == relation_id, owned(ProjectRelation, user_id))
-                .with_for_update()
+                select(ProjectRelation).where(
+                    ProjectRelation.id == relation_id, owned(ProjectRelation, user_id)
+                )
             )
-            if relation is None or relation.valid_to is not None:
+            if relation is None:
                 raise NotFound("relation")
-            node = await get_node(db, user_id, relation.node_id)
-            other = await get_node(db, user_id, relation.other_id)
+            nodes, _ = await lock_nodes(db, user_id, [relation.node_id, relation.other_id])
+            node, other = nodes[relation.node_id], nodes[relation.other_id]
+            await db.refresh(relation)  # under the locks
+            if relation.valid_to is not None:
+                raise NotFound("relation")
             await self._close(db, user_id, relation, node, other, uuid.uuid4())
             await db.commit()
             return relation
@@ -236,11 +240,7 @@ class RelationMixin(StoreBase):
         other: ProjectNode,
         group: uuid.UUID,
     ) -> None:
-        # lock the projects in a fixed order, so two relations across the same pair cannot deadlock
-        ids = sorted({node.project_id, other.project_id}, key=str)
-        projects: dict[uuid.UUID, Project] = {}
-        for pid in ids:
-            projects[pid] = await get_project(db, user_id, pid, lock=True)
+        projects = await lock_projects(db, user_id, {node.project_id, other.project_id})
         payload: dict[str, Any] = {
             "relation": relation.kind,
             "node": _ref(projects[node.project_id], node),

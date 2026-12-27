@@ -812,7 +812,8 @@ async def run_operations(
     default_zone: str,
 ) -> tuple[list[OpResult], dict[str, uuid.UUID]]:
     """Carry out the chosen operations in order inside ``db``'s transaction. Raises
-    :class:`SetError` for the first one that cannot be done; the caller rolls back."""
+    :class:`SetError` for the first one that cannot be done; the caller rolls back. The caller
+    holds the project's lock, so what an operation compares with stays as it is until the end."""
     shared = _Shared(db)
     store = ProjectStore(_SharedMaker(shared), actor, default_zone)  # type: ignore[arg-type]
     names: dict[str, uuid.UUID] = {}
@@ -1306,7 +1307,7 @@ class ChangeSetStore:
         self, user_id: uuid.UUID, project_id: uuid.UUID, ops: list[dict[str, Any]], actor: Actor
     ) -> list[OpResult]:
         async with self.sm() as db:
-            await get_project(db, user_id, project_id)  # the project is the person's own
+            await get_project(db, user_id, project_id, lock=True)  # the project is the person's own
             try:
                 results, _ = await run_operations(
                     db, user_id, project_id, ops, set(range(len(ops))), actor, self.default_zone
@@ -1444,10 +1445,10 @@ class ChangeSetStore:
         group = uuid.uuid4()
         try:
             async with self.sm() as db:
+                project = await get_project(db, user_id, row.project_id, lock=True)
                 results, _ = await run_operations(
                     db, user_id, row.project_id, ops, chosen, actor, self.default_zone
                 )
-                project = await get_project(db, user_id, row.project_id, lock=True)
                 await EventLog.record(
                     db, user_id, project, "changeset.applied", actor=actor, group_id=group,
                     payload={
