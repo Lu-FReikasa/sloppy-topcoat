@@ -108,7 +108,7 @@ from topcoat_hub.live_settings import LiveSettings
 from topcoat_hub.memory import MemoryService
 from topcoat_hub.memory_care_service import MemoryCare
 from topcoat_hub.memory_store import sweep_orphaned_runs
-from topcoat_hub.message_service import MessageService
+from topcoat_hub.message_service import TASK_ENDED, MessageService
 from topcoat_hub.message_tools import MessageTools
 from topcoat_hub.metrics import NodeMetrics
 from topcoat_hub.model_downloads import DownloadsService
@@ -350,7 +350,10 @@ async def wire_agents(app: FastAPI, settings: Settings) -> None:
 
     async def _answer_requests(user_id: uuid.UUID, task_id: uuid.UUID, event: str) -> None:
         store = ProjectStore(s.sessionmaker, SYSTEM, settings.hub_timezone)
-        await MessageService(store, s.agents, s.proposals).on_task_event(user_id, task_id, event)
+        requests = MessageService(store, s.agents, s.proposals)
+        await requests.on_task_event(user_id, task_id, event)
+        if event in TASK_ENDED:  # its place is free: before the batch below takes it
+            await requests.start_waiting_reviews(user_id)
         # a finished project task checks its result and starts the next task of its batch
         await s.project_runs.on_task_event(user_id, task_id, event)
 
@@ -510,6 +513,25 @@ async def _settle_unheard(state: Any, settings: Settings) -> None:
         log.warning("requests: %d end(s) nobody had filed were taken in", settled)
 
 
+async def _start_waiting_reviews(state: Any, settings: Settings) -> None:
+    """The reviews the queue refused before the hub went down."""
+    store = ProjectStore(state.sessionmaker, SYSTEM, settings.hub_timezone)
+    started = await MessageService(store, state.agents, state.proposals).start_waiting_reviews()
+    if started:
+        log.info("requests: %d waiting review(s) started", started)
+
+
+async def _resume_agent_work(state: Any, settings: Settings) -> None:
+    """At startup: what the agents had begun, or could not begin, before the hub went down."""
+    await _settle_unheard(state, settings)  # before recover(): that files its own ends
+    resumed = await state.agents.recover()
+    if resumed:
+        log.info("agent: continuing %d task(s) a restart interrupted", resumed)
+    await _start_waiting_reviews(state, settings)
+    if cut_runs := await state.project_runs.settle_cut_runs():
+        log.warning("projects: %d program run(s) were cut by the restart", cut_runs)
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
 
@@ -626,17 +648,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except Exception:
             log.exception("akten: catching up failed")
         if settings.agent_enabled:
-            await _settle_unheard(s, settings)  # before recover(): that files its own ends
-            resumed = await s.agents.recover()
-            if resumed:
-                log.info("agent: continuing %d task(s) a restart interrupted", resumed)
-            if cut_runs := await s.project_runs.settle_cut_runs():
-                log.warning("projects: %d program run(s) were cut by the restart", cut_runs)
+            await _resume_agent_work(s, settings)
         try:
             yield
         finally:
             await s.releases.shutdown()
-            await s.transfers.shutdown()
+            await asyncio.gather(s.transfers.shutdown(), s.devrepos.shutdown())
             s.digester.stop()
             s.akten_sorter.stop()
             await s.blocks.shutdown()

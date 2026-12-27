@@ -34,6 +34,9 @@ DEFAULT_MARGIN_MB = 300
 #: ``memfit.Estimate``.
 HOST_STAGING_MB = 512
 
+#: Compute buffers of each further card a model is split over, as ``memfit.PoolFreeMB``.
+EXTRA_CARD_OVERHEAD_MB = 300
+
 Verdict = Literal["fits", "partial_offload", "does_not_fit"]
 
 _MAX_KV = 1 << 16
@@ -306,8 +309,10 @@ def read_header(data: bytes) -> GgufMeta:
 class Node:
     """What the hub knows about the target node (from its heartbeat and policy)."""
 
-    vram_total_mb: int = 0  # the card the model goes to; 0 = no discrete GPU (CPU or iGPU node)
+    vram_total_mb: int = 0  # the card with the most room; 0 = no discrete GPU (CPU or iGPU node)
     vram_foreign_mb: int = 0  # what other programs hold on that card
+    other_cards_free_mb: tuple[int, ...] = ()  # further cards the model is split over
+    other_cards_total_mb: int = 0
     ram_free_mb: int | None = None  # None = not known: a spill-over is then not judged against RAM
     ram_reserve_mb: int = 0  # RAM that must stay free after the load (the node's guard reserve)
 
@@ -357,7 +362,12 @@ def estimate(
     kv = -(-kv_bytes // MB) if kv_bytes > 0 else guess
     overhead = 300 + weights // 50
     need = weights + kv + overhead
-    vram_free = max(node.vram_total_mb - node.vram_foreign_mb, 0)
+    # memfit's PoolFreeMB: each further card counts after the margin and its own overhead
+    vram_free = max(node.vram_total_mb - node.vram_foreign_mb, 0) + sum(
+        max(free - margin_mb - EXTRA_CARD_OVERHEAD_MB, 0) for free in node.other_cards_free_mb
+    )
+    cards = 1 + len(node.other_cards_free_mb)
+    holder = "the card has" if cards == 1 else f"the {cards} cards together have"
     reasons = [
         f"weights {weights} MB + KV cache {kv} MB for {context} tokens"
         + (f" x {slots} slots" if slots > 1 else "")
@@ -394,8 +404,7 @@ def estimate(
 
     if need + margin_mb <= vram_free:
         reasons.append(
-            f"the card has {vram_free} MB free after other programs; "
-            f"{vram_free - need} MB stay free"
+            f"{holder} {vram_free} MB free after other programs; {vram_free - need} MB stay free"
         )
         return result("fits", 1.0, 0)
 
@@ -413,7 +422,7 @@ def estimate(
         f"{on_gpu} of {layers} layers" if layers else f"about {round(share * 100)} % of the layers"
     )
     reasons.append(
-        f"the card has {vram_free} MB free after other programs, {need + margin_mb} MB needed with "
+        f"{holder} {vram_free} MB free after other programs, {need + margin_mb} MB needed with "
         f"{margin_mb} MB left free: {on_card} on the card, the rest on the CPU ({ram_need} MB RAM)"
     )
     if ram_short(ram_need):

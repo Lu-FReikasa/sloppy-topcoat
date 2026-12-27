@@ -396,6 +396,11 @@ func TestNotReadyWhileInstalling(t *testing.T) {
 	}
 }
 
+// roomyDisk keeps a download test independent of the drive it runs on (the workshop's /tmp is small).
+func roomyDisk(string) (diskfree.Usage, error) {
+	return diskfree.Usage{TotalBytes: 100 << 30, FreeBytes: 100 << 30}, nil
+}
+
 func TestDownloadAndDelete(t *testing.T) {
 	content := []byte("GGUF model bytes")
 	sum := sha256.Sum256(content)
@@ -411,6 +416,7 @@ func TestDownloadAndDelete(t *testing.T) {
 	l, data := newTestServer(t, "cpu", &fakeStarter{}, func(o *LlamaServerOptions) {
 		o.HF = &hf.Client{BaseURL: srv.URL}
 		o.ModelDirs = []string{extra}
+		o.DiskFree = roomyDisk
 	})
 	ctx := context.Background()
 	var progress [][2]int64
@@ -1497,7 +1503,10 @@ func TestSplitModelDownload(t *testing.T) {
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	l, data := newTestServer(t, "cpu", &fakeStarter{}, func(o *LlamaServerOptions) { o.HF = &hf.Client{BaseURL: srv.URL} })
+	l, data := newTestServer(t, "cpu", &fakeStarter{}, func(o *LlamaServerOptions) {
+		o.HF = &hf.Client{BaseURL: srv.URL}
+		o.DiskFree = roomyDisk
+	})
 	ctx := context.Background()
 	var last [2]int64
 	req := DownloadRequest{Repo: "org/repo", File: "Q/M-IQ4_XS-00001-of-00002.gguf", Progress: func(d, t int64) { last = [2]int64{d, t} }}
@@ -1649,7 +1658,7 @@ func TestTheExpertCacheFitsWhatTheCardHasLeft(t *testing.T) {
 			o.GPU = card(c.used)
 			o.ModelBackends = map[string]ModelBackend{"m": {MoECacheMiB: 4000}}
 		})
-		l.vramMB = map[string]int64{"m": c.need}
+		l.setDeviceMB("m", c.need)
 		if got := strings.Join(l.capMoECache(context.Background(), "m", args), " "); got != c.want {
 			t.Errorf("%s: %s, want %s", c.name, got, c.want)
 		}
@@ -1665,7 +1674,7 @@ func TestTheExpertCacheFitsWhatTheCardHasLeft(t *testing.T) {
 			o.GPU = card(used)
 			o.ModelBackends = map[string]ModelBackend{"m": {MoECacheMiB: 300}}
 		})
-		l.vramMB = map[string]int64{"m": 2800}
+		l.setDeviceMB("m", 2800)
 		if got := strings.Join(l.capMoECache(context.Background(), "m", small), " "); got != want {
 			t.Errorf("a configured 300 with %d MB used: %q, want %q", used, got, want)
 		}

@@ -23,6 +23,7 @@ from sqlalchemy import String, and_, case, cast, delete, exists, func, or_, sele
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import task_titles, work_repo
+from topcoat_hub.handover_akte import filed_in, of_tasks
 from topcoat_hub.memory_store import MemoryStore
 from topcoat_hub.models import (
     AgentTask,
@@ -66,6 +67,7 @@ TASKS_SHOWN = 60
 BATCH_ORIGIN = "batch"  # a run of a task of an Akte (agent_service.ORIGIN_BATCH)
 TASK_KINDS = ("task_failed", "task_done")
 KIND_RESUMED = "tasks_resumed"  # tasks go on because a node came online (resume_stuck.py)
+HANDOVER_KINDS = ("handover_result", "handover_failed")  # handover.py
 KIND_DIGEST = "project_digest"  # the day's overdue tasks (project_tick.py)
 KIND_SPOKEN = "voice_answer"  # an answer that came after the talk had ended (voice.py)
 # a mistake the second look found is worth an item while it is fresh (2026-11-13: the inbox held
@@ -670,7 +672,8 @@ async def akten_of(
     db: AsyncSession, user_id: uuid.UUID, tasks: Sequence[AgentTask]
 ) -> dict[uuid.UUID, Project]:
     """The Akte each task belongs to, whatever ties them: a node or message of the Akte, the page a
-    run was started on, or the turn that handed the task on (:func:`_task_akten`). An earlier try
+    run was started on, the turn that handed the task on (:func:`_task_akten`), or the turns a
+    hand-over was written from (:func:`handover_akte.of_tasks`). An earlier try
     belongs where its node or message lies, a check where its coordinator does. Of several Akten a
     confidential one counts."""
     known = {t.id: t for t in tasks}
@@ -697,6 +700,11 @@ async def akten_of(
         if task is not None and (akte.confidential or not _is_confidential(found.get(task))):
             found[task] = akte
     found |= await _earlier_tries(db, user_id, [t for t in known.values() if t.id not in found])
+    for task, filed in (await of_tasks(db, user_id, list(known))).items():
+        if filed is None or filed.akte is None:
+            continue
+        if filed.akte.confidential or not _is_confidential(found.get(task)):
+            found[task] = filed.akte
     out = {}
     for t in tasks:
         own, above_it = found.get(t.id), found.get(t.parent_id) if t.parent_id else None
@@ -961,7 +969,8 @@ async def _refresh_digest_items(db: AsyncSession, user_id: uuid.UUID) -> bool:
 async def _filed_nowhere(
     db: AsyncSession, user_id: uuid.UUID, tasks: Sequence[AgentTask]
 ) -> set[uuid.UUID]:
-    """The tasks whose turn (a check's: its coordinator's) has a filing that names no Akte."""
+    """The tasks whose turn (a check's: its coordinator's) has a filing that names no Akte, and the
+    hand-overs none of whose turns is filed."""
     turn_of = {t.id: t.parent_id or t.id for t in tasks}
     rows = await db.scalars(
         select(Message.agent_task_id)
@@ -974,6 +983,8 @@ async def _filed_nowhere(
         )
     )
     outside = set(rows)
+    handed_over = await of_tasks(db, user_id, {*turn_of, *turn_of.values()})
+    outside |= {task for task, filed in handed_over.items() if filed is None}
     return {task for task, above in turn_of.items() if task in outside or above in outside}
 
 
@@ -1018,6 +1029,38 @@ async def _refresh_proposal_items(db: AsyncSession, user_id: uuid.UUID) -> bool:
             # the chat, the message, the node or the Akte that tied them was deleted: what is
             # named holds. Only a turn that was taken out of its Akte takes the name away
             continue
+        if item.ref != ref:
+            item.ref = ref
+            changed = True
+    return changed
+
+
+async def _refresh_handover_items(db: AsyncSession, user_id: uuid.UUID) -> bool:
+    """Name the Akte a hand-over that ended belongs to (``ref["akte"]``,
+    :func:`handover_akte.filed_in`). One whose Akte was deleted for good is settled. True when an
+    item changed."""
+    rows = await db.execute(
+        select(InboxItem, Handover)
+        .join(Handover, cast(Handover.id, String) == InboxItem.source_ref)
+        .where(
+            InboxItem.user_id == user_id,
+            Handover.user_id == user_id,
+            InboxItem.kind.in_(HANDOVER_KINDS),
+            InboxItem.source_type == "handover",
+            InboxItem.resolved_at.is_(None),
+            or_(InboxItem.read_at.is_(None), InboxItem.urgent.is_(True)),
+        )
+    )
+    changed = False
+    for item, handover in rows.all():
+        filed = await filed_in(db, handover)
+        if filed is not None and filed.akte is None:
+            InboxStore._resolve(item, handled_elsewhere=True)
+            changed = True
+            continue
+        ref = {k: v for k, v in item.ref.items() if k != "akte"}
+        if filed is not None and filed.akte is not None:
+            ref["akte"] = {"id": str(filed.akte.id), "title": filed.akte.title}
         if item.ref != ref:
             item.ref = ref
             changed = True
@@ -1143,5 +1186,6 @@ async def sync(
         changed = await _refresh_spoken_items(db, user_id) or changed
         changed = await _refresh_digest_items(db, user_id) or changed
         changed = await _refresh_proposal_items(db, user_id) or changed
+        changed = await _refresh_handover_items(db, user_id) or changed
         await db.commit()
     return changed

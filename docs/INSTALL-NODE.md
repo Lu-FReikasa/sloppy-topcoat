@@ -29,7 +29,7 @@ The data dir holds the node identity (`node.json`, private key `node.key`, pinne
 (`logs\llama-server-<model>.log`).
 
 On first start the node picks the llama.cpp backend (NVIDIA → CUDA, AMD/Intel GPU → Vulkan,
-no GPU → CPU), downloads the pinned **official** llama.cpp release **b11223** from GitHub and
+NVIDIA and AMD cards together → Vulkan, no GPU → CPU), downloads the pinned **official** llama.cpp release **b11223** from GitHub and
 checks it against the SHA-256 recorded in `node/internal/llamacpp/releases.json`. Until that is
 done the node shows **Eingeschränkt** with the progress as runner detail; then **Verfügbar** and
 an event **llama.cpp installiert**. Download sizes: Windows Vulkan 33 MB, Windows CPU 19 MB,
@@ -932,14 +932,15 @@ copy and run their tests. It never merges, signs or uploads anything.
    dependencies; it also holds Node and the packages of `web/`, so the same run ends with the web
    checks (lint, typecheck, tests). It is built on the dev node, as the dedicated user, from the
    repository root (build context: `hub/pyproject.toml`, `hub/uv.lock`, `hub/README.md`,
-   `web/package.json`, `web/package-lock.json`, `deploy/workshop/`) and has to be rebuilt when
+   `web/package.json`, `web/package-lock.json`, `node/go.mod`, `node/go.sum`, `deploy/workshop/`) and has to be rebuilt when
    `hub/uv.lock` or `web/package-lock.json` changes:
 
    ```sh
    docker build -f deploy/workshop/pytest/Dockerfile -t topcoat-pytest:2 .
    ```
 
-   Then name it in `images` (`"pytest": "topcoat-pytest:2"`). For other repositories a plain
+   The image also holds Go and the modules of `node/go.mod`, so that the node's checks run too (D155); build it
+   again when `node/go.mod` or `node/go.sum` changes. Then name it in `images` (`"pytest": "topcoat-pytest:2"`). For other repositories a plain
    `python:3.12-slim` is enough.
 
    `repo.test_start` starts the same run in the background (`repo.test_status` shows it,
@@ -956,8 +957,9 @@ copy and run their tests. It never merges, signs or uploads anything.
    such as Go's fetches from any host). List a template only when its tests need it, keep the
    firewall to the package sources, and know that a run which has read the person's screen (D131)
    gets no test or build with a network.
-4. Register the repository (Repositories, mode `test-branch` to let the assistant change it) and
-   ask in the chat; the group "workshop" appears next to the other tools.
+4. Create a local repository under Repositories, or add an external one there and make a local
+   clone of it (the assistant changes local ones, external ones it only reads), and ask in the
+   chat; the group "workshop" appears next to the other tools.
 5. Optional, builds of the node (`repo.build_node`): add `"build-node": "golang:1.27"` to `images`
    (pull it by hand, and again when `node/go.mod` asks for a newer Go: it holds 1.27.5 or newer) and `"build-node"` to `network_templates` (Go downloads its modules).
    With a network the build runs in two steps: first `go mod download` with the network, in a

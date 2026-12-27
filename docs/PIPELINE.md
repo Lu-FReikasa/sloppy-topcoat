@@ -20,8 +20,9 @@ Nothing in the pipeline writes code into a repository by itself: every change is
 
 Every issue program, and each program it is made of, starts for an administrator only. The hub asks for the right on
 each start with the role the person has at that moment (`project_runs.check_program`): a click, an iteration, a batch
-and each run it starts later, a next draft. The page shows other people the issue, its plan and its fixes, without the
-buttons that start a run.
+and each run it starts later, a next draft. The steps around the programs follow the same rule (`auth.admin_user`): the
+person's own plan, the check and the filing of a brief, splitting a large task and one step of its run. The page shows
+other people the issue, its plan, its fixes and its sub-tasks, without the buttons for these steps.
 
 `POST /api/project/nodes/{id}/iterate` starts a run (body: feedback, `model`, `program`); it answers `{"task", "run"}`.
 `issue_steps` (plan and steps in one run) can be chosen there too; the GUI uses the two above. `issue_check` and
@@ -170,7 +171,7 @@ Each issue program reports its own **outcome**; the task's status line is the se
 | `plan_checked` | the plan fits the live code and the second model confirmed it |
 | `plan_unreviewed` | the plan fits the live code; the second model gave no clear yes (the workshop test decides) |
 | `plan_refused` | the last plan was refused; the next investigation starts from it |
-| `outside` | a result, not a failure: the cause lies in `desktop/` or `node/`, which drafts may not change (a sub-task of a large task is blocked with it, for the person) |
+| `outside` | a result, not a failure: the cause lies in `desktop/`, which drafts may not change (a sub-task of a large task is blocked with it, for the person) |
 | `no_report` | no report after all rounds: the run failed, and the status line gives the reason |
 | `fix_drafted` / `fix_refused` | a fix draft was written and holds against the live code, or it does not |
 | `handbook_open` | the code showed nothing sure about the open controls of a handbook page: no draft |

@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { UnauthorizedError, type ApiClient } from "../api/client";
+import { POLL_PAUSE_MS, runLongStep, stepRunning } from "../api/longStep";
 import { describeError, toActionError } from "../errors";
 import type { DevRepo, NodeSummary, ToolResult } from "../types";
 import { PushPanel } from "./PushPanel";
 import { askConfirm } from "./askConfirm";
+import { workshopRepo } from "./devRepoPlace";
 
 interface Props {
   api: ApiClient;
@@ -61,9 +63,6 @@ interface BuildOut {
   builds?: { version: string; files: Artefact[]; folder: string }[];
 }
 
-/** Between two questions about a running test (each one already waits for news). */
-const TEST_POLL_PAUSE_MS = 500;
-
 function asObj<T>(v: unknown): T {
   return (v && typeof v === "object" ? v : {}) as T;
 }
@@ -94,6 +93,17 @@ export function DevWorkshop({ api, nodes }: Props) {
     devNodes.find((n) => n.id === nodeId) ??
     devNodes.find((n) => n.connected) ??
     devNodes[0];
+  const cards = (repos ?? []).map((r) => {
+    const worked = workshopRepo(r, repos ?? []);
+    // a local repository lives on one node: its steps go there, whatever is chosen above
+    const at = worked.node_id
+      ? nodes.find((n) => n.id === worked.node_id)
+      : node;
+    return { repo: r, worked, nodeId: at?.connected ? at.id : null };
+  });
+  // the choice is only there while it decides something (not before the list is here, or it would
+  // show for a moment and vanish)
+  const choosing = cards.some((c) => !c.worked.node_id);
 
   return (
     <section className="dev-workshop">
@@ -106,7 +116,7 @@ export function DevWorkshop({ api, nodes }: Props) {
       )}
       {devNodes.length === 0 ? (
         <p className="muted">{t("workshop.noNode")}</p>
-      ) : (
+      ) : !choosing ? null : (
         <p>
           <label>
             {t("workshop.node")}{" "}
@@ -129,12 +139,13 @@ export function DevWorkshop({ api, nodes }: Props) {
       ) : repos.length === 0 ? (
         <p className="muted">{t("workshop.noRepos")}</p>
       ) : (
-        repos.map((r) => (
+        cards.map((c) => (
           <RepoCard
-            key={r.id}
+            key={c.repo.id}
             api={api}
-            repo={r}
-            nodeId={node?.connected ? node.id : null}
+            repo={c.repo}
+            worked={c.worked}
+            nodeId={c.nodeId}
           />
         ))
       )}
@@ -145,10 +156,13 @@ export function DevWorkshop({ api, nodes }: Props) {
 function RepoCard({
   api,
   repo,
+  worked,
   nodeId,
 }: {
   api: ApiClient;
   repo: DevRepo;
+  /** What the workshop works on for it: itself, or its local clone. */
+  worked: DevRepo;
   nodeId: string | null;
 }) {
   const { t } = useTranslation();
@@ -182,6 +196,27 @@ function RepoCard({
     }
   }
 
+  /** A build and a first fetch take minutes: they go on in the node, also when the page is left. */
+  async function callLong(step: Step, capability: string, input: object) {
+    if (!nodeId) return;
+    setBusy(step);
+    setShown(null);
+    try {
+      const result = await runLongStep(
+        api,
+        nodeId,
+        capability,
+        { repo: repo.name, ...input },
+        () => alive.current,
+        (state) =>
+          setShown({ step, result: { ok: true, output: state } as ToolResult }),
+      );
+      if (result) setShown({ step, result });
+    } finally {
+      if (alive.current) setBusy(null);
+    }
+  }
+
   /** A test run takes minutes and one call is cut off after seconds: start it in the background
    *  and ask for its state until it ends (the same way the assistant does). */
   async function runTests() {
@@ -206,7 +241,7 @@ function RepoCard({
         if (!alive.current) return;
         setShown({ step: "test", result: state });
         if (!state.ok || !asObj<TestOut>(state.output).running) return;
-        await new Promise((r) => setTimeout(r, TEST_POLL_PAUSE_MS));
+        await new Promise((r) => setTimeout(r, POLL_PAUSE_MS));
       }
     } finally {
       setJobId(null);
@@ -245,15 +280,25 @@ function RepoCard({
           {repo.name} <code>{repo.full_name}</code>
         </h2>
         <span className="chip">
-          {t(`repos.mode${repo.mode}`, { defaultValue: repo.mode })}
+          {repo.kind === "local"
+            ? t("repos.kindLocal")
+            : t(`repos.mode${repo.mode}`, { defaultValue: repo.mode })}
         </span>
       </div>
+      {worked.kind === "local" && (
+        <p className="muted small" data-testid="workshop-place">
+          {t(worked === repo ? "workshop.localHere" : "workshop.viaClone", {
+            name: worked.name,
+            node: worked.node ?? "?",
+          })}
+        </p>
+      )}
       {nodeId === null && <p className="muted">{t("workshop.nodeOffline")}</p>}
       <div className="dialog-actions">
         <button
           type="button"
           disabled={disabled}
-          onClick={() => void call("sync", "repo.sync", {})}
+          onClick={() => void callLong("sync", "repo.sync", {})}
         >
           {t("workshop.sync")}
         </button>
@@ -305,7 +350,7 @@ function RepoCard({
           onSubmit={(e) => {
             e.preventDefault();
             if (version.trim())
-              void call("build", "repo.build_node", {
+              void callLong("build", "repo.build_node", {
                 version: version.trim(),
               });
           }}
@@ -333,7 +378,12 @@ function RepoCard({
       )}
       {shown && <Result shown={shown} diff={diff} />}
       {pushing && writable && (
-        <PushPanel api={api} repo={repo} offline={nodeId === null} />
+        <PushPanel
+          api={api}
+          repo={repo}
+          nodeId={nodeId ?? undefined}
+          offline={nodeId === null}
+        />
       )}
     </article>
   );
@@ -349,6 +399,18 @@ function Result({ shown, diff }: { shown: Shown; diff: ToolResult | null }) {
       </p>
     );
   }
+  const going = step === "test" ? null : stepRunning(result);
+  if (going)
+    return (
+      <div>
+        <p className="muted" data-testid="step-running">
+          {t(step === "build" ? "workshop.buildRunning" : "workshop.syncRunning", {
+            seconds: Math.round((going.elapsed_ms ?? 0) / 1000),
+          })}
+        </p>
+        {going.log && <pre>{going.log}</pre>}
+      </div>
+    );
   if (step === "status") {
     const s = asObj<StatusOut>(result.output);
     const d = asObj<DiffOut>(diff?.ok ? diff.output : undefined);

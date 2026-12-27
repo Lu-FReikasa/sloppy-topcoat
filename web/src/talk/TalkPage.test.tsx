@@ -12,6 +12,7 @@ import { requestCompose, takeCompose } from "../desktop/compose";
 import { setPendingPrompt, takePendingPrompt } from "../chat/pending";
 import { takeShow } from "../files/bus";
 import { jsonResponse, mockFetch } from "../test/mockFetch";
+import { inOverlay } from "../test/overlay";
 import { controlledSse, sseResponse } from "../test/sse";
 import { FakeMicrophone, FakePlayer, FakeVoiceLink } from "../voice/fake";
 import { VoiceDepsContext } from "../voice/usePushToTalk";
@@ -598,6 +599,185 @@ describe("TalkPage", () => {
     fireEvent.keyDown(box, { key: "Enter" });
     expect(await screen.findByText("Das hat gerade nicht geklappt. Versuch es gleich noch einmal.")).toBeTruthy();
     expect(box.value).toBe("First words");
+  });
+
+  describe("a message on its way (one Enter, one message)", () => {
+    const PNG = new File(
+      [Uint8Array.from("\x89PNG\r\n\x1a\n", (c) => c.charCodeAt(0))],
+      "a.png",
+      { type: "image/png" },
+    );
+    const wait = (ms = 50) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
+    const done = (id: number, text: string) => () =>
+      sseResponse([["done", { message: msg(id, "assistant", text) }]]);
+    const type = (box: HTMLElement, value: string) => fireEvent.change(box, { target: { value } });
+    const enter = (box: HTMLElement) => fireEvent.keyDown(box, { key: "Enter" });
+    const newChat = () =>
+      act(() => {
+        window.dispatchEvent(new CustomEvent(NEW_CHAT_EVENT, { detail: "chat" }));
+      });
+    async function paste(box: HTMLElement) {
+      fireEvent.paste(box, {
+        clipboardData: { items: [{ kind: "file", getAsFile: () => PNG }], files: [PNG] },
+      });
+      await waitFor(() => expect(document.querySelector("img")).toBeTruthy());
+    }
+
+    /** A new chat whose making the test lets through (`answers[n]`), c1 first, then c2 ... */
+    async function freshPage(refuse = false) {
+      const answers: (() => void)[] = [];
+      const routes: Record<string, unknown> = {
+        "GET /api/conversations": [],
+        "POST /api/conversations": async () => {
+          const id = `c${answers.length + 1}`;
+          await new Promise<void>((r) => answers.push(r));
+          return refuse ? jsonResponse({ detail: "no" }, 503) : jsonResponse({ ...CONV, id }, 201);
+        },
+      };
+      for (const id of ["c1", "c2"]) {
+        routes[`GET /api/conversations/${id}`] = { ...CONV, id, messages: [] };
+        routes[`GET /api/conversations/${id}/memory`] = [];
+        routes[`POST /api/conversations/${id}/messages`] = done(9, `Answer in ${id}`);
+      }
+      const mock = mockFetch(routes);
+      render(<TalkPage api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} />);
+      const box = (await screen.findByRole("textbox")) as HTMLTextAreaElement;
+      const sent = () =>
+        mock.calls
+          .filter((c) => c.method === "POST" && c.url.endsWith("/messages"))
+          .map((c) => {
+            const body = c.body as { content: string; images?: string[] };
+            return [c.url.split("/")[3], body.content, body.images?.length ?? 0];
+          });
+      return { answers, box, sent };
+    }
+
+    it("a new chat with a picture and two Enters sends the picture once", async () => {
+      const { answers, box, sent } = await freshPage();
+      await paste(box);
+      type(box, "what is this?");
+      enter(box);
+      enter(box);
+      await wait();
+      answers.forEach((go) => go());
+      await wait();
+      expect(answers).toHaveLength(1);
+      expect(sent()).toEqual([["c1", "what is this?", 1]]);
+    });
+
+    it("words typed while the new chat is made stay in the input and go out with the next Enter", async () => {
+      const { answers, box, sent } = await freshPage();
+      type(box, "first");
+      enter(box);
+      type(box, "second");
+      enter(box);
+      expect(box.value).toBe("second");
+      await wait();
+      answers.forEach((go) => go());
+      await screen.findByText("Answer in c1");
+      expect(sent()).toEqual([["c1", "first", 0]]);
+      expect(box.value).toBe("second");
+    });
+
+    it("a refused new chat gives the picture back too", async () => {
+      const { answers, box, sent } = await freshPage(true);
+      await paste(box);
+      type(box, "what is this?");
+      enter(box);
+      await wait();
+      expect(document.querySelector("img")).toBeNull();
+      answers.forEach((go) => go());
+      await waitFor(() => expect(box.value).toBe("what is this?"));
+      expect(document.querySelector("img")).toBeTruthy();
+      expect(sent()).toEqual([]);
+    });
+
+    it("'New chat' while the first chat is made stays on the new one; the message still goes out", async () => {
+      const { answers, box, sent } = await freshPage();
+      type(box, "first");
+      enter(box);
+      await wait();
+      newChat();
+      answers[0]!();
+      await wait();
+      expect(sent()).toEqual([["c1", "first", 0]]);
+      expect(screen.queryByText("Answer in c1")).toBeNull();
+      expect(screen.getByText("Sag, was dich besch\u00e4ftigt.")).toBeTruthy();
+      // and what is written now makes a chat of its own
+      type(box, "other");
+      enter(box);
+      await wait();
+      answers[1]!();
+      expect(await screen.findByText("Answer in c2")).toBeTruthy();
+      expect(sent()).toEqual([
+        ["c1", "first", 0],
+        ["c2", "other", 0],
+      ]);
+    });
+
+    it("the late first chat does not end the wait of the second one", async () => {
+      const { answers, box, sent } = await freshPage();
+      type(box, "first");
+      enter(box);
+      await wait();
+      newChat();
+      type(box, "other");
+      enter(box);
+      await wait();
+      answers[0]!();
+      await wait();
+      type(box, "too early");
+      enter(box);
+      await wait();
+      expect(answers).toHaveLength(2);
+      answers[1]!();
+      expect(await screen.findByText("Answer in c2")).toBeTruthy();
+      expect(sent().map((s) => s[1])).toEqual(["first", "other"]);
+    });
+
+    it("after a rest two quick Enters ask for one section, and the window goes on in it", async () => {
+      let sections = 0;
+      let go: () => void = () => undefined;
+      const s1 = { ...CONV, id: "s1", continues_id: "c1" };
+      const mock = setup(
+        { ...CONV, messages: [msg(1, "user", "Old question"), msg(2, "assistant", "Old answer")] },
+        [CONV],
+        {
+          "POST /api/conversations/c1/section": async () => {
+            sections += 1;
+            await new Promise<void>((r) => (go = r));
+            return jsonResponse({ created: true, conversation: s1 });
+          },
+          "POST /api/conversations/s1/section": { created: false, conversation: s1 },
+          "GET /api/conversations/s1": { ...s1, messages: [] },
+          "POST /api/conversations/s1/messages": done(11, "New answer"),
+        },
+      );
+      await screen.findByText("Old answer");
+      const box = screen.getByRole("textbox") as HTMLTextAreaElement;
+      type(box, "first");
+      enter(box);
+      type(box, "second");
+      enter(box);
+      await wait();
+      expect(sections).toBe(1);
+      // nothing else starts from the old chat meanwhile
+      expect(screen.getByRole("button", { name: "Neu antworten" })).toHaveProperty("disabled", true);
+      go();
+      expect(await screen.findByText("New answer")).toBeTruthy();
+      expect(box.value).toBe("second");
+      enter(box);
+      await wait();
+      expect(sections).toBe(1);
+      expect(
+        mock.calls
+          .filter((c) => c.method === "POST" && c.url.endsWith("/messages"))
+          .map((c) => [c.url, (c.body as { content: string }).content]),
+      ).toEqual([
+        ["/api/conversations/s1/messages", "first"],
+        ["/api/conversations/s1/messages", "second"],
+      ]);
+    });
   });
 
   it("opens the chat it is given (a link, the list, a hand-over), not a new one", async () => {
@@ -1487,6 +1667,32 @@ describe("push to talk (D127)", () => {
     expect(link.spoken[0]!.opts.conversationId).toBe("c1");
   }, SLOW_PATH_MS);
 
+  it.each(["the mouse", "Ctrl+Space"])("Esc in the overlay drops what is said while %s holds the key", async (by) => {
+    const mock = talkSetup({ transcribe: true, speak: true });
+    link.transcripts.push("Das war nicht für dich");
+    const key = await screen.findByRole("button", { name: "Gedrückt halten zum Sprechen" });
+    const overlay = inOverlay();
+    try {
+      const mouse = by === "the mouse";
+      if (mouse) fireEvent.pointerDown(key, { button: 0, pointerId: 1 });
+      else fireEvent.keyDown(window, { code: "Space", key: " ", ctrlKey: true });
+      await waitFor(() => expect(key.getAttribute("aria-pressed")).toBe("true"));
+      act(() => overlay.esc());
+      expect(key.getAttribute("aria-pressed")).toBe("false");
+      expect(overlay.hidden()).toBe(0);
+      if (mouse) fireEvent.pointerUp(key, { pointerId: 1 });
+      else fireEvent.keyUp(window, { code: "Space", key: " ", ctrlKey: true });
+      await act(() => new Promise((done) => setTimeout(done, 20)));
+      expect(link.transcripts).toHaveLength(1); // nobody asked for the text of it
+      expect(mock.calls.some((c) => c.method === "POST")).toBe(false);
+      // with nothing left to stop, Esc is the overlay's again
+      act(() => overlay.esc());
+      expect(overlay.hidden()).toBe(1);
+    } finally {
+      overlay.stop();
+    }
+  });
+
   it("live mode is a switch with a headphones hint; the hub's transcript reloads the chat (#251)", async () => {
     const mock = talkSetup({ transcribe: true, speak: true, dialogue: true });
     const on = await screen.findByRole("button", { name: "Live-Gespräch beginnen" });
@@ -1547,6 +1753,114 @@ describe("push to talk (D127)", () => {
     );
     expect(mock.calls.filter((c) => c.method === "POST" && c.url === "/api/conversations")).toHaveLength(1);
     expect(await screen.findByText(answer)).toBeTruthy();
+  }, SLOW_PATH_MS);
+
+  it.each([false, true])("what is said while a typed first message is on its way waits for it (left by 'New chat': %s)", async (left) => {
+    let go: () => void = () => undefined;
+    const first = controlledSse();
+    let streams = 0;
+    const answer = msg(4, "assistant", "Eins.");
+    const mock = mockFetch({
+      "GET /api/conversations": [],
+      "GET /api/voice": { transcribe: true, speak: false },
+      "POST /api/conversations": async () => {
+        await new Promise<void>((r) => (go = r));
+        return jsonResponse({ ...CONV, id: "c9" }, 201);
+      },
+      "GET /api/conversations/c9": { ...CONV, id: "c9", messages: [] },
+      "GET /api/conversations/c9/memory": [],
+      "POST /api/conversations/c9/section": { created: false, conversation: { ...CONV, id: "c9" } },
+      "POST /api/conversations/c9/messages": () =>
+        streams++ === 0
+          ? first.response
+          : sseResponse([["done", { message: msg(6, "assistant", "Zwei.") }]]),
+    });
+    render(
+      <VoiceDepsContext.Provider value={voiceDeps}>
+        <TalkPage api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} />
+      </VoiceDepsContext.Provider>,
+    );
+    const sent = () =>
+      mock.calls
+        .filter((c) => c.method === "POST" && c.url === "/api/conversations/c9/messages")
+        .map((c) => (c.body as { content: string }).content);
+    const key = await screen.findByRole("button", { name: "Gedrückt halten zum Sprechen" });
+    const box = screen.getByLabelText("Schreib mir …");
+    fireEvent.change(box, { target: { value: "Getippt" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    link.transcripts.push("Gesagt");
+    fireEvent.pointerDown(key, { button: 0, pointerId: 1 });
+    await waitFor(() => expect(key.getAttribute("aria-pressed")).toBe("true"));
+    fireEvent.pointerUp(key, { pointerId: 1 });
+    await waitFor(() => expect(link.transcripts).toEqual([]), { timeout: 5000 });
+    await act(() => new Promise<void>((r) => setTimeout(r, 50)));
+    if (left) {
+      act(() => {
+        window.dispatchEvent(new CustomEvent(NEW_CHAT_EVENT, { detail: "chat" }));
+      });
+    }
+    go();
+    await waitFor(() => expect(sent()).toEqual(["Getippt"]));
+    first.push("done", { message: answer });
+    first.close();
+    if (left) await act(() => new Promise<void>((r) => setTimeout(r, 100)));
+    else await waitFor(() => expect(sent()).toEqual(["Getippt", "Gesagt"]), { timeout: 5000 });
+    expect(sent()).toHaveLength(left ? 1 : 2);
+    expect(mock.calls.filter((c) => c.method === "POST" && c.url === "/api/conversations")).toHaveLength(1);
+  }, SLOW_PATH_MS);
+
+  it.each([false, true])("what is still being said when the new chat is there goes into that chat (left by 'New chat': %s)", async (left) => {
+    let go: () => void = () => undefined;
+    const first = controlledSse();
+    let streams = 0;
+    const mock = mockFetch({
+      "GET /api/conversations": [],
+      "GET /api/voice": { transcribe: true, speak: false },
+      "POST /api/conversations": async () => {
+        await new Promise<void>((r) => (go = r));
+        return jsonResponse({ ...CONV, id: "c9" }, 201);
+      },
+      "GET /api/conversations/c9": { ...CONV, id: "c9", messages: [] },
+      "GET /api/conversations/c9/memory": [],
+      "POST /api/conversations/c9/section": { created: false, conversation: { ...CONV, id: "c9" } },
+      "POST /api/conversations/c9/messages": () =>
+        streams++ === 0
+          ? first.response
+          : sseResponse([["done", { message: msg(6, "assistant", "Zwei.") }]]),
+    });
+    render(
+      <VoiceDepsContext.Provider value={voiceDeps}>
+        <TalkPage api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} />
+      </VoiceDepsContext.Provider>,
+    );
+    const sent = () =>
+      mock.calls
+        .filter((c) => c.method === "POST" && c.url === "/api/conversations/c9/messages")
+        .map((c) => (c.body as { content: string }).content);
+    const key = await screen.findByRole("button", { name: "Gedrückt halten zum Sprechen" });
+    const box = screen.getByLabelText("Schreib mir …");
+    fireEvent.change(box, { target: { value: "Getippt" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    link.transcripts.push("Gesagt");
+    fireEvent.pointerDown(key, { button: 0, pointerId: 1 });
+    await waitFor(() => expect(key.getAttribute("aria-pressed")).toBe("true"));
+    go(); // the chat is there while the key is still held
+    await waitFor(() => expect(sent()).toEqual(["Getippt"]), { timeout: 5000 });
+    fireEvent.pointerUp(key, { pointerId: 1 });
+    await waitFor(() => expect(link.transcripts).toEqual([]), { timeout: 5000 });
+    await act(() => new Promise<void>((r) => setTimeout(r, 50)));
+    if (left) {
+      // it waits for the answer of the chat the person leaves: it is not said into the new one
+      act(() => {
+        window.dispatchEvent(new CustomEvent(NEW_CHAT_EVENT, { detail: "chat" }));
+      });
+    }
+    first.push("done", { message: msg(4, "assistant", "Eins.") });
+    first.close();
+    if (left) await act(() => new Promise<void>((r) => setTimeout(r, 100)));
+    else await waitFor(() => expect(sent()).toEqual(["Getippt", "Gesagt"]), { timeout: 5000 });
+    expect(sent()).toHaveLength(left ? 1 : 2);
+    expect(mock.calls.filter((c) => c.method === "POST" && c.url === "/api/conversations")).toHaveLength(1);
   }, SLOW_PATH_MS);
 
   it("in a new chat the hub refuses to make, what was said waits in the input (#814)", async () => {

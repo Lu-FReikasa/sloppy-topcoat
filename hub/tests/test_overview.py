@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, select, text
 
 from tests.conftest import AUTH, TEST_DB_URL
 from tests.test_inbox import add_item
@@ -25,7 +25,7 @@ from tests.test_project_mandates import order_args, planner
 from tests.test_project_review import Queue
 from tests.test_sheet_proposals import _add, _sheet, _text, propose
 from tests.users import make_user
-from topcoat_hub import clock, inbox, issue_fixes, overview, overview_titles
+from topcoat_hub import clock, handover, inbox, issue_fixes, overview, overview_titles
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.akten import TurnFilings
 from topcoat_hub.chat_store import ChatStore
@@ -34,6 +34,7 @@ from topcoat_hub.message_service import MessageService, request_prompt
 from topcoat_hub.models import (
     DEV_ADMIN_ID,
     AgentProposal,
+    AgentTask,
     Handover,
     InboxItem,
     IssueFix,
@@ -913,6 +914,320 @@ async def test_an_action_follows_its_akte_and_the_turn_taken_out_of_it(
     assert await told(True) == ("", "")
     await TurnFilings(sm).file(DEV_ADMIN_ID, chat, turn, None)  # like any other from then on
     assert await told(True) == words
+
+
+def _open_words(client: TestClient) -> str:
+    """What stands open: the card of an entry opens on a click only."""
+    data = look(client)
+    shown = [(e["title"], e["summary"]) for e in [*every(data), *data["done"]]]
+    return json.dumps([shown, client.get("/api/inbox", headers=AUTH).json()])
+
+
+async def _said(client: TestClient, chat: uuid.UUID, *words: str) -> list[int]:
+    """Turns of a chat, question and answer; the ids of the answers."""
+    turns = []
+    async with client.app.state.sessionmaker() as db:
+        chats = ChatStore(db, DEV_ADMIN_ID)
+        for word in words:
+            await chats.add_message(chat, "user", f"What about the {word}?")
+            answer = f"The {word} is fine."
+            turns.append((await chats.add_message(chat, "assistant", answer, duration_ms=1)).id)
+            await db.commit()  # each at a time of its own
+    return turns
+
+
+async def _handed_over(
+    client: TestClient,
+    chat: uuid.UUID,
+    status: str = "done",
+    meanwhile: Any = None,
+    before_the_end: Any = None,
+) -> uuid.UUID:
+    """A hand-over from the chat to another application, whose work has ended; the task that did
+    it. ``meanwhile``: while the model drafts, ``before_the_end``: while the work goes on."""
+    service = client.app.state.handovers
+
+    async def ask(system: str, _text: str, max_tokens: int = 700) -> str | None:
+        if system != handover.DOSSIER_SYSTEM:
+            return "The valve is worn."
+        if meanwhile is not None:
+            await meanwhile()
+        return None
+
+    service._ask = ask
+    body = {"to_application": "admin", "conversation_id": str(chat), "note": "Check the valve"}
+    r = client.post("/api/handovers", headers=AUTH, json=body)
+    assert r.status_code == 201, r.text
+    made = r.json()["id"]
+    task_id = await _failed_task(
+        client, "Hand-over", status=status, summary="It is worn: the valve."
+    )
+    async with client.app.state.sessionmaker() as db:
+        row = await db.get(Handover, uuid.UUID(made))
+        row.status, row.task_id = "sent", task_id
+        task = await db.get(AgentTask, task_id)
+        await db.commit()
+    if before_the_end is not None:
+        await before_the_end(task_id)
+    await service._finish(uuid.UUID(made), task, ([], []))
+    return task_id
+
+
+async def _new_chat(client: TestClient) -> uuid.UUID:
+    async with client.app.state.sessionmaker() as db:
+        chat = await ChatStore(db, DEV_ADMIN_ID).create_conversation("Pumps", application="chat")
+        await db.commit()
+        return chat.id
+
+
+@pytest.mark.parametrize("status", ["done", "failed"])
+async def test_a_hand_over_is_told_with_the_akte_of_the_turns_it_was_written_from(
+    client: TestClient, store: ProjectStore, status: str
+) -> None:
+    sm = client.app.state.sessionmaker
+    pump, garden = await akte(store), await akte(store, "Garden")
+    chat = await _new_chat(client)
+    first, second = await _said(client, chat, "pump", "hedge")
+    await _handed_over(client, chat, status)
+
+    def named() -> str | None:
+        [item] = client.get("/api/inbox", headers=AUTH).json()["items"]
+        return item["ref"].get("akte", {}).get("title")
+
+    assert "valve" in _open_words(client) and named() is None
+    filings = TurnFilings(sm)
+    await filings.file(DEV_ADMIN_ID, chat, first, pump.id)
+    assert named() == "Heat pump"
+    await filings.file(DEV_ADMIN_ID, chat, second, garden.id)
+    assert named() == "Garden" and "valve" in _open_words(client)  # the last one
+    assert not await inbox.sync(sm, DEV_ADMIN_ID)
+
+    await _confide(client, pump.id)  # a confidential one counts, wherever it stands
+    assert named() == "Heat pump" and "valve" not in _open_words(client)
+    assert not await inbox.sync(sm, DEV_ADMIN_ID)
+    await filings.file(DEV_ADMIN_ID, chat, first, None)  # taken out again
+    assert named() == "Garden" and "valve" in _open_words(client)
+    await filings.file(DEV_ADMIN_ID, chat, first, pump.id)
+    assert named() == "Heat pump"
+
+    # the filing goes with its answer and with the chat, what the entry belongs to does not
+    async with sm() as db:
+        assert await ChatStore(db, DEV_ADMIN_ID).delete_message(chat, first)
+        await db.commit()
+    assert named() == "Heat pump" and "valve" not in _open_words(client)
+    assert client.delete(f"/api/conversations/{chat}", headers=AUTH).status_code == 204
+    assert named() == "Heat pump" and "valve" not in _open_words(client)
+    assert not await inbox.sync(sm, DEV_ADMIN_ID)
+
+    await store.trash_project(DEV_ADMIN_ID, pump.id)
+    assert client.get("/api/inbox", headers=AUTH).json()["items"] == []
+    await store.purge_project(DEV_ADMIN_ID, pump.id, confirm_title="Heat pump")
+    for _ in range(2):
+        assert "valve" not in _open_words(client)
+        assert client.get("/api/inbox", headers=AUTH).json()["items"] == []
+
+
+async def test_only_the_turns_a_hand_over_was_written_from_count(
+    client: TestClient, store: ProjectStore
+) -> None:
+    project = await akte(store)
+    await _confide(client, project.id)
+    chat = await _new_chat(client)
+    early, *read = await _said(client, chat, "roof", "pump", "hedge", "gate", "lamp")
+    assert 2 * len(read) == handover.CONTEXT_MESSAGES
+    later: list[int] = []
+
+    async def meanwhile() -> None:  # the person writes on while the model drafts
+        later.extend(await _said(client, chat, "door"))
+
+    await _handed_over(client, chat, meanwhile=meanwhile)
+    filings = TurnFilings(client.app.state.sessionmaker)
+    for turn, counts in ((early, False), (later[0], False), (read[0], True), (read[-1], True)):
+        await filings.file(DEV_ADMIN_ID, chat, turn, project.id)
+        assert ("valve" not in _open_words(client)) is counts, turn
+        await filings.file(DEV_ADMIN_ID, chat, turn, None)
+
+
+@pytest.mark.parametrize("took", [600_000, None])
+async def test_the_answer_to_the_last_question_counts_for_a_hand_over(
+    client: TestClient, store: ProjectStore, took: int | None
+) -> None:
+    """It was still being written: the turn is read by its question. One the hub worded itself, or
+    that was stopped, does not say how long it took."""
+    project = await akte(store)
+    await _confide(client, project.id)
+    chat = await _new_chat(client)
+    sm = client.app.state.sessionmaker
+    turns = await _said(client, chat, "roof", "pump", "hedge", "gate")
+    async with sm() as db:
+        chats = ChatStore(db, DEV_ADMIN_ID)
+        await chats.add_message(chat, "user", "And the lamp?")
+        await db.commit()
+        answer = (await chats.add_message(chat, "assistant", "", status="running")).id
+        await db.commit()
+    await _handed_over(client, chat)
+    async with sm() as db:
+        row = await db.get(Message, answer)
+        row.content, row.status, row.duration_ms = "The lamp is fine.", "complete", took
+        await db.commit()
+    filings = TurnFilings(sm)
+    for turn in (turns[0], answer):
+        await filings.file(DEV_ADMIN_ID, chat, turn, project.id)
+        assert "valve" not in _open_words(client), turn
+        await filings.file(DEV_ADMIN_ID, chat, turn, None)
+        assert "valve" in _open_words(client)
+
+
+async def test_a_hand_over_keeps_the_akten_of_a_deleted_chat(
+    client: TestClient, store: ProjectStore
+) -> None:
+    pump, garden = await akte(store), await akte(store, "Garden")
+    chat = await _new_chat(client)
+    filings = TurnFilings(client.app.state.sessionmaker)
+    turns = await _said(client, chat, "pump", "hedge")
+    for turn, place in zip(turns, (pump, garden), strict=True):
+        await filings.file(DEV_ADMIN_ID, chat, turn, place.id)
+
+    async def the_chat_goes(_task: uuid.UUID) -> None:
+        r = client.delete(f"/api/conversations/{chat}", headers=AUTH)
+        assert r.status_code == 204
+
+    filed: list[str] = []
+
+    async def put_upload(*args: Any) -> None:
+        filed.append(args[-1])
+
+    client.app.state.handovers.knowledge = SimpleNamespace(put_upload=put_upload)
+    await _handed_over(client, chat, before_the_end=the_chat_goes)
+
+    def named() -> str:
+        [item] = client.get("/api/inbox", headers=AUTH).json()["items"]
+        return item["ref"]["akte"]["title"]
+
+    assert named() == "Garden" and "valve" in _open_words(client)  # the last one
+    await _confide(client, pump.id)  # every turn that was read still counts
+    assert named() == "Heat pump" and "valve" not in _open_words(client)
+    assert not await inbox.sync(client.app.state.sessionmaker, DEV_ADMIN_ID)
+    # the file goes where every finished hand-over's goes
+    assert len(filed) == 1 and "valve" in filed[0]
+
+
+async def test_a_message_deleted_while_the_draft_is_written_still_counts(
+    client: TestClient, store: ProjectStore
+) -> None:
+    sm = client.app.state.sessionmaker
+    project = await akte(store)
+    await _confide(client, project.id)
+    chat = await _new_chat(client)
+    turn, _other = await _said(client, chat, "pump", "hedge")
+    await TurnFilings(sm).file(DEV_ADMIN_ID, chat, turn, project.id)
+
+    async def meanwhile() -> None:
+        async with sm() as db:
+            assert await ChatStore(db, DEV_ADMIN_ID).delete_message(chat, turn)
+            await db.commit()
+
+    await _handed_over(client, chat, meanwhile=meanwhile)
+    assert "valve" not in _open_words(client)
+
+
+@pytest.mark.parametrize("confidential", [True, False])
+async def test_an_akte_deleted_for_good_before_a_hand_over_ends(
+    client: TestClient, store: ProjectStore, confidential: bool
+) -> None:
+    """A confidential one is not forgotten because another turn lies in an open one."""
+    pump, garden = await akte(store), await akte(store, "Garden")
+    chat = await _new_chat(client)
+    filings = TurnFilings(client.app.state.sessionmaker)
+    turns = await _said(client, chat, "pump", "hedge")
+    for turn, place in zip(turns, (pump, garden), strict=True):
+        await filings.file(DEV_ADMIN_ID, chat, turn, place.id)
+    if confidential:
+        await _confide(client, pump.id)
+
+    async def the_akte_goes(_task: uuid.UUID) -> None:
+        await store.trash_project(DEV_ADMIN_ID, pump.id)
+        await store.purge_project(DEV_ADMIN_ID, pump.id, confirm_title="Heat pump")
+
+    await _handed_over(client, chat, before_the_end=the_akte_goes)
+    assert ("valve" in _open_words(client)) is not confidential
+
+
+@pytest.mark.parametrize("last", ["chat", "akte"])
+async def test_what_came_after_the_draft_of_a_hand_over_is_kept(
+    client: TestClient, store: ProjectStore, last: str
+) -> None:
+    """The turn is filed, and its Akte made confidential, once the hand-over is written: both
+    count when the chat and the Akte are gone, whichever goes first."""
+    project = await akte(store)
+    chat = await _new_chat(client)
+    turn, _other = await _said(client, chat, "pump", "hedge")
+
+    async def the_chat_goes() -> None:
+        r = client.delete(f"/api/conversations/{chat}", headers=AUTH)
+        assert r.status_code == 204
+
+    async def the_akte_goes() -> None:
+        await store.trash_project(DEV_ADMIN_ID, project.id)
+        await store.purge_project(DEV_ADMIN_ID, project.id, confirm_title="Heat pump")
+
+    async def before_the_end(_task: uuid.UUID) -> None:
+        filings = TurnFilings(client.app.state.sessionmaker)
+        await filings.file(DEV_ADMIN_ID, chat, turn, project.id)
+        if last == "akte":
+            await the_chat_goes()
+        await _confide(client, project.id)
+        await the_akte_goes()
+        if last == "chat":
+            await the_chat_goes()
+
+    await _handed_over(client, chat, before_the_end=before_the_end)
+    assert "valve" not in _open_words(client)
+    async with client.app.state.sessionmaker() as db:
+        [kept] = (await db.scalars(select(Handover.akten))).all()
+    assert [(k["message"], k["confidential"]) for k in kept] == [(turn, True)]
+
+
+async def test_the_work_of_a_hand_over_is_told_with_its_akte(
+    client: TestClient, store: ProjectStore
+) -> None:
+    sm = client.app.state.sessionmaker
+    project = await akte(store)
+    chat = await _new_chat(client)
+    [turn] = await _said(client, chat, "pump")
+    filings = TurnFilings(sm)
+    await filings.file(DEV_ADMIN_ID, chat, turn, project.id)
+    seen: list[bool] = []
+
+    async def works(task_id: uuid.UUID) -> None:
+        async with sm() as db:
+            row = await db.get(AgentTask, task_id)
+            row.status, row.finished_at, row.title = "running", None, "Check the valve"
+            await db.commit()
+        action = await _restart(client, task_id)
+
+        def told() -> tuple[str | None, bool, str, str]:
+            running = client.get("/api/overview/running", headers=AUTH).json()["running"]
+            [run] = [r for r in running if r["ref_id"] == str(task_id)]
+            [item] = client.get("/api/inbox", headers=AUTH).json()["items"]
+            where = (run.get("akte") or {}).get("title")
+            asked = waits(client, "proposal", action)["summary"]
+            return where, "valve" in run["title"], item["summary"], asked
+
+        words = ("restarts web", "web ran out of memory")
+        assert told() == ("Heat pump", True, *words)
+        await _confide(client, project.id)
+        assert told() == ("Heat pump", False, "", "")
+        await filings.file(DEV_ADMIN_ID, chat, turn, None)  # taken out again
+        assert told() == (None, True, *words)
+        await filings.file(DEV_ADMIN_ID, chat, turn, project.id)
+        assert client.delete(f"/api/conversations/{chat}", headers=AUTH).status_code == 204
+        assert told() == ("Heat pump", False, "", "")
+        assert not await inbox.sync(sm, DEV_ADMIN_ID, client.app.state.proposals)
+        seen.append(True)
+
+    await _handed_over(client, chat, before_the_end=works)
+    assert seen
 
 
 async def test_an_item_that_is_opened_or_settled_is_told_as_in_the_list(

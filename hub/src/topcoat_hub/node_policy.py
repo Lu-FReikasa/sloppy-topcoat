@@ -62,6 +62,9 @@ SYSTEM_ROWS = ("check", "background", "api", EMBED)
 VOICE = "voice"
 CHANNEL_ROWS = (VOICE,)
 SAME_AS_ANSWER = "same_as_answer"  # a model of a system row: the model that wrote the answer
+# a model of a row that names a family (D143): every quantisation of it serves the row. A name
+# without this mark is one exact file, a pin
+FAMILY = "family:"
 ALL_NODES = "all"  # a node of a row: every other node, after the ones named before it
 PRIORITIES = ("high", "normal", "low")
 
@@ -83,6 +86,10 @@ class AppRow:
     def decides(self) -> bool:
         """Does the row say anything about models or nodes? A row of a priority only does not."""
         return bool(self.models or self.nodes)
+
+    def names(self, model: str) -> bool:
+        """Is the file ``model`` one of the row's models, by its name or by its family?"""
+        return model in self.models or FAMILY + model_facts.family(model) in self.models
 
     def to_json(self) -> dict[str, Any]:
         out: dict[str, Any] = {}
@@ -199,6 +206,22 @@ def _row_list(value: Any, what: str, special: str) -> tuple[str, ...]:
     return tuple(out)
 
 
+def _row_models(value: Any, what: str) -> tuple[str, ...]:
+    """The models of a row; a family is stored the way :func:`model_facts.family` writes it, so a
+    name with a quantisation or capitals behind the mark means the same family."""
+    out: list[str] = []
+    for name in _row_list(value, what, SAME_AS_ANSWER):
+        if name.startswith(FAMILY):
+            family = model_facts.family(name.removeprefix(FAMILY))
+            if not family:
+                raise PolicyError(f"{what}: {name!r} names no family")
+            name = FAMILY + family
+        if name in out:
+            raise PolicyError(f"{what} lists {name} twice")
+        out.append(name)
+    return tuple(out)
+
+
 def _app_table(value: Any) -> dict[str, AppRow]:
     if value is None:
         return {}
@@ -216,7 +239,7 @@ def _app_table(value: Any) -> dict[str, AppRow]:
         priority = raw.get("priority")
         if priority is not None and priority not in PRIORITIES:
             raise PolicyError(f"applications.{key}: priority is one of {', '.join(PRIORITIES)}")
-        models = _row_list(raw.get("models"), f"applications.{key}.models", SAME_AS_ANSWER)
+        models = _row_models(raw.get("models"), f"applications.{key}.models")
         if SAME_AS_ANSWER in models and key not in ("check", "background"):
             raise PolicyError(
                 f"applications.{key}: {SAME_AS_ANSWER} belongs to check and background"

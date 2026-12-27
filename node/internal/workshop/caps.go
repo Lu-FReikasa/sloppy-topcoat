@@ -105,11 +105,13 @@ func (w *Workshop) capabilities() []capability.Capability {
 func (w *Workshop) capSync() capability.Capability {
 	return wcap{
 		name:   "repo.sync",
-		desc:   "Clone the repository into the workshop or fetch its default branch. Run it first; it fast-forwards the worktree only when you are on the default branch with no changes. Changes only the workshop's scratch area.",
-		schema: `{"type":"object","additionalProperties":false,"required":["repo"],"properties":{` + repoProp + `}}`,
+		desc:   "Clone the repository into the workshop or fetch its default branch. Run it first; it fast-forwards the worktree only when you are on the default branch with no changes. Changes only the workshop's scratch area. Only the first call for a repository clones." + longDesc,
+		schema: `{"type":"object","additionalProperties":false,"required":["repo"],"properties":{` + repoProp + `,` + longProps + `}}`,
 		run: func(ctx context.Context, raw json.RawMessage) (any, error) {
 			var in struct {
-				Repo string `json:"repo"`
+				Repo  string `json:"repo"`
+				Wait  int    `json:"wait_seconds"`
+				JobID string `json:"job_id"`
 			}
 			if err := decode(raw, &in); err != nil {
 				return nil, err
@@ -122,8 +124,6 @@ func (w *Workshop) capSync() capability.Capability {
 			if err != nil {
 				return nil, err
 			}
-			unlock := w.lock(in.Repo)
-			defer unlock()
 			auth := authFor(spec)
 			source := spec.URL
 			if spec.Local { // the origin in this workshop (D76), never a path from the hub
@@ -132,42 +132,72 @@ func (w *Workshop) capSync() capability.Capability {
 				}
 				auth = nil
 			}
-			if _, err := os.Stat(filepath.Join(dir, ".git")); errors.Is(err, fs.ErrNotExist) {
-				if _, err := w.git(ctx, "", auth, "", "clone", "--depth", "200", "--no-tags", "--single-branch",
-					"--branch", spec.Branch, "--", source, dir); err != nil {
-					_ = os.RemoveAll(dir)
-					return nil, fmt.Errorf("clone failed: %w", err)
-				}
-				if mb := dirSizeMB(dir); mb > w.o.MaxRepoMB {
-					_ = os.RemoveAll(dir)
-					return nil, inputErr("the repository is %d MB, more than the %d MB this workshop keeps", mb, w.o.MaxRepoMB)
-				}
-				for _, kv := range [][2]string{{"user.name", "Topcoat Workshop"}, {"user.email", cloneEmail}} {
-					if _, err := w.git(ctx, dir, nil, "", "config", kv[0], kv[1]); err != nil {
-						return nil, err
-					}
-				}
-				return w.syncResult(ctx, dir, in.Repo, spec, true)
+			_, err = os.Stat(filepath.Join(dir, ".git"))
+			if in.JobID != "" || errors.Is(err, fs.ErrNotExist) {
+				c := longCall{kind: "repo.sync", repo: in.Repo, key: remoteKey(source, auth) + " " + spec.Branch, jobID: in.JobID, wait: in.Wait}
+				return w.long(ctx, c, func(ctx context.Context, _ *longStep) (any, error) {
+					return w.firstClone(ctx, in.Repo, dir, source, spec, auth)
+				})
 			} else if err != nil {
 				return nil, err
 			}
-			origin, err := w.git(ctx, dir, nil, "", "remote", "get-url", "origin")
-			if err != nil || strings.TrimSpace(origin) != source {
-				return nil, inputErr("the clone %q belongs to another URL; remove it on the node first", in.Repo)
-			}
-			if _, err := w.git(ctx, dir, auth, "", "fetch", "--depth", "200", "--no-tags", "origin", spec.Branch); err != nil {
-				return nil, fmt.Errorf("fetch failed: %w", err)
-			}
-			updated := false
-			cur := w.currentBranch(ctx, dir)
-			if cur == spec.Branch && w.clean(ctx, dir) {
-				if _, err := w.git(ctx, dir, nil, "", "merge", "--ff-only", "FETCH_HEAD"); err == nil {
-					updated = true
-				}
-			}
-			return w.syncResult(ctx, dir, in.Repo, spec, updated)
+			unlock := w.lock(in.Repo)
+			defer unlock()
+			return w.fetchClone(ctx, in.Repo, dir, source, spec, auth)
 		},
 	}
+}
+
+// firstClone makes the scratch copy of a repository. The lock is taken only for the last step.
+func (w *Workshop) firstClone(ctx context.Context, name, dir, source string, spec Spec, auth *authHeader) (any, error) {
+	aside, err := w.cloneAside(ctx, name, auth, "clone", "--quiet", "--depth", "200", "--no-tags", "--single-branch",
+		"--branch", spec.Branch, "--", source)
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(aside) // nothing is left there once it has its place
+	for _, kv := range [][2]string{{"user.name", "Topcoat Workshop"}, {"user.email", cloneEmail}} {
+		if _, err := w.git(ctx, aside, nil, "", "config", kv[0], kv[1]); err != nil {
+			return nil, err
+		}
+	}
+	unlock := w.lock(name)
+	defer unlock()
+	if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
+		return nil, inputErr("a copy of %q appeared meanwhile: fetch again", name)
+	}
+	if spec.Local { // removed while its copy was made: no copy of it stays
+		if _, err := w.localOrigin(name); err != nil {
+			return nil, err
+		}
+	}
+	// a folder without .git under this name is a rest, never a copy
+	if err := os.RemoveAll(dir); err != nil {
+		return nil, err
+	}
+	if err := os.Rename(aside, dir); err != nil {
+		return nil, err
+	}
+	return w.syncResult(ctx, dir, name, spec, true)
+}
+
+// fetchClone brings an existing copy up to date. Caller holds the repository's lock.
+func (w *Workshop) fetchClone(ctx context.Context, name, dir, source string, spec Spec, auth *authHeader) (any, error) {
+	origin, err := w.git(ctx, dir, nil, "", "remote", "get-url", "origin")
+	if err != nil || strings.TrimSpace(origin) != source {
+		return nil, inputErr("the clone %q belongs to another URL; remove it on the node first", name)
+	}
+	if _, err := w.git(ctx, dir, auth, "", "fetch", "--depth", "200", "--no-tags", "origin", spec.Branch); err != nil {
+		return nil, fmt.Errorf("fetch failed: %w", err)
+	}
+	updated := false
+	cur := w.currentBranch(ctx, dir)
+	if cur == spec.Branch && w.clean(ctx, dir) {
+		if _, err := w.git(ctx, dir, nil, "", "merge", "--ff-only", "FETCH_HEAD"); err == nil {
+			updated = true
+		}
+	}
+	return w.syncResult(ctx, dir, name, spec, updated)
 }
 
 func (w *Workshop) syncResult(ctx context.Context, dir, name string, spec Spec, updated bool) (any, error) {
@@ -330,7 +360,8 @@ func (w *Workshop) capRead() capability.Capability {
 			if err != nil {
 				return nil, err
 			}
-			lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
+			text = strings.TrimSuffix(text, "\n")
+			lines := strings.Split(text, "\n")
 			start := max(in.StartLine, 1)
 			end := in.EndLine
 			// a reversed range would slice lines[high:low] and panic the whole node; a model can be
@@ -345,16 +376,20 @@ func (w *Workshop) capRead() capability.Capability {
 				return nil, inputErr("%s has only %d lines", rel, len(lines))
 			}
 			end = min(end, len(lines))
-			chunk := strings.Join(lines[start-1:end], "\n")
+			// mask the file, then take the lines: they keep the numbers they have in the file
+			masked, _ := tools.MaskLinesSource(rel, text)
+			shown := strings.Split(masked, "\n")
+			chunk := strings.Join(shown[start-1:end], "\n")
 			cut := false
 			if len(chunk) > readBytes {
 				chunk, cut = headBytes(chunk, readBytes)
 				end = start + strings.Count(chunk, "\n")
 			}
-			masked, n := tools.Mask(chunk)
+			last := min(end, len(lines)) // end counts the line about the cut as well
+			n := countMasked(lines[start-1:last], shown[start-1:last])
 			res := map[string]any{
 				"repo": in.Repo, "path": rel, "total_lines": len(lines), "start_line": start, "end_line": end,
-				"text": masked, "truncated": cut, "more_after": end < len(lines), "masked": n,
+				"text": chunk, "truncated": cut, "more_after": end < len(lines), "masked": n,
 			}
 			if in.Branch != "" {
 				res["branch"] = in.Branch
@@ -417,7 +452,7 @@ func (w *Workshop) capSearch() capability.Capability {
 			if err != nil {
 				return nil, err
 			}
-			args := []string{"grep", "--untracked", "-n", "-I", "--no-color", "-m", "20"}
+			args := []string{"grep", "--untracked", "-n", "-z", "-I", "--no-color", "-m", "20"}
 			if in.IgnoreCase {
 				args = append(args, "-i")
 			}
@@ -441,27 +476,9 @@ func (w *Workshop) capSearch() capability.Capability {
 			if err != nil && (!errors.As(err, &ge) || ge.exit != 1) {
 				return nil, inputErr("search failed: %v", err)
 			}
-			var hits []string
-			more := false
-			for _, l := range strings.Split(strings.TrimRight(out, "\n"), "\n") {
-				if l == "" {
-					continue
-				}
-				file, _, _ := strings.Cut(l, ":")
-				if secretName(file) {
-					continue
-				}
-				if len(hits) == maxSearchLines {
-					more = true
-					break
-				}
-				if len(l) > 300 {
-					l = l[:300] + "…"
-				}
-				hits = append(hits, l)
-			}
-			joined, n := tools.Mask(strings.Join(hits, "\n"))
-			return map[string]any{"repo": in.Repo, "matches": len(hits), "more": more, "text": joined, "masked": n}, nil
+			hits, more := parseHits(out)
+			text, n := showHits(dir, hits)
+			return map[string]any{"repo": in.Repo, "matches": len(hits), "more": more, "text": text, "masked": n}, nil
 		},
 	}
 }
@@ -500,7 +517,10 @@ func (w *Workshop) capDiff() capability.Capability {
 			if err != nil {
 				return nil, err
 			}
-			masked, n := tools.Mask(out)
+			masked, n, err := w.maskDiff(ctx, dir, out)
+			if err != nil {
+				return nil, err
+			}
 			text, cut := headBytes(masked, maxDiffBytes)
 			files, _ := w.git(ctx, dir, nil, "", "diff", "--cached", "--name-only", "HEAD")
 			res := map[string]any{

@@ -4,6 +4,7 @@ import { UnauthorizedError, type ApiClient } from "../api/client";
 import { previewTheme, usePreviewTheme } from "../desktop/preview";
 import { cssWarnings, themeProblems, type ThemeManifest } from "../desktop/theme";
 import { describeError, toActionError } from "../errors";
+import { showDirections } from "../shell/directionMarks";
 
 /** The api a theme card in an answer uses to store the theme. Set where a chat has one; without
  *  it a theme in a code block is only text. */
@@ -101,7 +102,7 @@ export function ThemeCard({ theme }: { theme: ThemeManifest }) {
 
   const css = theme.css?.length ?? 0;
   return (
-    <div className="theme-card" data-testid="theme-card">
+    <div ref={showDirections} className="theme-card" data-testid="theme-card">
       <p>
         <strong>{theme.name}</strong> <code>{theme.key}</code>
       </p>

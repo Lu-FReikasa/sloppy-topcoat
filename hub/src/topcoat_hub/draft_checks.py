@@ -23,9 +23,10 @@ from collections.abc import Awaitable, Callable, Mapping
 from typing import Any
 
 from topcoat_hub import draft_lint
-from topcoat_hub.code_symbols import parse_python
+from topcoat_hub.code_symbols import MASKED, parse_python
 
 Read = Callable[[list[str]], Awaitable[dict[str, str | None]]]
+Search = Callable[[str, str], Awaitable[list[str]]]  # (extended regex, path) -> live files
 
 CATALOGUES = ("web/src/i18n/en.json", "web/src/i18n/de.json")
 HUB_SRC = "hub/src/"
@@ -36,8 +37,10 @@ MAX_LISTED = 8
 
 def is_test_file(path: str) -> bool:
     name = posixpath.basename(path)
-    return (path.startswith(HUB_TESTS) and name.startswith("test_") and name.endswith(".py")) or (
-        path.startswith("web/") and re.search(r"\.test\.tsx?$", name) is not None
+    return (
+        (path.startswith(HUB_TESTS) and name.startswith("test_") and name.endswith(".py"))
+        or (path.startswith("web/") and re.search(r"\.test\.tsx?$", name) is not None)
+        or (path.startswith("node/") and name.endswith("_test.go"))
     )
 
 
@@ -51,7 +54,8 @@ def syntax_problems(path: str, text: str) -> list[str]:
     """A Python file that does not parse; a JSON file that does not parse or has a key twice."""
     if path.endswith(".py"):
         try:
-            compile(text, path, "exec", dont_inherit=True)
+            # a value the node masked counts as a name, as in code_symbols.parse_python
+            compile(MASKED.sub("__masked__", text), path, "exec", dont_inherit=True)
         except SyntaxError as exc:
             # the line itself goes with it: "line 49: invalid syntax" alone left the repair to
             # guess, and it wrote the next broken line (live 2026-12-18, 2.56)
@@ -1593,6 +1597,228 @@ def unwired_problems(files: Mapping[str, str], new: set[str] | frozenset[str]) -
     return problems
 
 
+# --- new parameters nobody passes ---------------------------------------------------------------
+
+NEVER_PASSED = "is passed by no caller"
+# a parameter with one of these, as its default or in ``Annotated``: FastAPI calls the function (a
+# dependency has no decorator) and fills its parameters from the request
+_FILLED_BY_FASTAPI = frozenset(
+    {"Body", "Cookie", "Depends", "File", "Form", "Header", "Path", "Query", "Security"}
+)
+
+
+def _fastapi_calls(args: ast.arguments) -> bool:
+    parts = [*args.defaults, *(d for d in args.kw_defaults if d)]
+    parts += [
+        a.annotation for a in [*args.posonlyargs, *args.args, *args.kwonlyargs] if a.annotation
+    ]
+    return any(
+        isinstance(n, ast.Call) and _base_name(n.func) in _FILLED_BY_FASTAPI
+        for part in parts
+        for n in ast.walk(part)
+    )
+
+
+def _functions_by_name(tree: ast.Module) -> dict[str, tuple[ast.arguments, ast.stmt, str, bool]]:
+    """``name`` / ``Class.name`` -> (arguments, node, the name a call uses, a method), of the
+    functions whose parameters only their callers fill: no decorator that hands them in, no
+    dependency FastAPI calls, and no method of a class with a base (another caller knows the
+    interface)."""
+    out: dict[str, tuple[ast.arguments, ast.stmt, str, bool]] = {}
+    for top in tree.body:
+        cls = top if isinstance(top, ast.ClassDef) else None
+        if cls is not None and (cls.bases or cls.decorator_list):
+            continue
+        for fn in cls.body if cls is not None else [top]:
+            if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            decorators = {_base_name(d) for d in fn.decorator_list}
+            if decorators - _PLAIN_DECORATORS or _fastapi_calls(fn.args):
+                continue
+            called = cls.name if cls is not None and fn.name == "__init__" else fn.name
+            method = cls is not None and "staticmethod" not in decorators
+            name = f"{cls.name}.{fn.name}" if cls is not None else fn.name
+            out[name] = (fn.args, fn, called, method)
+    return out
+
+
+def _added_parameters(
+    had: ast.arguments, args: ast.arguments, method: bool
+) -> list[tuple[str, int, ast.expr]]:
+    """``(name, position in a call or -1, default)`` of the parameters with a default that
+    ``args`` has and ``had`` has not, and that no call written for ``had`` can fill: one that took
+    ``**`` took every name, and a renamed parameter still gets the values of its place. One put
+    before a parameter that is still there is no renamed one."""
+    if had.kwarg is not None:
+        return []
+    places = [a.arg for a in [*had.posonlyargs, *had.args]]
+    known = {*places, *(a.arg for a in had.kwonlyargs)}
+    positional = [*args.posonlyargs, *args.args]
+    now = {a.arg for a in [*positional, *args.kwonlyargs]}
+    first = len(positional) - len(args.defaults)
+    added = [
+        (a.arg, i - method, d)
+        for i, (a, d) in enumerate(zip(positional[first:], args.defaults, strict=True), first)
+        if had.vararg is None and (i >= len(places) or places[i] in now)
+    ]
+    added += [(a.arg, -1, d) for a, d in zip(args.kwonlyargs, args.kw_defaults, strict=True) if d]
+    return [entry for entry in added if entry[0] not in known]
+
+
+def _switched_off(default: ast.expr) -> bool:
+    """Whether a default says "nothing given": ``None``, ``False``, 0 or something empty. With any
+    other value the parameter works without a caller (``first=3.0`` of ``AutoEmbedder.watch``)."""
+    if isinstance(default, ast.Constant):
+        return not default.value
+    if isinstance(default, (ast.Tuple, ast.List)):
+        return not default.elts
+    if isinstance(default, ast.Dict):
+        return not default.keys
+    return (
+        isinstance(default, ast.Call)
+        and not default.args
+        and not default.keywords
+        and _base_name(default.func) in {"dict", "frozenset", "list", "set", "tuple"}
+    )
+
+
+def _imported_as(tree: ast.Module) -> dict[str, str]:
+    """The names a module imports under another name -> the name each has at home."""
+    return {
+        alias.asname: alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+        if alias.asname
+    }
+
+
+_OWN_CLASS = frozenset({"cls", "type(self)", "self.__class__"})
+
+
+def _calls_by_name(tree: ast.Module) -> list[tuple[str, ast.Call]]:
+    """The calls of a module with the name of what they call: an import under another name as the
+    name it has at home, and ``cls(...)`` or ``type(self)(...)`` in a class as the class."""
+    home = _imported_as(tree)
+    own = {
+        id(call.func): cls.name
+        for cls in ast.walk(tree)
+        if isinstance(cls, ast.ClassDef)
+        for call in _walk_own(cls)
+        if isinstance(call, ast.Call) and ast.unparse(call.func) in _OWN_CLASS
+    }
+    out: list[tuple[str, ast.Call]] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            name = own.get(id(node.func)) or _base_name(node.func)
+            if isinstance(node.func, ast.Name):
+                name = home.get(name or "", name)
+            if name:
+                out.append((name, node))
+    return out
+
+
+def _dead_parameters(
+    files: Mapping[str, str], before: Mapping[str, str | None]
+) -> list[tuple[str, str, str]]:
+    """``(name a call uses, parameter, problem)`` of :func:`unpassed_parameters`, as far as the
+    files of the draft tell."""
+    trees: dict[str, ast.Module] = {}
+    for path, text in files.items():
+        if path.endswith(".py") and not is_test_file(path):
+            try:
+                trees[path] = parse_python(text)
+            except SyntaxError:
+                return []  # reported on its own
+    calls: dict[str, list[ast.Call]] = {}
+    handed_on: set[str] = set()  # read but not called: a callback, whose calls are not seen
+    for tree in trees.values():
+        called: set[int] = set()
+        for callee, call in _calls_by_name(tree):
+            calls.setdefault(callee, []).append(call)
+            called.add(id(call.func))
+        names = {
+            name
+            for node in ast.walk(tree)
+            if isinstance(node, (ast.Name, ast.Attribute))
+            and isinstance(node.ctx, ast.Load)
+            and id(node) not in called
+            and (name := _base_name(node))
+        }
+        home = _imported_as(tree)
+        handed_on |= names | {home[n] for n in names if n in home}
+    dead: list[tuple[str, str, str]] = []
+    for path, tree in trees.items():
+        was = before.get(path)
+        if not was or not path.startswith(HUB_SRC):
+            continue
+        try:
+            old = _functions_by_name(parse_python(was))
+        except SyntaxError:
+            continue
+        for name, (args, fn, called_as, method) in _functions_by_name(tree).items():
+            if name not in old or called_as in handed_on:
+                continue
+            for arg, index, default in _added_parameters(old[name][0], args, method):
+                if not _switched_off(default):
+                    continue
+                if any(
+                    any(k.arg in (arg, None) for k in call.keywords)
+                    or any(isinstance(a, ast.Starred) for a in call.args)
+                    or (index >= 0 and len(call.args) > index)
+                    for call in calls.get(called_as, [])
+                ):
+                    continue
+                problem = (
+                    f"{path}:{fn.lineno}: the new parameter {arg} of {name} {NEVER_PASSED}: "
+                    "outside the tests nothing sets it, so the change has no effect. Change the "
+                    "place that calls it, too, or compute the value inside the function."
+                )
+                dead.append((called_as, arg, problem))
+    return dead
+
+
+MAX_CALLERS_READ = 20  # files; a name called in more of them says too little about who calls it
+
+
+async def _live_code_passes(
+    callee: str, arg: str, files: Mapping[str, str], read: Read, search: Search
+) -> bool:
+    """Whether a file the draft leaves alone calls ``callee`` with ``arg`` or with ``**``: a draft
+    may add the very parameter a call already names (a ``TypeError`` so far), or a field to the
+    dict or model a call hands on whole."""
+    found = await search(rf"(^|[^A-Za-z0-9_]){callee}\(", HUB_SRC.rstrip("/"))
+    others = [p for p in found if p.endswith(".py") and p not in files]
+    if len(others) > MAX_CALLERS_READ:
+        return True
+    texts = await read(others) if others else {}
+    for text in texts.values():
+        try:
+            tree = parse_python(text or "")
+        except SyntaxError:
+            continue
+        for name, call in _calls_by_name(tree):
+            if name == callee and any(k.arg in (arg, None) for k in call.keywords):
+                return True
+    return False
+
+
+async def unpassed_parameters(
+    files: Mapping[str, str],
+    before: Mapping[str, str | None],
+    read: Read,
+    search: Search | None = None,
+) -> list[str]:
+    """A parameter the draft adds to a function the live code has, whose default says "nothing
+    given" and that no code, tests aside, passes: the change never takes effect (live 2026-12-25,
+    DF3). ``search`` finds the callers the draft leaves alone."""
+    return [
+        problem
+        for callee, arg, problem in _dead_parameters(files, before)
+        if search is None or not await _live_code_passes(callee, arg, files, read, search)
+    ]
+
+
 # --- new web files nobody imports ---------------------------------------------------------------
 
 _WEB_CODE = (".ts", ".tsx")
@@ -1623,10 +1849,15 @@ async def draft_problems(
     read: Read,
     new: frozenset[str] | set[str] = frozenset(),
     before: Mapping[str, str | None] | None = None,
+    *,
+    whole: bool = True,
+    search: Search | None = None,
 ) -> list[str]:
     """Every problem of the draft's files as they will stand (``files``: path -> text after the
     draft; ``new``: the paths it creates; ``before``: their live texts). ``read`` gives live texts
-    of the modules they import."""
+    of the modules they import. ``whole``: False when a file the draft edits could not be read and
+    is missing from ``files``; what only the whole draft can show is not checked then.
+    ``search`` finds live files by a pattern."""
     problems: list[str] = []
     for path, text in files.items():
         was = (before or {}).get(path)
@@ -1641,4 +1872,6 @@ async def draft_problems(
     problems += await attribute_problems(files, read, before)
     problems += await catalogue_problems(files, read)
     problems += unwired_problems(files, new)
+    if whole:  # the file that is missing may be the one that passes it
+        problems += await unpassed_parameters(files, before or {}, read, search)
     return problems

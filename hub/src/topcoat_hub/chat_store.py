@@ -17,7 +17,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from topcoat_hub import agent_contract, clock, screen_reads
+from topcoat_hub import agent_contract, clock, handover_akte, screen_reads
 from topcoat_hub.models import (
     HOUSEHOLD_ID,
     Conversation,
@@ -216,6 +216,7 @@ class ChatStore:
         return conv
 
     async def delete_conversation(self, conversation_id: uuid.UUID) -> bool:
+        await handover_akte.before_messages_go(self.db, self.user_id, conversation_id)
         result = await self.db.execute(
             delete(Conversation)
             .where(Conversation.id == conversation_id, Conversation.user_id == self.user_id)
@@ -429,6 +430,7 @@ class ChatStore:
         )
 
     async def delete_message(self, conversation_id: uuid.UUID, message_id: int) -> bool:
+        await handover_akte.before_messages_go(self.db, self.user_id, conversation_id)
         result = await self.db.execute(
             delete(Message)
             .where(

@@ -94,6 +94,53 @@ async def test_a_test_that_is_red_without_the_draft_too_does_not_fail_it(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("end", [fx.NODE_OK, fx.NODE_FAILED])
+async def test_the_nodes_checks_after_the_hubs_change_nothing_for_a_hub_draft(
+    client: TestClient, end: str
+) -> None:
+    """The workshop's script puts the node's part before the list of red tests and its result
+    behind it (D155)."""
+    noise = "".join(f"ok  \ttopcoat/node/internal/p{i}\t0.004s\n" for i in range(400))
+    node = f"=== node: gofmt, vet, test\n--- FAIL: TestGo (0.00s)\n{noise}=== hub failures (again)"
+    red = run_of(OLD).replace("=== hub failures (again)", node) + f"\n{end}\n"
+    _, fix = await judged(client, TwoRuns(red, run_of(OLD, passed=3)))
+    assert fix.state == "passed"
+    assert fix.tests["known_red"] == ["tests/test_clock.py::test_the_year_ends"]
+
+    web = f"40 passed in 61.20s\n{fx.WEB_MARK}\na.tsx(3,1): error TS2307\n{node}\n{end}\n"
+    _, fix = await judged(client, TwoRuns(web, ""))
+    assert fix.state == "passed" and "TS2307" in fix.tests["web"]
+
+    mine = run_of(MINE).replace("=== hub failures (again)", node) + f"\n{end}\n"
+    _, fix = await judged(client, TwoRuns(mine, "4 passed in 1.2s", live_state="passed"))
+    assert fix.state == "failed" and "TestGo" not in failure_print.of_fix(fix)
+    assert "TestGo" not in fix.tests["output"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("end", "state"), [(fx.NODE_OK, "passed"), (fx.NODE_FAILED, "failed")])
+async def test_a_node_draft_is_not_failed_by_the_images_web_part(
+    client: TestClient, end: str, state: str
+) -> None:
+    """The node's own lines must not push the hub's summary and the web part out of what is read."""
+    noise = "".join(f"ok  \ttopcoat/node/internal/p{i}\t0.004s\n" for i in range(400))
+    log = (
+        f"40 passed in 61.20s\n{fx.WEB_MARK}\na.tsx(3,1): error TS2307\n"
+        f"=== node: gofmt, vet, test\n{noise}=== hub failures (again)\n40 passed in 61.20s\n"
+        f"{kr.ERRORS_MARK}\n{end}\n"
+    )
+    service = _service(client, TwoRuns(log, ""))
+    files = [{"path": "node/internal/gguf/a_test.go", "content": "package gguf\n"}]
+    issue = await _issue(client)
+    fix = await service.create(USER, issue.id, None, "x", GOOD["edits"], files)
+    await service.apply(ADMIN, fix.id)
+    await settled(service)
+    fix = await service.get(USER, fix.id)
+    assert fix.state == state
+    assert ("TS2307" in fix.tests.get("web", "")) == (state == "passed")
+
+
+@pytest.mark.asyncio
 async def test_a_repair_is_told_which_red_tests_are_not_the_drafts(client: TestClient) -> None:
     other = "ERROR tests/test_other.py::test_b[a b] - KeyError: 'x'"
     tools = TwoRuns(run_of(OLD, other), run_of(OLD))
@@ -226,7 +273,10 @@ async def test_the_hubs_own_feedback_names_no_test_the_draft_was_asked_for(
     ("output", "new"),
     [
         (run_of(OLD), False),
+        (run_of(OLD) + "\n=== node: ok\n", False),  # the node's result stands behind the list
         (run_of(OLD, errors=(YEAR, "KeyError: 'x'")), True),
+        (run_of(OLD, errors=(YEAR, "ValueError: I/O operation on closed file.")), False),
+        (run_of(OLD, errors=(YEAR, "ValueError: I/O operation on the socket")), True),
         (run_of(OLD).replace(kr.ERRORS_MARK, "=== the errors behind them (times seen)"), True),
         (run_of(OLD, errors=(YEAR,) * kr.MAX_ERRORS), True),
         (run_of(OLD, errors=("KeyError: " + "x" * 290,)), True),

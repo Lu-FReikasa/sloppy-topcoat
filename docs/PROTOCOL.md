@@ -116,6 +116,7 @@ using the machine, E2-05 B) · `offline` (hub-side only). Precedence when severa
 | `node.update` | optional `version` (`MAJOR.MINOR.PATCH[-pre]`) | fetch the newest (or the named) signed build of the node's channel and stage it for the updater (E2-06, see "Signed updates"); answers `{"started": true, "channel": …}` at once |
 | `models.send` | `transfer_id` (uuid), `model`, `token`, `peer_addresses` | open the single-use transfer socket for one model and report `transfer_ready` (E2-07, see "Direct model transfer"); answers `{"started": true}` |
 | `models.receive` | `transfer_id`, `model` (target name), `size`, `sha256`, `token`, `cert_sha256`, `endpoints` | pull the model from the source node's socket (E2-07); answers `{"started": true, "model": …}` |
+| `models.cancel_transfer` | `transfer_id` (uuid) | stop the running `models.send` or `models.receive` of this transfer (see "Direct model transfer") |
 
 Unknown action names and invalid args are rejected by the node with `error.code = "not_allowed"` / `"invalid_args"`.
 An action is only executed if its name is in the node's `config.allowed_actions` (assigned by
@@ -204,7 +205,8 @@ benchmark was aborted) and `failed_runs` counts the failures otherwise. Models w
 
 ### llama.cpp runtime (E1-02)
 `config.runner.backend` (`auto` | `cuda` | `vulkan` | `cpu`) selects the build; `auto` maps
-NVIDIA → `cuda`, AMD/Intel → `vulkan`, no GPU → `cpu`. `config.runner.llamacpp_release`
+NVIDIA → `cuda`, AMD/Intel → `vulkan`, no GPU → `cpu`; discrete NVIDIA and AMD cards in one
+machine → `vulkan`, the only build that uses both. `config.runner.llamacpp_release`
 pins the release; the node only installs releases listed with SHA-256 values in its
 built-in pin list (`node/internal/llamacpp/releases.json`), so upgrading llama.cpp means a
 new node version plus a hub config change. While the build downloads, the runner reports
@@ -263,6 +265,10 @@ new node version plus a hub config change. While the build downloads, the runner
   Vulkan refuses a cache buffer above 2 GiB. It is an upper bound: from the second load of a model
   on, the node passes only what the card has left beside it, less a reserve of 512 MB. A cache that
   would shrink below 512 MiB is left out; a smaller configured one that fits is passed as it is.
+  The node keeps what a model needs on the card in `<data dir>/memfit-device.json`, per model and
+  settings that change it (backend, layers or the fit margin, experts, KV cache type, tensors in
+  RAM), so a restart does not forget it and the first load with changed settings counts as a first
+  load.
 - `models.download` accepts the first part of a split GGUF (`…-00001-of-0000N.gguf`): the node
   fetches every part, last part first, verifies each against its SHA-256 and stores them as
   `<name>-0000i-of-0000N.gguf`; the model appears once part 1 is there. A model transfer between
@@ -383,7 +389,7 @@ context beyond the floor, picking the largest value from a fixed ladder (4096, 6
 
 - at most what the model was trained for (GGUF `context_length`; 32768 when the file does not say)
   and at most `config.runner.max_context_length` where that is set (an upper bound, no longer the
-  switch that turns growth on),
+  switch that turns growth on); changing it restarts the runner, like `memory_guard`,
 - on a discrete GPU that holds the model at the floor, small enough that the whole model with its KV
   cache stays on the device ("fill the card", not the RAM), with the larger of llama.cpp's fit margin
   and, when `config.pressure` is enabled, `pressure.unload_below_free_mb + pressure.margin_mb` left
@@ -904,6 +910,17 @@ registered repositories and offers only named, schema-checked operations (no she
   live in the node's memory (a restart ends them: the job is then unknown), at most 3 at a time and
   2 per repository (each on its own copy: a draft's quick check while another draft's suite runs);
   an ended run stays readable for an hour.
+  Steps that take minutes: the first clone of `repo.sync`, `repo.build_node` and `workshop.clone` go on
+  in the node when the call that started them ends. They take an optional `wait_seconds` (1 to 15) and
+  `job_id`: a call answers when the step ends, or after `wait_seconds` (default 15) with
+  `{repo, running: true, job_id, elapsed_ms, log?}`, which is no result yet; the same call with that
+  `job_id` waits for the rest and gives the usual result or error. The same step asked for twice is
+  joined, not started twice; a node builds one version at a time. `workshop.clone` answers `running`
+  only to a call with `wait_seconds`, and gives a finished clone nobody asked for yet to the next call
+  for the same one. A clone is made in `<dir>/.clones` and takes its place when it is complete (limit 15
+  minutes and `max_repo_mb`, checked on the way). Steps live in the node's memory: a restart ends them
+  (a changed configuration does not), and an ended one stays readable for an hour. Older nodes refuse
+  both fields (`additionalProperties: false`); the hub then makes the plain call.
   Leaving the workshop: `repo.push` (`read_only: false`, no `scratch`), run by `capability.execute`
   for a confirmed proposal only. Input `{repo, message, branch, diff_sha256}`: the node refuses
   unless the worktree is on `branch`, `branch` starts with `topcoat/` and is not the default branch,
@@ -912,6 +929,10 @@ registered repositories and offers only named, schema-checked operations (no she
   answer is `{repo, pushed, branch, commit, compare_url?}`. `capability.execute` also carries the
   `repo` object of `capability.invoke` (URL, branch, token), and nothing else is added to its keys.
   `repo.diff` (without `stat`) reports `sha256`, `bytes` and `branch` of the whole change.
+  Masking keeps the lines of a file in place: line numbers of `repo.read`, `repo.search` and `repo.diff` are
+  those of the file, and a private key is shown as one `«masked:private_key»` per line.
+  In program sources (`.py .go .rs .ts .tsx .js .jsx .mjs`) `repo.read` and `repo.search` keep the code
+  behind a secret-looking name (`token: str`) and hide the string literals in its value.
 - **Large tasks (D109, D110).** The sub-tasks of a large task write one after another on its local
   branch `topcoat/v-<nr>`. `repo.start` takes `continue: true` for such a topic only (`v-<nr>`; for any
   other topic it is an input error): when the local branch exists it is checked out as it is, not reset,
@@ -1741,13 +1762,18 @@ a `model_dirs` entry), `token` (43 chars), `peer_addresses`; refused with `busy`
 transfer already open) or `invalid_args` (unknown model, split GGUF). `models.receive`:
 `transfer_id`, `model`, `size`, `sha256`, `token`, `cert_sha256`, `endpoints` (1-16); refused with
 `busy`, `invalid_args` (name exists) or `insufficient_disk`.
+`models.cancel_transfer`: `transfer_id`; `result: {"cancelled": true, "transfer_id", "role"}`. The
+source closes its socket, the target stops reading and keeps `<name>.gguf.part` for a later resume;
+each ends with `transfer_progress` `failed`, `error_code: "canceled"`. The node answers once its transfer
+slot is free (it waits up to 5 s). A transfer that does not run there is `invalid_args`.
 
 **Wire protocol.** HTTP/1.1 over TLS 1.3 on the single-use socket. `GET /model` with
 `Authorization: Bearer <token>` and optional `Range: bytes=N-`; the source answers 200/206 with
 `Content-Length` and `X-Topcoat-Sha256`; 401 for a wrong token, 403 for a wrong peer address, 404
 otherwise. The socket accepts requests until one has delivered the file to its end, then closes (also
 after `ttl_seconds`, on error, on gaming). The target writes `<name>.gguf.part`, hashes while
-writing, verifies, renames, and deletes the file on a hash mismatch.
+writing, verifies, renames, and deletes the file on a hash mismatch. A target whose `.part` was already
+complete asks for the last byte only, so that the source closes its socket at once.
 
 **Events** (node to hub; kinds `transfer_ready` and `transfer_progress`, only the first delivery of
 a message id has an effect).
@@ -1774,12 +1800,18 @@ The GUI node summary exposes it as `addresses`, and `allowed_actions` from the n
 - Errors: `not_found` (404), `node_offline`, `model_missing`, `model_exists`, `insufficient_disk`,
   `busy`, `not_active` (409), `not_allowed` (403), `invalid_request` (400).
 - A transfer without progress from either node for 15 minutes (`TOPCOAT_MODEL_TRANSFER_TIMEOUT_SECONDS`)
-  fails with `timeout`. Cancel is best effort: the hub forgets the transfer and its token and marks it
-  `canceled`; the nodes close their sockets on their own (`ttl_seconds`).
+  fails with `timeout`. Cancel: the hub forgets the transfer and its token, marks it `canceled` and sends
+  `models.cancel_transfer` to the nodes it had asked to take part. A node that could not be told
+  (offline, or an older version without the action) is named in `error`; a copy may still arrive
+  there, and its socket closes on its own (`ttl_seconds`).
+- A transfer that fails or times out is stopped the same way on the other node, so that node does not
+  stay `busy` until its socket expires. After a hub restart (`interrupted`) the nodes are not told: they
+  finish or expire on their own.
 - GUI stream: SSE event `model_transfer` = `{transfer: <row>, transferred_bytes?, total_bytes?}`,
   sent to the streams of the owner only.
 - New nodes get `models.send` and `models.receive` in `allowed_actions`; migration 0043 adds them to
-  existing nodes that allow `models.list` (tool nodes are left alone).
+  existing nodes that allow `models.list` (tool nodes are left alone). A node with either of them
+  also gets `models.cancel_transfer` (migration `tc01`).
 
 ## Versioning
 `v` is the protocol version; the schemas of each version live in `proto/v<N>/` with examples
@@ -1841,6 +1873,8 @@ Additive changes in v1 (no version bump):
   `benchmark_progress` (additive).
 - #424: action `models.cancel_download`, default action for nodes with `models.download`;
   `download_progress` status `cancelled` and field `bytes_per_second` (all additive).
+- Action `models.cancel_transfer`, default action for nodes with `models.send` or `models.receive`
+  (additive; an older node answers `not_allowed`).
 - #250: messages `dialogue_open`, `dialogue_audio`, `dialogue_hang_up`, `dialogue_frame`, `dialogue_end`;
   `config.tools.voice.dialogue`; capability `voice.dialogue`; `models.download.target_kind` `dialogue` (all additive).
 - E3-05 (hub only): memory notes `kind`, `stage`, `expires_at`, `verify_with`, usage and feedback

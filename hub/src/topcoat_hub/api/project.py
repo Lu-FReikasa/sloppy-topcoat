@@ -64,7 +64,7 @@ from topcoat_hub.api.project_run_answers import (
     RunRecord,
     Timeline,
 )
-from topcoat_hub.auth import CurrentUser, api_user, person_user
+from topcoat_hub.auth import CurrentUser, admin_user, api_user, person_user
 from topcoat_hub.gateway import asked_by_person
 from topcoat_hub.message_service import MessageService
 from topcoat_hub.project_base import user_zone
@@ -722,7 +722,12 @@ class GivenPlanBody(BaseModel):
     test: GivenTest
 
 
-@router.post("/nodes/{node_id}/plan", status_code=201, response_model=GivenPlan)
+@router.post(
+    "/nodes/{node_id}/plan",
+    status_code=201,
+    response_model=GivenPlan,
+    dependencies=[Depends(admin_user)],
+)
 async def give_plan(
     node_id: uuid.UUID,
     body: GivenPlanBody,
@@ -730,7 +735,8 @@ async def give_plan(
     user: CurrentUser = Depends(api_user),
 ) -> dict[str, Any]:
     """The person writes the plan of an issue themself ("Plan vorgeben"): the hub holds it against
-    the live code, files it as the issue's result, and "Plan umsetzen" carries it out."""
+    the live code, files it as the issue's result, and "Plan umsetzen" carries it out.
+    For an administrator."""
     try:
         plan, problems = await services(request).project_runs.given_plan(
             user.uuid, node_id, body.model_dump()
@@ -766,12 +772,17 @@ async def get_brief(
     return {"text": text}
 
 
-@router.post("/nodes/{node_id}/brief/check", response_model=BriefCheck)
+@router.post(
+    "/nodes/{node_id}/brief/check",
+    response_model=BriefCheck,
+    dependencies=[Depends(admin_user)],
+)
 async def check_brief(
     node_id: uuid.UUID, body: BriefBody, request: Request, user: CurrentUser = Depends(api_user)
 ) -> dict[str, Any]:
     """The brief as the person edited it, held against its rules and the live code: sections
-    filled, no open question, every ``path:line`` resolves. Changes nothing."""
+    filled, no open question, every ``path:line`` resolves. Changes nothing.
+    For an administrator."""
     runs = services(request).project_runs
     try:
         await runs.newest_brief(user.uuid, node_id)  # the node is this person's issue
@@ -782,7 +793,12 @@ async def check_brief(
     return (await runs.check_brief(user.uuid, body.text, node_id)).view()
 
 
-@router.post("/nodes/{node_id}/brief", status_code=201, response_model=BriefFiled)
+@router.post(
+    "/nodes/{node_id}/brief",
+    status_code=201,
+    response_model=BriefFiled,
+    dependencies=[Depends(admin_user)],
+)
 async def file_brief(
     node_id: uuid.UUID,
     body: BriefBody,
@@ -791,7 +807,7 @@ async def file_brief(
 ) -> dict[str, Any]:
     """The person's click on "Copy" (B1, D15: not an API key): a ready brief is filed as the
     issue's newest iteration (the GUI copies it to the clipboard); one that is not ready answers
-    422 with its problems. The hub sends it nowhere."""
+    422 with its problems. The hub sends it nowhere. For an administrator."""
     try:
         report, checked = await services(request).project_runs.file_brief(
             user.uuid, node_id, body.text
@@ -1994,15 +2010,21 @@ async def list_fixes(
 
 
 @router.get("/fixes", response_model=LiveFixes, response_model_exclude_unset=True)
-async def live_fixes(request: Request, user: CurrentUser = Depends(api_user)) -> dict[str, Any]:
+async def live_fixes(
+    request: Request, passed: bool = False, user: CurrentUser = Depends(api_user)
+) -> dict[str, Any]:
     """The fixes running on the hub, with their diff (scripts/dev/pull-fixes.py brings them into
-    the maintainer's checkout before the next deploy from there)."""
-    from topcoat_hub.issue_fixes import fix_view
+    the maintainer's checkout before the next deploy from there). With ``passed`` also the tested
+    ones that only a pull request can carry (``pr_only``, D155)."""
+    from topcoat_hub.issue_fixes import fix_view, pullable
 
     fixes = services(request).fixes
     out = []
     store = _store(request)
-    for f in await fixes.live_fixes(user.uuid):
+    rows = await fixes.live_fixes(user.uuid)
+    if passed:
+        rows += [f for f in await fixes.waiting(user.uuid) if pullable(f)]
+    for f in rows:
         item = fix_view(f)
         with contextlib.suppress(ProjectError):
             issue = await store.get_node(user.uuid, f.issue_id)

@@ -7,10 +7,11 @@ now names a *symbol* (``Class.method``, a function, a component, a JSON key path
 heading, a CSS selector) and the hub finds its lines here. When a name is not there, the hub
 lists the nearest names (never lines).
 
-Works on the text the hub read with ``repo.read`` (no node change): Python by ``ast``, TS/TSX/JS
-by patterns on the declaration lines and brace counting, JSON by its key lines, Markdown by its
-headings, CSS by its rule heads. Every file kind also has the symbol ``imports`` (the import lines
-at its top, or the first line when there are none), where a step adds an import.
+Works on the text the hub read with ``repo.read`` (no node change): Python by ``ast``, TS/TSX/JS by
+patterns on the declaration lines and brace counting, JSON by its key lines, Markdown by its
+headings, CSS by its rule heads, Go by the declarations gofmt puts at the start of a line. Every
+file kind also has the symbol ``imports`` (the import lines at its top, or the first line when there
+are none), where a step adds an import.
 
 Pure functions, no I/O.
 """
@@ -58,6 +59,7 @@ def _kind_of(path: str) -> str:
         ((".json",), "json"),
         ((".md",), "md"),
         ((".css",), "css"),
+        ((".go",), "go"),
     ):
         if name.endswith(ext):
             return kind
@@ -136,7 +138,10 @@ def _python_lines(text: str) -> list[Symbol]:
             (
                 j
                 for j in range(i + 1, len(lines))
-                if lines[j].strip() and len(lines[j]) - len(lines[j].lstrip()) <= indent
+                if lines[j].strip()
+                and len(lines[j]) - len(lines[j].lstrip()) <= indent
+                # the closing bracket of a signature over several lines is not its end
+                and not lines[j].lstrip().startswith((")", "]", "}"))
             ),
             len(lines),
         )
@@ -351,6 +356,103 @@ def _css(text: str) -> list[Symbol]:
     return out
 
 
+# --- Go -------------------------------------------------------------------------------------------
+
+_GO_FUNC = re.compile(r"^func\s+(?:\(\s*(?:\w+\s+)?\*?(\w+)(?:\[[^\]]*\])?\s*\)\s*)?(\w+)")
+_GO_DECL = re.compile(r"^(type|var|const)\s+(\w+)")
+_GO_GROUPED = re.compile(r"^\t(\w+)")
+
+
+# what may hold a backquote or a bracket that is no code: a text, a character, a comment
+_GO_QUOTED = re.compile(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])+\'|//.*|/\*.*?\*/')
+
+
+def _go_end(lines: list[str], start: int, raw: list[bool]) -> int:
+    """A declaration ends before the next line that starts at the left edge and is no closing
+    bracket (``) error {`` goes on). ``raw``: the lines that begin inside a raw text."""
+    end = start + 1
+    # a bracket at the end of the line opens a block, but not as the first line of a raw text
+    opened = lines[start].rstrip().endswith(("{", "(")) and not any(raw[end : end + 1])
+    for i in range(start + 1, len(lines)):
+        if raw[i] or lines[i].startswith((" ", "\t")):
+            end = i + 1
+        elif lines[i].startswith(("}", ")")):
+            end = i + 1
+            if not lines[i].rstrip().endswith(("{", "(")):
+                break
+        elif lines[i].strip() and not opened:
+            break
+    return end
+
+
+def _go_raw(lines: list[str]) -> list[bool]:
+    """For every line whether it begins inside a raw text (between backquotes)."""
+    out: list[bool] = []
+    inside = False
+    for line in lines:
+        out.append(inside)
+        rest = line
+        while True:  # until the line holds no further backquote
+            if inside:
+                _, closed, rest = rest.partition("`")
+                if not closed:
+                    break
+                inside = False
+            else:
+                tick = _go_tick(rest)
+                if tick < 0:
+                    break
+                rest, inside = rest[tick + 1 :], True
+    return out
+
+
+def _go_tick(text: str) -> int:
+    """Where the next backquote that opens a raw text stands, or -1."""
+    at = 0
+    while (tick := text.find("`", at)) >= 0:
+        quoted = next((m for m in _GO_QUOTED.finditer(text, at) if m.end() > tick), None)
+        if quoted is None or quoted.start() > tick:
+            return tick
+        at = quoted.end()
+    return -1
+
+
+def _go_start(lines: list[str], start: int) -> int:
+    while start and lines[start - 1].startswith("//"):
+        start -= 1
+    return start
+
+
+def _go(text: str) -> list[Symbol]:
+    lines = text.splitlines()
+    raw = _go_raw(lines)
+    out: list[Symbol] = []
+    for i, line in enumerate(lines):
+        if raw[i]:
+            continue
+        if f := _GO_FUNC.match(line):
+            receiver, name = f.groups()
+            full = f"{receiver}.{name}" if receiver else name
+            kind = "method" if receiver else "function"
+            out.append(Symbol(full, kind, _go_start(lines, i), _go_end(lines, i, raw)))
+        elif d := _GO_DECL.match(line):
+            kind = "type" if d.group(1) == "type" else "const"
+            out.append(Symbol(d.group(2), kind, _go_start(lines, i), _go_end(lines, i, raw)))
+        elif line.rstrip() in ("var (", "const (", "type ("):
+            last = _go_end(lines, i, raw) - 1
+            for j in range(i + 1, last):
+                if not raw[j] and (g := _GO_GROUPED.match(lines[j])):
+                    end = j + 1
+                    while end < last and (
+                        raw[end] or lines[end].startswith(("\t\t", "\t}", "\t)"))
+                    ):
+                        end += 1
+                    out.append(Symbol(g.group(1), "const", j, end))
+        elif line.startswith("import "):
+            out.append(Symbol(IMPORTS, IMPORTS, i, _go_end(lines, i, raw)))
+    return out
+
+
 # --- public ---------------------------------------------------------------------------------------
 
 
@@ -363,6 +465,7 @@ def symbols(path: str, text: str) -> list[Symbol]:
         "json": _json,
         "md": _markdown,
         "css": _css,
+        "go": _go,
     }.get(kind, lambda _t: [])(text)
     if kind and not any(s.name == IMPORTS for s in found):
         found.append(Symbol(IMPORTS, IMPORTS, 0, min(1, len(text.splitlines()))))
@@ -385,10 +488,14 @@ def find(path: str, text: str, name: str) -> tuple[list[Symbol], list[str]]:
     want = _clean(name)
     if not want:
         return [], []
-    exact = [s for s in every if s.name == want]
+    # the name as it stands first: _clean drops a trailing "(...)", which belongs to a heading
+    # like "### The agent (D30)" or a selector like "li:not(.done)"
+    raw = name.strip().strip("`'\" ")
+    exact = [s for s in every if s.name == raw] or [s for s in every if s.name == want]
     if not exact and _kind_of(path) == "md":
-        bare = want.lstrip("#").strip().lower()
-        exact = [s for s in every if s.name.lstrip("#").strip().lower() == bare]
+        for title in (raw, want):
+            bare = title.lstrip("#").strip().lower()
+            exact = exact or [s for s in every if s.name.lstrip("#").strip().lower() == bare]
     if exact:
         return exact, []
     # a bare name means the one symbol of that name (``ask`` for ``HubBlockPorts.ask``), or the
