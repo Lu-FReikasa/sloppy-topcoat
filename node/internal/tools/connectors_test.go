@@ -469,7 +469,7 @@ func (f *fakeOmada) handler() http.Handler {
 				reply(0, "Success.", `{"totalRows":0,"data":[]}`)
 				return
 			}
-			rows := `{"key":"L_C_DISCONN","module":"Client","content":"[client:26-8B-AE-4A-79-D9] was disconnected from SSID \"Home 5G\" on [ap:Outdoor AP]","time":1794900000000},` +
+			rows := `{"key":"L_C_DISCONN","module":"Client","content":"[client:02-00-00-AA-BB-01] was disconnected from SSID \"Home 5G\" on [ap:Outdoor AP]","time":1794900000000},` +
 				`{"key":"L_C_CONN","module":"Client","content":"[client:11-22-33-44-55-66] went online on [switch:Switch]","time":1794890000000}`
 			if q.Get("page") != "1" {
 				rows = ""
@@ -669,7 +669,7 @@ func TestOmadaLogsAskWithATimeWindowAndFilterByMatch(t *testing.T) {
 	srv := httptest.NewServer(f.handler())
 	defer srv.Close()
 	call := sharedInvoke(t, omadaOptions(srv.URL, ""))
-	out, err := call("omada.events", `{"since":"2d","match":"26:8b:ae:4a:79:d9|nothing"}`)
+	out, err := call("omada.events", `{"since":"2d","match":"02:00:00:aa:bb:01|nothing"}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -718,7 +718,7 @@ func TestOmadaTimeWindowOnlyOnLogs(t *testing.T) {
 func TestOmadaClientsAreCompactAndFoundByMatch(t *testing.T) {
 	f := &fakeOmada{t: t, sites: oneSite, override: map[string]string{
 		"/sites/s1/clients": `{"totalRows":2,"data":[
-			{"name":"Pixel-7","hostName":"Pixel-7","mac":"26-8B-AE-4A-79-D9","ssid":"Home 5G","apName":"Lu AP","rssi":-36,"lastSeen":1794900000000,"downPacket":1,"trafficDown":2,"radioId":1,"activity":0},
+			{"name":"Pixel-7","hostName":"Pixel-7","mac":"02-00-00-AA-BB-01","ssid":"Home 5G","apName":"Den AP","rssi":-36,"lastSeen":1794900000000,"downPacket":1,"trafficDown":2,"radioId":1,"activity":0},
 			{"name":"laptop","mac":"11-22-33-44-55-66","ssid":"Home","apName":"Outdoor AP","rssi":-70}]}`,
 	}}
 	srv := httptest.NewServer(f.handler())
@@ -732,7 +732,7 @@ func TestOmadaClientsAreCompactAndFoundByMatch(t *testing.T) {
 		t.Fatalf("%v", out)
 	}
 	row := items[0].(map[string]any)
-	if row["apName"] != "Lu AP" || row["rssi"] != float64(-36) || row["hostName"] != "Pixel-7" {
+	if row["apName"] != "Den AP" || row["rssi"] != float64(-36) || row["hostName"] != "Pixel-7" {
 		t.Fatalf("%v", row)
 	}
 	for _, gone := range []string{"downPacket", "trafficDown", "activity"} {
@@ -771,7 +771,7 @@ func TestOmadaEventsSummarizeTheWholeWindow(t *testing.T) {
 	// only wired client events, and an AP's own event: the log cannot show a Wi-Fi drop
 	wired := &fakeOmada{t: t, sites: oneSite, override: map[string]string{"/sites/s1/logs/events": `{"totalRows":2,"data":[
 		{"key":"L_C_CONN","content":"[client:11-22-33-44-55-66] went online on [switch:Switch]","time":1794890000000},
-		{"key":"DEV_CONN","content":"[ap:1C-61-B4-FD-26-72] was connected.","time":1794890000000}]}`}}
+		{"key":"DEV_CONN","content":"[ap:AA-BB-CC-DD-EE-01] was connected.","time":1794890000000}]}`}}
 	srv2 := httptest.NewServer(wired.handler())
 	defer srv2.Close()
 	out, err = invoke(t, omadaOptions(srv2.URL, ""), "omada.events", `{}`)
