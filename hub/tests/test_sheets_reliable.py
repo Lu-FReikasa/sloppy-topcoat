@@ -38,6 +38,7 @@ def test_a_reference_of_another_title_is_not_taken() -> None:
         ("Песня примера", "Группа", "Песня примера", "Группа"),
         ("Cafe Reve", "Band", "Café Rêve - 2011 Remaster", "Band"),
         ("Example Song", "Band", "Example Song", "(Band)"),
+        ("I'm It", "Band", "I\u2019m It", "Band"),
     ],
 )
 def test_the_same_title_written_otherwise_is_found(
@@ -192,3 +193,34 @@ def test_a_sung_part_between_rulers_stays() -> None:
 def test_a_sung_line_that_starts_like_a_plea_stays() -> None:
     out = cleaned("[C]First [G]line\nThanks for watching over me\nThanks for watching!\n")
     assert "watching over me" in out and "watching!" not in out
+
+
+def test_a_lyric_with_the_word_tip_between_rulers_stays_without_chords_too() -> None:
+    ruler = "==========\n"
+    out = cleaned(f"[C]One [G]more\n\n{ruler}On the tip of my tongue\nI hold a word\n{ruler}")
+    assert "tip of my tongue" in out and "I hold a word" in out
+
+
+@pytest.mark.parametrize(
+    ("line", "chords"),
+    [
+        ("(Am*)  G", ["Am", "G"]),
+        ("Gm7*  (C)", ["Gm7", "C"]),
+        ("(C(add9))  C(add9)*", ["C(add9)", "C(add9)"]),
+    ],
+)
+def test_what_stands_around_a_chord_goes_its_own_brackets_stay(
+    line: str, chords: list[str]
+) -> None:
+    assert [name for _, name in plaintext._chord_tokens(line) or []] == chords
+    sheet = chordpro.parse(f"{line}\nwords of a song")
+    rules.apply(sheet)
+    assert [c.name() for c in sheet.sections[0].lines[0].chords] == chords
+
+
+def test_what_the_database_refuses_is_left_out() -> None:
+    refs = sources.lrclib_hits(hits(("Example Song", "Band", "one\x00 two\ud800")), "Example Song")
+    assert refs[0]["lyrics"] == "one two?"
+    page = "<pre>C       G\nfirst\x00 line\nF\nmore</pre>"
+    found = sources.pre_blocks("https://example.org/x", page)
+    assert found is not None and "\x00" not in found.raw + found.text
