@@ -51,7 +51,10 @@ _BRACKETED = re.compile(r"^\s*\[([^\]\[]{2,30})\]\s*$")
 # a remark after the chords of a line ("C  G  (to fade)")
 # … also stuck to the last chord, when it is more than one word ("G(let it ring)")
 _TRAILING_REMARK = re.compile(
-    r"^(.*?\S)(\s+\([^()]*[A-Za-z]{2}[^()]*\)|\([^()]*[A-Za-z]{2}[^()]*[ ,][^()]*\))\s*$"
+    # what a bracket must hold is looked up ahead: tried in one pattern, a long bracket that never
+    # closes takes a time that grows with the cube of its length
+    r"^(.*?\S)(\s+\((?=[^()]*[A-Za-z]{2})[^()]*\)|"
+    r"\((?=[^()]*[A-Za-z]{2})(?=[^()]*[ ,])[^()]*\))\s*$"
 )
 
 

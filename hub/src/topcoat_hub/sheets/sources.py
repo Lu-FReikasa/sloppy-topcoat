@@ -21,6 +21,7 @@ import re
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from typing import Any
+from unicodedata import combining, normalize
 from urllib.parse import urlparse
 
 UG_HOSTS = ("tabs.ultimate-guitar.com", "www.ultimate-guitar.com", "ultimate-guitar.com")
@@ -194,14 +195,26 @@ def read_page(url: str, markup: str) -> Found | None:
     return pre_blocks(url, markup)
 
 
-def _title_key(title: str) -> str:
-    """A track title without what a release adds ("(Live)", "- Remastered 2011")."""
-    t = re.sub(r"\([^)]*\)|\[[^\]]*\]|\s[-\u2013]\s.*$", " ", title.lower())
-    return " ".join(re.findall(r"[a-z0-9äöüß]+", t))
+def _keys(name: str) -> set[str]:
+    """A title or an artist to compare by, in any script and without accents: as it is, and
+    without what a release adds ("(Live)", "- Remastered 2011"). Both, since a bracket can also be
+    part of the title ("(Walking On) The Example Road")."""
+    plain = "".join(c for c in normalize("NFKD", name.casefold()) if not combining(c))
+    short = re.sub(r"\([^)]*\)|\[[^\]]*\]|\s[-\u2013]\s.*$", " ", plain)
+    keys = {" ".join(re.findall(r"[^\W_]+", t.replace("'", ""))) for t in (plain, short)} - {""}
+    return keys or {plain.strip()} - {""}
 
 
 def _close(a: str, b: str) -> bool:
-    return bool(a and b) and SequenceMatcher(None, a, b, autojunk=False).ratio() >= 0.85
+    return SequenceMatcher(None, a, b, autojunk=False).ratio() >= 0.85
+
+
+def _same_title(a: str, b: str) -> bool:
+    return any(_close(x, y) for x in _keys(a) for y in _keys(b))
+
+
+def _same_artist(a: str, b: str) -> bool:
+    return any(x in y or y in x or _close(x, y) for x in _keys(a) for y in _keys(b))
 
 
 def lrclib_hits(output: str, song: str, artist: str = "") -> list[dict[str, Any]]:
@@ -216,10 +229,9 @@ def lrclib_hits(output: str, song: str, artist: str = "") -> list[dict[str, Any]
         if not isinstance(hit, dict) or not hit.get("plainLyrics"):
             continue
         title, by = str(hit.get("trackName") or ""), str(hit.get("artistName") or "")
-        if not _close(_title_key(title), _title_key(song)):
+        if not _same_title(title, song):
             continue
-        wanted, found = _title_key(artist), _title_key(by)
-        if wanted and not (wanted in found or found in wanted or _close(wanted, found)):
+        if artist.strip() and not _same_artist(by, artist):
             continue
         out.append(
             {

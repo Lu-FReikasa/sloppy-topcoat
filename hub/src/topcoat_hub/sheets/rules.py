@@ -234,20 +234,25 @@ def _replace(sheet: Sheet, sections: list[Section]) -> None:
 _SEPARATOR = re.compile(r"^\s*(?:[=\-_*~#]\s*){4,}$")  # "=====", "- - - -"
 _PLEA = re.compile(
     r"\bplease rate\b|\brate (?:my|this) (?:tabs?|version|chords)\b|"
-    r"\bthanks for (?:rating|looking|watching)\b",
+    r"\bthanks for (?:rating|looking|watching)(?=\s*(?:[^\w\s]|$))",  # not "… watching over me"
     re.I,
 )
 _TIP = re.compile(r"\b(?:tips?|tipp|hint|hinweis|info from)\b", re.I)
 
 
+def _sung(ln: Line) -> bool:
+    return bool(ln.chords) and re.search(r"[^\W\d_]{2}", ln.lyrics) is not None
+
+
 def _noise(sheet: Sheet, done: Applied) -> None:
-    """A page's own lines: rulers, pleas for a rating, and a tip fenced by rulers."""
+    """A page's own lines: rulers, pleas for a rating, and a tip fenced by rulers. The rules also
+    run on what a person saves, so a fenced part that is sung (chords over words) always stays."""
     for sec in sheet.sections:
         if sec.repeat_of is not None or not sec.lines:
             continue
         texts = [_line_text(ln).strip() for ln in sec.lines]
         fenced = _SEPARATOR.match(texts[0]) and _SEPARATOR.match(texts[-1]) and len(texts) > 2
-        if _unnamed(sec) and fenced and any(_TIP.search(t) for t in texts):
+        if _unnamed(sec) and fenced and _TIP.search(texts[1]) and not any(map(_sung, sec.lines)):
             done.removed.extend(t for t in texts if t and not _SEPARATOR.match(t))
             sec.lines = []
             continue
