@@ -545,13 +545,14 @@ async def waiting_room(store: Any, user_id: uuid.UUID) -> uuid.UUID:
     async with store._sessionmaker() as db:
         user = await db.get(User, user_id)
         language = (user.language if user else None) or "en"
-    for project in await store.list_projects(user_id):
-        if project.title in PROJECT_TITLE.values() and project.status != "dropped":
-            return project.id
     from topcoat_hub.message_service import SYSTEM
 
-    title = PROJECT_TITLE.get(language, PROJECT_TITLE["en"])
-    return (await store.with_actor(SYSTEM).create_project(user_id, title=title)).id
+    room = await store.with_actor(SYSTEM).ensure_project(
+        user_id,
+        lambda p: p.title in PROJECT_TITLE.values() and p.status != "dropped",
+        title=PROJECT_TITLE.get(language, PROJECT_TITLE["en"]),
+    )
+    return room.id
 
 
 async def hand_on(

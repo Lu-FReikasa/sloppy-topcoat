@@ -14,7 +14,8 @@ from topcoat_hub.project_base import (
     StoreBase,
     flush,
     get_node,
-    get_project,
+    lock_node,
+    lock_projects,
     owned,
 )
 from topcoat_hub.project_fields import FieldError, normalize
@@ -133,8 +134,7 @@ class LabelMixin(StoreBase):
         """Put labels on a node and take labels off it; the node's labels afterwards."""
         group = uuid.uuid4()
         async with self._sessionmaker() as db:
-            node = await get_node(db, user_id, node_id)
-            project = await get_project(db, user_id, node.project_id, lock=True)
+            node, project = await lock_node(db, user_id, node_id)
             have = set(
                 await db.scalars(
                     select(ProjectNodeLabel.label_id).where(ProjectNodeLabel.node_id == node_id)
@@ -189,8 +189,10 @@ class LabelMixin(StoreBase):
                 .join(ProjectNodeLabel, ProjectNodeLabel.node_id == ProjectNode.id)
                 .where(ProjectNodeLabel.label_id == label_id, owned(ProjectNode, user_id))
             )
-            for node in rows.scalars().all():
-                project = await get_project(db, user_id, node.project_id, lock=True)
+            nodes = rows.scalars().all()
+            projects = await lock_projects(db, user_id, {n.project_id for n in nodes})
+            for node in nodes:
+                project = projects[node.project_id]
                 await self._record(
                     db,
                     user_id,

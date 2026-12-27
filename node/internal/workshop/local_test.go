@@ -40,15 +40,7 @@ func capOf(t *testing.T, w *Workshop, name string) capability.Capability {
 
 func call(t *testing.T, w *Workshop, ctx context.Context, name, input string) (map[string]any, error) { //nolint:revive // test helper: t and the fixture come first
 	t.Helper()
-	raw, err := capOf(t, w, name).Invoke(ctx, json.RawMessage(input))
-	if err != nil {
-		return nil, err
-	}
-	var out map[string]any
-	if err := json.Unmarshal(raw, &out); err != nil {
-		t.Fatal(err)
-	}
-	return out, nil
+	return invoke(t, ctx, capOf(t, w, name), json.RawMessage(input))
 }
 
 func must(t *testing.T, w *Workshop, ctx context.Context, name, input string) map[string]any { //nolint:revive // test helper: t and the fixture come first

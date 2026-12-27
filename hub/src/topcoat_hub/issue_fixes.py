@@ -214,7 +214,17 @@ SECURITY_CORE = (
     "web/src/shell/SheetChangeCard.tsx",
     "web/src/shell/changeWords.ts",
     "web/src/shell/directionMarks.ts",
+    "web/src/project/AgentScopeForms.tsx",
     "web/src/project/AktenScopeCard.tsx",
+    "web/src/project/AppBadge.tsx",
+    "web/src/project/ChangeSetCard.tsx",
+    "web/src/project/IssueScopeCards.tsx",
+    "web/src/project/MessageCards.tsx",
+    "web/src/project/PurgeForm.tsx",
+    "web/src/project/SingleChanges.tsx",
+    "web/src/project/singleChange.ts",
+    "web/src/project/WorkshopScopeCard.tsx",
+    "web/src/chat/BatchCard.tsx",
     # a release is signed in the browser (D80)
     "web/src/releases/ReleasesPage.tsx",
     "web/src/releases/sign.ts",
@@ -2805,11 +2815,10 @@ class FixService:
 
         store = ProjectStore(self.sessionmaker).with_actor(SYSTEM)
         try:
-            issue = await store.get_node(fix.user_id, fix.issue_id)
-            if issue.status in ("todo", "in_progress", "in_review", "blocked"):
-                await store.update_node(
-                    fix.user_id, issue.id, revision=issue.revision, status="done"
-                )
+            await store.settle_status(
+                fix.user_id, fix.issue_id, "done",
+                only_from=("todo", "in_progress", "in_review", "blocked"),
+            )  # fmt: skip
         except ProjectError:
             log.info("fix %s is live, its issue could not be closed", fix.id)
 

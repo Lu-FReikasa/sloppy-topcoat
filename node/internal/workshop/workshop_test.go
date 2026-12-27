@@ -108,15 +108,33 @@ func (f *fixture) call(t *testing.T, name string, in any) (map[string]any, error
 		t.Fatalf("no capability %s", name)
 	}
 	raw, _ := json.Marshal(in)
-	out, err := c.Invoke(f.ctx, raw)
-	if err != nil {
-		return nil, err
+	return invoke(t, f.ctx, c, raw)
+}
+
+// invoke calls a capability. A long step (longsteps.go) that is still running after its wait, on a
+// slow machine a plain clone, is asked for again until it has ended, as the hub does; a call that
+// names wait_seconds gets the answer as it is.
+func invoke(t *testing.T, ctx context.Context, c capability.Capability, raw json.RawMessage) (map[string]any, error) { //nolint:revive // test helper: t comes first
+	t.Helper()
+	var in map[string]any
+	_ = json.Unmarshal(raw, &in) // some tests send what is no object
+	asked := in["wait_seconds"] != nil
+	for {
+		out, err := c.Invoke(ctx, raw)
+		if err != nil {
+			return nil, err
+		}
+		var m map[string]any
+		if err := json.Unmarshal(out, &m); err != nil {
+			t.Fatal(err)
+		}
+		long := c.Name() == "repo.sync" || c.Name() == "workshop.clone" || c.Name() == "repo.build_node"
+		if asked || !long || m["running"] != true {
+			return m, nil
+		}
+		in["job_id"] = m["job_id"]
+		raw, _ = json.Marshal(in)
 	}
-	var m map[string]any
-	if err := json.Unmarshal(out, &m); err != nil {
-		t.Fatal(err)
-	}
-	return m, nil
 }
 
 func (f *fixture) must(t *testing.T, name string, in any) map[string]any {

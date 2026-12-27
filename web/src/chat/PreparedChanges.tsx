@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
-import { ChangeSetCard } from "../project/ChangeSets";
+import { ChangeSetCard } from "../project/ChangeSetCard";
 import { SingleChanges } from "../project/SingleChanges";
 import { changeOfSet, isCallSet } from "../project/singleChange";
 import type { ProjectChange, ProjectChangeSet } from "../project/types";

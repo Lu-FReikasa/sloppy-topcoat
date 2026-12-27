@@ -16,7 +16,7 @@ import {
   node,
   project,
 } from "../test/projectFixtures";
-import { ChangeSetCard } from "./ChangeSets";
+import { ChangeSetCard } from "./ChangeSetCard";
 import { ProjectPage } from "./ProjectPage";
 import { facts, KIND_GROUPS } from "./Timeline";
 import type { ProjectChange, ProjectChangeSet, ProjectEvent } from "./types";

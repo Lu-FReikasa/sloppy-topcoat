@@ -40,7 +40,7 @@ func TestAFirstFetchGoesOnAfterItsCallAndIsMadeOnce(t *testing.T) {
 		t.Fatalf("a second clone began: %v", again)
 	}
 	unlock()
-	done := f.must(t, "repo.sync", repoIn{"repo": "demo", "job_id": id, "wait_seconds": 15})
+	done := f.must(t, "repo.sync", repoIn{"repo": "demo", "job_id": id})
 	if done["running"] != nil || done["branch"] != "main" || done["updated"] != true || done["clean"] != true {
 		t.Fatalf("done: %v", done)
 	}
@@ -126,7 +126,7 @@ func TestAChangedConfigurationDoesNotStopAClone(t *testing.T) {
 		t.Fatalf("the clone on its way is gone: %v", ents)
 	}
 	unlock()
-	if out := must(t, next, remote, "workshop.clone", `{"repo":"app","job_id":"`+id+`","wait_seconds":15}`); out["created"] != true {
+	if out := must(t, next, remote, "workshop.clone", `{"repo":"app","job_id":"`+id+`"}`); out["created"] != true {
 		t.Fatalf("done: %v", out)
 	}
 	left(t, next)
@@ -279,7 +279,7 @@ func TestABuildGoesOnWhileTheRepositoryIsUsed(t *testing.T) {
 	_, err := f.call(t, "repo.build_node", repoIn{"repo": "demo", "version": "2"})
 	refused(t, err, "still busy")
 	r.release <- Result{ExitCode: 2, Output: "password = hunter2hunter2\n"}
-	done := f.must(t, "repo.build_node", repoIn{"repo": "demo", "version": "1", "job_id": got["job_id"], "wait_seconds": 15})
+	done := f.must(t, "repo.build_node", repoIn{"repo": "demo", "version": "1", "job_id": got["job_id"]})
 	if done["running"] != nil || done["built"] != false || done["exit_code"].(float64) != 2 {
 		t.Fatalf("done: %v", done)
 	}
@@ -289,6 +289,6 @@ func TestABuildGoesOnWhileTheRepositoryIsUsed(t *testing.T) {
 	}
 	<-r.started
 	r.release <- Result{ExitCode: 0}
-	f.must(t, "repo.build_node", repoIn{"repo": "demo", "version": "1", "wait_seconds": 15})
+	f.must(t, "repo.build_node", repoIn{"repo": "demo", "version": "1"})
 	left(t, f.w)
 }
