@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 
 from topcoat_hub.sheets.chordpro import Line, Section, Segment, Sheet, kind_of, parse_line
 from topcoat_hub.sheets.chords import Key, parse_chord, uses_german_names
-from topcoat_hub.sheets.plaintext import _FILLER, _TAB, _without_remark
+from topcoat_hub.sheets.plaintext import _FILLER, _TAB, _without_remark, bare_chord
 
 # the parts a tab block inside them is named after ("Riff" as tab, not "Tab")
 _PLAYED = ("intro", "solo", "riff", "interlude", "outro")
@@ -84,7 +84,7 @@ def _chord_marks(text: str, german: bool) -> list[tuple[int, int]] | None:
     marks = []
     for m in re.finditer(r"\S+", body):
         tok = m.group()
-        bare = tok.strip("()*")  # "(Am)", "Gm7*"
+        bare = bare_chord(tok)
         if bare and parse_chord(bare, german) is not None:
             start = m.start() + tok.index(bare)
             marks.append((start, start + len(bare)))
@@ -237,7 +237,10 @@ _PLEA = re.compile(
     r"\bthanks for (?:rating|looking|watching)(?=\s*(?:[^\w\s]|$))",  # not "… watching over me"
     re.I,
 )
-_TIP = re.compile(r"\b(?:tips?|tipp|hint|hinweis|info from)\b", re.I)
+# a tip names itself ("Tip:", "Hint for the solo: …"); "on the tip of my tongue" is a lyric
+_TIP = re.compile(
+    r"\b(?:tips?|tipp|hint|hinweis)\b[^:]*:|^\W*(?:tips?|tipp|hint|hinweis)\W*$|\binfo from\b", re.I
+)
 
 
 def _sung(ln: Line) -> bool:
@@ -252,7 +255,12 @@ def _noise(sheet: Sheet, done: Applied) -> None:
             continue
         texts = [_line_text(ln).strip() for ln in sec.lines]
         fenced = _SEPARATOR.match(texts[0]) and _SEPARATOR.match(texts[-1]) and len(texts) > 2
-        if _unnamed(sec) and fenced and _TIP.search(texts[1]) and not any(map(_sung, sec.lines)):
+        if (
+            _unnamed(sec)
+            and fenced
+            and _TIP.search(texts[1][:300])
+            and not any(map(_sung, sec.lines))
+        ):
             done.removed.extend(t for t in texts if t and not _SEPARATOR.match(t))
             sec.lines = []
             continue

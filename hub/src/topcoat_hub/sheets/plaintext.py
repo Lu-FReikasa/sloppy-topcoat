@@ -68,6 +68,13 @@ def _without_remark(line: str) -> str:
     return line[: line.rstrip().rfind(remark)].rstrip() if remark else line
 
 
+def bare_chord(tok: str) -> str:
+    """A word of a chord line without what stands around the chord: "(Am)", "Gm7*" (another
+    voicing of the same chord), "(Am*)". Brackets of the chord itself stay: "C(add9)"."""
+    bare = tok.strip("()*")
+    return bare + ")" if bare.count("(") > bare.count(")") and f"{bare})" in tok else bare
+
+
 def chord_lines(text: str) -> int:
     """How many lines of a text are chord lines (to tell a chord sheet from other text)."""
     return sum(1 for ln in text.split("\n") if _chord_tokens(ln.expandtabs(8)) is not None)
@@ -81,9 +88,7 @@ def _chord_tokens(line: str) -> list[tuple[int, str]] | None:
         return None
     chords = []
     for col, tok in tokens:
-        bare = tok.strip("*")  # "Gm7*": another voicing of the same chord
-        if parse_chord(bare) is None or bare.startswith("("):
-            bare = bare.strip("()")  # "(Am)"; "C(add9)" keeps its brackets
+        bare = bare_chord(tok)
         if parse_chord(bare) is not None:
             chords.append((col + (1 if tok.startswith("(") else 0), bare))
         elif not _FILLER.match(tok):

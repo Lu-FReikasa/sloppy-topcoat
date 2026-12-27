@@ -379,7 +379,8 @@ async def research(
             failed.append(f"{f.url}: too few chords")
             continue
         srcs.append(Source(f, sheet, flags_of(f, req)))
-    reference = _best_reference(references, srcs)
+    # up to 20 recordings against every source: a second for a song of few words
+    reference = await asyncio.to_thread(_best_reference, references, srcs)
     _tidy_all(srcs, reference["lyrics"] if reference else "", req.artist)
     for src in srcs:
         if reference:
