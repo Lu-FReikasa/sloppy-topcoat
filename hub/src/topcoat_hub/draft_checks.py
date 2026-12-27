@@ -37,8 +37,10 @@ MAX_LISTED = 8
 
 def is_test_file(path: str) -> bool:
     name = posixpath.basename(path)
-    return (path.startswith(HUB_TESTS) and name.startswith("test_") and name.endswith(".py")) or (
-        path.startswith("web/") and re.search(r"\.test\.tsx?$", name) is not None
+    return (
+        (path.startswith(HUB_TESTS) and name.startswith("test_") and name.endswith(".py"))
+        or (path.startswith("web/") and re.search(r"\.test\.tsx?$", name) is not None)
+        or (path.startswith("node/") and name.endswith("_test.go"))
     )
 
 
