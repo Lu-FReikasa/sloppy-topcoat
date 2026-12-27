@@ -3759,6 +3759,27 @@
     "title": "CloneLocal",
     "type": "object"
    },
+   "CloneRunning": {
+    "additionalProperties": false,
+    "description": "A local clone that is still being made: the same request again waits for it.",
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "running": {
+      "const": true,
+      "title": "Running",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "running",
+     "name"
+    ],
+    "title": "CloneRunning",
+    "type": "object"
+   },
    "Commands": {
     "additionalProperties": false,
     "properties": {
@@ -6286,6 +6307,10 @@
       "title": "Issue Id",
       "type": "string"
      },
+     "pr_only": {
+      "title": "Pr Only",
+      "type": "boolean"
+     },
      "rollout": {
       "anyOf": [
        {
@@ -6343,6 +6368,7 @@
      "diff",
      "diff_sha256",
      "core_paths",
+     "pr_only",
      "tests",
      "rollout",
      "error",
@@ -28006,6 +28032,10 @@
       "title": "Issue Id",
       "type": "string"
      },
+     "pr_only": {
+      "title": "Pr Only",
+      "type": "boolean"
+     },
      "rollout": {
       "anyOf": [
        {
@@ -28074,6 +28104,7 @@
      "diff",
      "diff_sha256",
      "core_paths",
+     "pr_only",
      "tests",
      "rollout",
      "error",
@@ -34628,7 +34659,7 @@
   },
   "/api/dev/repos/{ref}/clone": {
    "post": {
-    "description": "A local clone of an external repository, to edit and test it in the workshop.",
+    "description": "A local clone of an external repository, to edit and test it in the workshop. A large one\ntakes minutes: 202 says that it goes on, and the same request again waits for it.",
     "operationId": "clone_local_api_dev_repos__ref__clone_post",
     "parameters": [
      {
@@ -34661,6 +34692,16 @@
        }
       },
       "description": "Successful Response"
+     },
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CloneRunning"
+        }
+       }
+      },
+      "description": "Accepted"
      },
      "422": {
       "content": {
@@ -41166,8 +41207,20 @@
   },
   "/api/project/fixes": {
    "get": {
-    "description": "The fixes running on the hub, with their diff (scripts/dev/pull-fixes.py brings them into\nthe maintainer's checkout before the next deploy from there).",
+    "description": "The fixes running on the hub, with their diff (scripts/dev/pull-fixes.py brings them into\nthe maintainer's checkout before the next deploy from there). With ``passed`` also the tested\nones that only a pull request can carry (``pr_only``, D155).",
     "operationId": "live_fixes_api_project_fixes_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "passed",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Passed",
+       "type": "boolean"
+      }
+     }
+    ],
     "responses": {
      "200": {
       "content": {
@@ -41178,6 +41231,16 @@
        }
       },
       "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
      }
     },
     "summary": "Live Fixes"
