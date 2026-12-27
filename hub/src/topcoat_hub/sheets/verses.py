@@ -18,6 +18,10 @@ from topcoat_hub.sheets.chordpro import Section, Sheet
 MANY = 4  # more verses than this are questioned
 MIN_RECORDINGS = 3
 CLOSE = 0.75  # how alike a sung line must be to the verse's first line
+# what is compared, of texts from the web: more is no song and would hold up the hub
+MAX_VERSES = 100
+MAX_LINES = 300
+MAX_LINE = 200
 
 
 def wants_all(wish: str) -> bool:
@@ -57,13 +61,19 @@ def first_line(sec: Section) -> str:
 
 
 def _key(text: str) -> str:
-    return " ".join(re.findall(r"[a-z0-9äöüß]+", text.lower().replace("'", "")))
+    return " ".join(re.findall(r"[^\W_]+", text.lower().replace("'", "")))
 
 
 def _sings(lines: list[str], verse: str) -> bool:
     # a recording breaks its lines as it likes: one line, or two joined
     spans = [*lines, *(f"{a} {b}" for a, b in itertools.pairwise(lines))]
-    return any(SequenceMatcher(None, verse, s, autojunk=False).ratio() >= CLOSE for s in spans)
+    sm = SequenceMatcher(None, "", verse[:MAX_LINE], autojunk=False)
+    for span in dict.fromkeys(s[:MAX_LINE] for s in spans):
+        sm.set_seq1(span)
+        # the first two are cheap upper bounds of the third
+        if min(sm.real_quick_ratio(), sm.quick_ratio()) >= CLOSE and sm.ratio() >= CLOSE:
+            return True
+    return False
 
 
 @dataclass
@@ -85,11 +95,15 @@ def use(sheet: Sheet, references: list[dict[str, Any]]) -> Use:
     firsts = [_key(first_line(sheet.sections[i])) for i in verse_parts(sheet)]
     seen: set[str] = set()
     sung = [0] * len(firsts)
+    if len(firsts) > MAX_VERSES:
+        return Use(0, sung)
     for ref in references:
         artist = _key(str(ref.get("artist") or ""))
         lines = [k for k in map(_key, str(ref.get("lyrics") or "").split("\n")) if k]
-        which = [_sings(lines, f) for f in firsts]
-        if artist in seen or sum(which) < 2:
+        if artist in seen:
+            continue
+        which = [_sings(lines[:MAX_LINES], f) for f in firsts]
+        if sum(which) < 2:
             continue
         seen.add(artist)
         sung = [a + b for a, b in zip(sung, which, strict=True)]
@@ -97,9 +111,13 @@ def use(sheet: Sheet, references: list[dict[str, Any]]) -> Use:
 
 
 def _said(sec: Section) -> tuple[str, list[str]]:
-    """What a part says, to find it written out again: its words, or its chords when it has none."""
+    """What a part says, to find it written out again: its words, or its chords and comments when
+    it has none."""
     words = [k for ln in sec.lines if ln.comment is None and (k := _key(ln.lyrics))]
-    return sec.kind, words or [c.name() for ln in sec.lines for c in ln.chords]
+    return sec.kind, words or [
+        ln.comment if ln.comment is not None else " ".join(c.name() for c in ln.chords)
+        for ln in sec.lines
+    ]
 
 
 def keep(sheet: Sheet, sections: Iterable[int], note: str) -> Sheet:
@@ -129,10 +147,17 @@ def keep(sheet: Sheet, sections: Iterable[int], note: str) -> Sheet:
         out.append(sec)
     result = sheet.transpose(0)
     result.sections = []
+    last: int | None = None  # the chorus a ``{chorus}`` written next repeats
     for sec in out:
         copy = Section(sec.kind, sec.label, list(sec.lines), sec.repeat_of)
         if copy.repeat_of is not None:
             copy.repeat_of = new_index.get(copy.repeat_of)
+            chorus = result.sections[copy.repeat_of] if copy.repeat_of is not None else None
+            if last is not None and chorus and _said(chorus) != _said(result.sections[last]):
+                # written as ``{chorus}`` it would play the last one: another chorus
+                copy.repeat_of, copy.lines = None, list(chorus.lines)
+        if copy.kind == "chorus" and copy.repeat_of is None:
+            last = len(result.sections)
         result.sections.append(copy)
     result.meta["x_verses"] = note
     return result

@@ -1,5 +1,6 @@
 """What a sheet is checked for, and which verses are usually sung (invented texts only)."""
 
+import time
 import uuid
 
 from fastapi.testclient import TestClient
@@ -212,3 +213,52 @@ def test_an_answer_made_on_an_older_version_is_named_as_such(client: TestClient)
     assert got.status_code == 409 and got.json()["detail"]["code"] == "sheet_changed"
     got = client.post(f"{url}/verses", headers=AUTH, json={"keep": [5], "base_version": 2})
     assert got.status_code == 422
+
+
+def test_a_repeat_still_plays_its_own_chorus_after_a_copy_of_it_went() -> None:
+    def verse(n: int) -> str:
+        return f"{{sov: Verse {n + 1}}}\n[C]{LINES[n]}\n{{eov}}\n"
+
+    first = "{soc: Chorus A}\n[F]sing it all together now\n{eoc}\n"
+    other = "{soc: Chorus B}\n[F]until the morning comes\n{eoc}\n"
+    text = verse(0) + first + verse(1) + other + verse(2) + first + verse(3) + "{chorus}\n"
+    sheet = chordpro.parse("{title: T}\n" + text)
+    parts = verses.verse_parts(sheet)
+    kept = verses.keep(sheet, [parts[0], parts[1], parts[3]], "3/4")
+    last = chordpro.parse(chordpro.write(kept)).sections[-1]
+    assert last.repeat_of is None and last.lines[0].lyrics == "sing it all together now"
+
+
+def test_parts_that_hold_only_a_comment_are_not_taken_for_each_other() -> None:
+    text = "{title: T}\n{start_of_intro}\n{c: slowly}\n{end_of_intro}\n" + song(2)
+    text += "{start_of_intro}\n{c: twice as fast}\n{end_of_intro}\n"
+    sheet = chordpro.parse(text)
+    kept = chordpro.write(verses.keep(sheet, verses.verse_parts(sheet)[:1], "1/2"))
+    assert "slowly" in kept and "twice as fast" in kept
+
+
+def test_verses_in_another_script_are_counted() -> None:
+    lines = ("белый снег", "тихий дом", "старый мост", "синий лес", "ранний гость")
+    parts = [f"{{sov}}\n[C]{ln}\n{{eov}}" for ln in lines]
+    sheet = chordpro.parse("{title: T}\n" + "\n".join(parts))
+    assert len(verses.verse_parts(sheet)) == 5
+    refs = [{"artist": a, "lyrics": "\n".join(lines[:3])} for a in ("Anna", "Boris", "Vera")]
+    assert verses.use(sheet, refs).usual() == [0, 1, 2]
+
+
+def test_words_of_other_languages_are_no_written_out_umlauts() -> None:
+    for line in ("Fuera de mi vida, más fuerte", "la fuerza que fueron", "on Blueberry Hill"):
+        assert found(f"{{title: T}}\n\n[C]{line}\n") == []
+    assert found("{title: T}\n\n[C]dafuer und darueber\n") == ["ascii_umlauts"]
+
+
+def test_counting_the_verses_of_long_recordings_stays_quick() -> None:
+    long = " ".join(LINES) * 100
+    text = "".join(f"{{sov}}\n[C]{ln} {long}\n{{eov}}\n" for ln in LINES)
+    sheet = chordpro.parse("{title: T}\n" + text)
+    refs = [
+        {"artist": f"a{n}", "lyrics": f"x{n} {long[n:]}\n" + "la la la\n" * 9000} for n in range(20)
+    ]
+    start = time.process_time()
+    verses.use(sheet, refs)
+    assert time.process_time() - start < 5

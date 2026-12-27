@@ -22,10 +22,11 @@ _PLACEHOLDER = re.compile(
     r"künstler))?|anonym(?:ous|us)?)$",
     re.I,
 )
-# common German words a page may write without umlauts ("fuer"); "neue" or "Feuer" are none
+# common German words a page may write without umlauts ("fuer"); "neue" or "Feuer" are none, nor
+# are "blueberry", "blue moon" in one word, or the Spanish "fuera", "fuerte", "fuerza", "fueron"
 _ASCII_UMLAUT = re.compile(
-    r"\b\w*(?:fuer|ueber|schoen|maed|gruen|gruess|roeck|floeck|glaenz|gluec|glueh|koenig|moecht|"
-    r"spaet|waer|oeffn|muess|kuess|blaett|bluem|baeum|traeum|staend|haend|naecht|froehl)\w*",
+    r"\b\w*(?:fuer(?!a|on|t|z)|(?<!bl)ueber|schoen|maed|gruen|gruess|roeck|floeck|glaenz|gluec|glueh|koenig|moecht|"
+    r"spaet|waer|oeffn|muess|kuess|blaett|bluem(?!oo)|baeum|traeum|staend|haend|naecht|froehl)\w*",
     re.I,
 )
 _LEFTOVER = re.compile(

@@ -4950,7 +4950,7 @@
       "chords_in_lyrics": "Chords seem to stand in the lyrics: {{detail}}",
       "fragmented": "Verses are cut into single lines ({{detail}} parts of one line).",
       "long_chorus": "A chorus is unusually long, a verse may have run into it: {{detail}} lines",
-      "shortened": "Shortened to the usually sung verses ({{detail}}). The full text is in the history.",
+      "shortened": "Shortened to {{detail}} verses. The full text is in the history.",
       "many_verses": "{{detail}} verses, more than is usually sung. Which ones should stay?",
       "sung": "in {{n}} of {{of}} recordings",
       "keepTicked": "Keep the ticked ones",
