@@ -207,6 +207,8 @@ class Settings(BaseSettings):
     retention_node_benchmarks_days: int = 365
     # the person's lab digests (D133): their findings that led to a proposal live on in it
     retention_lab_digests_days: int = 30
+    # what each step of a block program asked its model and got back (block_steps.py)
+    retention_block_steps_days: int = 30
     retention_tick_seconds: float = 6 * 3600.0
     # The inventory of what runs on the nodes (E3-10): how often each connected node is read
     # (0 = only on demand), how long a container or service that vanished stays listed as gone.

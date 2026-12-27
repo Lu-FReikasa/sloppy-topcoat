@@ -16,6 +16,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import (
+    block_steps,
     model_facts,
     model_profiles,
     node_chain,
@@ -160,8 +161,15 @@ class HubBlockPorts:
         self.task_marked = False
         # the run's hold on the large models of its code roles (Gateway.hold), released at its end
         self.hold_id = uuid.uuid4()
+        # the run and its program, for the record of its model calls (block_steps.py)
+        self.run_id, self.program = uuid.uuid4(), ""
         # where a step's waits and moves are told (the run's live view, BlockRuns.start)
         self.on_event: Callable[[str, dict[str, Any]], None] | None = None
+
+    def name_run(self, program: str) -> uuid.UUID:
+        """The run's program, and the run's id (the record of its model calls carries both)."""
+        self.program = program
+        return self.run_id
 
     def _tell(self, what: str, data: dict[str, Any]) -> None:
         if self.on_event is not None:
@@ -370,6 +378,41 @@ class HubBlockPorts:
                 )  # fmt: skip
                 await asyncio.sleep(pause)
 
+    async def _recorded(
+        self,
+        role: str,
+        requested: str,
+        model: str,
+        payload: dict[str, Any],
+        min_context: int,
+        placement: Placement | None,
+    ) -> dict[str, Any]:
+        """:meth:`_call`, kept with what was asked and what came back."""
+        start = asyncio.get_running_loop().time()
+        data: dict[str, Any] | None = None
+        error: str | None = "cancelled"
+        try:
+            data = await self._call(requested, model, payload, min_context, placement)
+            error = None
+            return data
+        except GatewayError as exc:
+            error = f"{exc.code}: {exc.message}"
+            raise
+        finally:
+            await block_steps.record(
+                self.sessionmaker,
+                user_id=getattr(self.user, "uuid", None),  # type: ignore[arg-type]
+                run_id=self.run_id,
+                task_id=self.task_id,
+                program=self.program,
+                role=role,
+                model=requested,
+                messages=payload["messages"],
+                data=data,
+                error=error,
+                duration_ms=int((asyncio.get_running_loop().time() - start) * 1000),
+            )
+
     async def _call_once(
         self,
         requested: str,
@@ -535,7 +578,7 @@ class HubBlockPorts:
         floor = floor if role == "planner" else 0
         placement, min_context = await self._prepare(payload, requested, messages, budget, floor)
         try:
-            data = await self._call(requested, model, payload, min_context, placement)
+            data = await self._recorded(role, requested, model, payload, min_context, placement)
         except GatewayError as exc:
             # the answer broke off on the node (live 2026-11-22: gpt-oss was unloaded on node-desk
             # and two documentation runs lost 45 and 55 finished paragraphs; issue 2.18), or its
@@ -554,7 +597,7 @@ class HubBlockPorts:
                 payload, requested, messages, budget, floor
             )
             try:
-                data = await self._call(requested, model, payload, min_context, placement)
+                data = await self._recorded(role, requested, model, payload, min_context, placement)
             except GatewayError as exc2:
                 raise BlockFailure(
                     f"{exc.message}; once more on {requested}: {exc2.message}"
@@ -1059,7 +1102,7 @@ class BlockService:
             budget_seconds=float(getattr(self.settings, "programs_time_budget_seconds", 0) or 0),
         )
         run = LiveBlockRun(
-            uuid.uuid4(),
+            ports.name_run(str(checked["name"])),
             user.uuid,
             checked,
             engine,
