@@ -230,6 +230,29 @@ def test_every_file_that_draws_an_approval_card_is_core() -> None:
     assert [p for p in drawing if not fx.core_paths(f"diff --git a/{p} b/{p}\n")] == []
 
 
+# what a card imports from a file of our own (`import type` is gone in the build)
+_WEB_IMPORT = re.compile(r'\b(?:import|export)\s+(?!type\b)[^;"]*?from\s+"(\.[^"]+)"')
+# parts of the cards in shell/ that stay open
+_OPEN_PARTS = {"web/src/shell/GuideSteps.tsx", "web/src/shell/SheetSaved.tsx"}
+
+
+def test_every_part_an_approval_card_draws_is_core() -> None:
+    root = Path(__file__).resolve().parents[2]
+    waiting = [p for p in fx.SECURITY_CORE if p.startswith("web/src/") and p.endswith("Card.tsx")]
+    waiting += [
+        p for p in fx.SECURITY_CORE if p.startswith("web/src/project/") and p.endswith(".tsx")
+    ]
+    parts = set()
+    for card in waiting:
+        for name in _WEB_IMPORT.findall((root / card).read_text(encoding="utf-8")):
+            part = ((root / card).parent / f"{name}.tsx").resolve()
+            if part.is_file():
+                parts.add(part.relative_to(root).as_posix())
+    assert "web/src/chat/BatchCard.tsx" in parts  # the pattern still finds them
+    left = sorted(parts - _OPEN_PARTS)
+    assert [p for p in left if not fx.core_paths(f"diff --git a/{p} b/{p}\n")] == []
+
+
 @pytest.mark.parametrize(
     "path",
     [
