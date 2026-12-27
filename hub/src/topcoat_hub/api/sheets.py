@@ -429,9 +429,11 @@ async def keep_verses(
 ) -> dict[str, Any]:
     store = SheetStore(db, user.uuid)
     try:
-        sheet = chordpro.parse((await store.get(sheet_id)).chordpro)
+        current = await store.get(sheet_id)
+        sheet = chordpro.parse(current.chordpro)
         parts = verses.verse_parts(sheet)
-        if not set(body.keep) <= set(parts):
+        # on an older version the indices name other parts: the update below refuses it
+        if current.version == body.base_version and not set(body.keep) <= set(parts):
             raise SheetError(422, "invalid", "there is no such verse")
         note = "all" if len(set(body.keep)) == len(parts) else f"{len(set(body.keep))}/{len(parts)}"
         row = await store.update(

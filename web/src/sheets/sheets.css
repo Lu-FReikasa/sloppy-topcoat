@@ -656,7 +656,8 @@
   .sheets-bar,
   .sheets-side,
   .sheet-controls,
-  .sheet-tabs {
+  .sheet-tabs,
+  .sheet-checks {
     display: none;
   }
 }

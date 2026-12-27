@@ -4923,6 +4923,14 @@
     "fullText": "Full text",
     "cleanedOnly": "Only the cleaned version was kept (research from before the page text was stored).",
     "reference": "Lyrics it was checked against: {{artist}} – {{title}} (lrclib.net)",
+    "flag": {
+      "other_artist": "another artist",
+      "other_title": "another title",
+      "simplified": "simplified version",
+      "kind": "kind of tab: {{value}}",
+      "version": "version: {{value}}",
+      "tuning": "tuning: {{value}}"
+    },
     "check": {
       "title": "Please check",
       "single_source": "Only one source was found: nothing was compared.",

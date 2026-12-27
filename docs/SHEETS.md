@@ -111,7 +111,8 @@ verses.
 
 **Verses** (`verses.py`). A research shortens a sheet of more than four verses to those most recordings
 on lrclib.net sing, when at least three recordings speak clearly; the full text is version 1 in the
-history. Otherwise the person is asked which verses stay. The answer is written into the sheet
+history. A chorus or pre-chorus printed again after a dropped verse goes with it.
+Otherwise the person is asked which verses stay. The answer is written into the sheet
 (`{x_verses}`), so the question is not asked again.
 
 ## The research profile `sheets`

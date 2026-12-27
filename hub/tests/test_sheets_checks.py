@@ -150,3 +150,65 @@ def test_unnamed_verses_count_and_a_repeated_part_does_not() -> None:
 def test_the_wish_for_all_verses_is_kept() -> None:
     assert verses.wants_all("bitte alle Strophen") and verses.wants_all("with all verses")
     assert not verses.wants_all("live version")
+
+
+def with_choruses(order: str) -> str:
+    """``V`` a verse, ``C`` the chorus written out in full, ``P`` its pre-chorus, ``R`` a repeat."""
+    parts, n = {}, 0
+    parts["C"] = "{soc}\n[F]sing it all together now\n[C]until the morning comes\n{eoc}"
+    parts["P"] = "{start_of_pre_chorus}\n[Am]and then we hear them say\n{end_of_pre_chorus}"
+    parts["S"] = "{start_of_solo}\n[Am] [F] [C]\n{end_of_solo}"
+    parts["R"] = "{chorus}"
+    out = []
+    for c in order:
+        if c == "V":
+            out.append(f"{{sov: Verse {n + 1}}}\n[C]{LINES[n]}\n[G]and so it goes again\n{{eov}}")
+            n += 1
+        else:
+            out.append(parts[c])
+    return "{title: Invented}\n\n" + "\n\n".join(out)
+
+
+def kept_order(order: str, *places: int) -> str:
+    """The parts left when only the verses at ``places`` stay, read back from the text."""
+    sheet = chordpro.parse(with_choruses(order))
+    parts = verses.verse_parts(sheet)
+    text = chordpro.write(verses.keep(sheet, [parts[p] for p in places], "x"))
+    letters = {"verse": "V", "chorus": "C", "pre_chorus": "P", "solo": "S"}
+    sections = chordpro.parse(text).sections
+    assert all(s.lines or s.repeat_of is not None for s in sections)
+    return "".join("R" if s.repeat_of is not None else letters[s.kind] for s in sections)
+
+
+def test_a_chorus_written_out_after_a_dropped_verse_goes_with_it() -> None:
+    assert kept_order("VCVCVCVCVC", 0, 1, 2) == "VCVCVC"
+    assert kept_order("VPCVPCVPCVPCVPC", 0, 1) == "VPCVPC"
+    assert kept_order("VCVRVRVRVR", 0, 1) == "VCVR"
+    assert kept_order("VCVCVCVCVC", 1, 4) == "CVCVC"  # its first time it stays
+    assert kept_order("VCVCVSCVC", 0, 1) == "VCVCSC"  # after another part it is a part of its own
+    assert kept_order("VCVCVR", 0, 2) == "VCVR"  # the repeat of a copy that went
+
+
+def test_what_the_reference_sings_is_no_leftover() -> None:
+    text = "{title: T}\n\n[C]Come on, play the game\n[G]and let it ring out\n"
+    ref = {"chosen": True, "reference": {"lyrics": "Come on play the game\nand let it ring out"}}
+    assert found(text, [ref, {}]) == []
+    assert "leftover_lines" in found(text)
+
+
+def test_a_band_with_such_a_name_is_no_placeholder() -> None:
+    for artist in ("Unknown Mortal Orchestra", "Various Cruelties", "Anonymous 4"):
+        assert found(f"{{title: T}}\n{{artist: {artist}}}\n\n[C]hello\n") == []
+    for artist in ("Unknown", "Unknown Artist", "Various Artists", "Unbekannter Interpret"):
+        assert found(f"{{title: T}}\n{{artist: {artist}}}\n\n[C]hello\n") == ["placeholder_artist"]
+
+
+def test_an_answer_made_on_an_older_version_is_named_as_such(client: TestClient) -> None:
+    made = client.post("/api/sheets", headers=AUTH, json={"text": song(6)}).json()
+    url = f"/api/sheets/{made['id']}"
+    text = "{title: Invented}\n\n[C]something else\n"
+    client.patch(url, headers=AUTH, json={"text": text, "base_version": 1})
+    got = client.post(f"{url}/verses", headers=AUTH, json={"keep": [5], "base_version": 1})
+    assert got.status_code == 409 and got.json()["detail"]["code"] == "sheet_changed"
+    got = client.post(f"{url}/verses", headers=AUTH, json={"keep": [5], "base_version": 2})
+    assert got.status_code == 422

@@ -42,6 +42,7 @@ export function OpenSheet({
   const [tab, setTab] = useState<"sheet" | "sources" | "versions" | "history" | "chordpro">(at);
   const [printing, setPrinting] = useState(false);
   const [collapse, setCollapse] = useState(false);
+  const [keeping, setKeeping] = useState(false);
   const fail = useCallback((e: unknown) => setError(describeError(toActionError(e), t, i18n)), [t, i18n]);
 
   const saveTranspose = useRememberedTranspose(api, fail);
@@ -73,10 +74,13 @@ export function OpenSheet({
       onChanged();
     }, fail);
   const keepVerses = (sections: number[]) => {
-    api.sheetKeepVerses(id, sections, sheet.version).then(() => {
-      api.sheet(id, { instrument: instrument ?? undefined, transpose: transpose ?? undefined }).then(setSheet, fail);
-      onChanged();
-    }, fail);
+    setError("");
+    setKeeping(true);
+    // read again after a refusal too: it was made on a version that is no longer the newest
+    api.sheetKeepVerses(id, sections, sheet.version).then(onChanged, fail)
+      .then(() => api.sheet(id, { instrument: instrument ?? undefined, transpose: transpose ?? undefined }))
+      .then(setSheet, fail)
+      .finally(() => setKeeping(false));
   };
   const changeTranspose = (n: number) => {
     setTranspose(n);
@@ -166,7 +170,7 @@ export function OpenSheet({
         />
       )}
       {error && <p className="error">{error}</p>}
-      {tab === "sheet" && <Checks checks={sheet.checks} choice={sheet.verse_choice} onKeep={keepVerses} />}
+      {tab === "sheet" && <Checks checks={sheet.checks} choice={sheet.verse_choice} onKeep={keepVerses} busy={keeping} />}
       {tab === "sheet" && <Body items={collapse ? collapseRepeats(v.sections) : asWritten(v.sections)} />}
       {tab === "sources" && <Sources api={api} sheet={sheet} />}
       {tab === "versions" && <Versions api={api} id={id} versions={versions} />}

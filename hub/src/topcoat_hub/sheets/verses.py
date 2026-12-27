@@ -96,9 +96,16 @@ def use(sheet: Sheet, references: list[dict[str, Any]]) -> Use:
     return Use(len(seen), sung)
 
 
+def _said(sec: Section) -> tuple[str, list[str]]:
+    """What a part says, to find it written out again: its words, or its chords when it has none."""
+    words = [k for ln in sec.lines if ln.comment is None and (k := _key(ln.lyrics))]
+    return sec.kind, words or [c.name() for ln in sec.lines for c in ln.chords]
+
+
 def keep(sheet: Sheet, sections: Iterable[int], note: str) -> Sheet:
     """The sheet with, of its verses, only those at the section indices ``sections``. A repeat
-    that follows a dropped verse goes with it. ``note`` (``"4/8"`` or ``"all"``) is written into
+    that follows a dropped verse goes with it, also one written out in full (a page often prints
+    the chorus after every verse). ``note`` (``"4/8"`` or ``"all"``) is written into
     the sheet: the question is answered."""
     wanted = set(sections)
     drop = set(verse_parts(sheet)) - wanted
@@ -109,6 +116,14 @@ def keep(sheet: Sheet, sections: Iterable[int], note: str) -> Sheet:
         if i in drop or (dropping and sec.repeat_of is not None):
             dropping = True
             continue
+        if dropping and i not in wanted:
+            said = _said(sec)
+            twin = next(
+                (n for n, s in enumerate(out) if s.repeat_of is None and _said(s) == said), None
+            )
+            if twin is not None:
+                new_index[i] = twin  # a later repeat of this copy plays the one that stays
+                continue
         dropping = False
         new_index[i] = len(out)
         out.append(sec)

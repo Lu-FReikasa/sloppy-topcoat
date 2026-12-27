@@ -15,7 +15,13 @@ from topcoat_hub.sheets.chords import parse_chord
 MAX_DETAIL = 6
 FRAGMENTS = 4  # unnamed parts of one line: verses cut into lines
 LONG_CHORUS = 10  # lines; a verse may have run into it
-_PLACEHOLDER = re.compile(r"^(?:misc\b|various\b|unknown|unbekannt|anonym)", re.I)
+MAX_WORDS = 1500  # compared with the reference on every read: a long, repetitive text takes seconds
+# the whole name: "Unknown Mortal Orchestra" and "Various Cruelties" are bands
+_PLACEHOLDER = re.compile(
+    r"^(?:misc\b.*|various(?: artists?)?|(?:unknown|unbekannt(?:e[rs]?)?)(?: (?:artist|interpret|"
+    r"künstler))?|anonym(?:ous|us)?)$",
+    re.I,
+)
 # common German words a page may write without umlauts ("fuer"); "neue" or "Feuer" are none
 _ASCII_UMLAUT = re.compile(
     r"\b\w*(?:fuer|ueber|schoen|maed|gruen|gruess|roeck|floeck|glaenz|gluec|glueh|koenig|moecht|"
@@ -51,9 +57,13 @@ def _words(text: str) -> list[str]:
     )
 
 
+def _plain(text: str) -> str:
+    return " ".join(_words(text)).lower()
+
+
 def _differences(lines: list[str], reference: str) -> list[str]:
     """Single words the sheet sings otherwise than the reference ("winter → christmas")."""
-    mine, theirs = _words(" ".join(lines)), _words(reference)
+    mine, theirs = _words(" ".join(lines))[:MAX_WORDS], _words(reference)[:MAX_WORDS]
     sm = SequenceMatcher(
         None, [w.lower() for w in mine], [w.lower() for w in theirs], autojunk=False
     )
@@ -72,6 +82,7 @@ def findings(sheet: Sheet, sources: list[dict[str, Any]]) -> list[dict[str, Any]
         out.append({"code": code, "detail": (detail or [])[:MAX_DETAIL]})
 
     lines = _lyric_lines(sheet)
+    sung = ""  # the reference's words: what it sings is no leftover ("play the game")
     if sources:
         chosen = next((s for s in sources if s.get("chosen")), None)
         if len(sources) == 1:
@@ -82,13 +93,16 @@ def findings(sheet: Sheet, sources: list[dict[str, Any]]) -> list[dict[str, Any]
             reference = chosen.get("reference")
             if reference is None:
                 add("no_reference")
-            elif differ := _differences(lines, str(reference.get("lyrics") or "")):
-                add("lyrics_differ", differ)
+            else:
+                lyrics = str(reference.get("lyrics") or "")
+                sung = f" {_plain(lyrics)} "
+                if differ := _differences(lines, lyrics):
+                    add("lyrics_differ", differ)
     if _PLACEHOLDER.match(sheet.artist.strip()):
         add("placeholder_artist", [sheet.artist])
     if ascii_words := [m.group() for ln in lines for m in _ASCII_UMLAUT.finditer(ln)]:
         add("ascii_umlauts", list(dict.fromkeys(ascii_words)))
-    if left := [ln for ln in lines if _LEFTOVER.search(ln)]:
+    if left := [ln for ln in lines if _LEFTOVER.search(ln) and f" {_plain(ln)} " not in sung]:
         add("leftover_lines", left)
     if run := [ln for ln in lines if _chord_run(ln)]:
         add("chords_in_lyrics", run)

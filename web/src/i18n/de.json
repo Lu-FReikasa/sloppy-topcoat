@@ -4923,6 +4923,14 @@
     "fullText": "Volltext",
     "cleanedOnly": "Nur die bereinigte Fassung ist gespeichert (Recherche von vor der Speicherung des Seitentexts).",
     "reference": "Geprüft gegen den Liedtext: {{artist}} – {{title}} (lrclib.net)",
+    "flag": {
+      "other_artist": "anderer Interpret",
+      "other_title": "anderer Titel",
+      "simplified": "vereinfachte Fassung",
+      "kind": "Art des Tabs: {{value}}",
+      "version": "Fassung: {{value}}",
+      "tuning": "Stimmung: {{value}}"
+    },
     "check": {
       "title": "Bitte prüfen",
       "single_source": "Nur eine Quelle gefunden: Es wurde nichts verglichen.",
