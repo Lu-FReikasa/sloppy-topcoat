@@ -3696,6 +3696,7 @@
       "review_plan": "Second look at an issue's plan: right places for what the checks want?",
       "probe_dev": "Answer one question of an issue's investigation in Development",
       "probe_admin": "Answer one question of an issue's investigation in Administration",
+      "probe_research": "Look up examples for an issue's investigation in Research",
       "probe_read": "Find the code an investigation's test must call",
       "probe_test": "Write one small test that tries a guess of an investigation",
       "issue_plan": "Carry out an issue's settled plan step by step",
