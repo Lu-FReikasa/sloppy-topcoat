@@ -108,6 +108,24 @@ export function colours(c: Palette): string {
 .trusted .badge-guide-stopped {
   color: ${c.warn};
 }
+.trusted .fix-passed,
+.trusted .fix-live {
+  color: ${c.ok};
+}
+.trusted .fix-applying,
+.trusted .fix-testing {
+  color: ${c.accent};
+}
+.trusted .fix-failed,
+.trusted .fix-refused,
+.trusted .fix-rolled_back {
+  color: ${c.warn};
+}
+.trusted .fix-draft,
+.trusted .fix-queued,
+.trusted .fix-discarded {
+  color: ${c.muted};
+}
 .trusted .guide-step[aria-current="step"] {
   border-left: 3px solid ${c.accent};
 }
@@ -496,6 +514,12 @@ export const TRUSTED_CSS = `
     grid-template-columns: 1fr;
     gap: 0;
   }
+}
+/* the files a fix touches, one below the other */
+.trusted .fix-files {
+  margin: 0.4rem 0;
+  padding: 0;
+  list-style: none;
 }
 /* the grants of a project agent: what, and how far */
 .trusted table.grants {

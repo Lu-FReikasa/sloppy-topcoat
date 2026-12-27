@@ -81,12 +81,6 @@
 }
 .home-ok,
 .home-said,
-.home-plus {
-  color: var(--ok);
-}
-.home-minus {
-  color: var(--warn);
-}
 /* a title says what the click does: it wraps, it is never cut */
 .home-title {
   flex: 1 1 14rem;
@@ -175,27 +169,19 @@
   flex-wrap: wrap;
   gap: 0.4rem;
 }
-.home-answer,
-.home-fix {
+.home-answer {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 0.5rem;
 }
-.home-answer p,
-.home-fix p {
+.home-answer p {
   margin: 0;
 }
-.home-fix-files,
 .home-findings {
   margin: 0;
   padding: 0;
   list-style: none;
   overflow-wrap: anywhere;
-}
-.home-fix-diff {
-  max-height: 24rem;
-  overflow: auto;
-  font-size: 0.85em;
 }
 .home-findings li {
   display: flex;
