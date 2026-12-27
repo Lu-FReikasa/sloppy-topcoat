@@ -2,7 +2,7 @@
 
 1. **Draft.** A run of a fix program (fix_steps.py) writes the fix as JSON: a summary, exact edits
    (``{path, old, new}``) and new files (a test). :func:`parse_fix` checks the form and the paths
-   (only ``hub/``, ``proto/``, ``docs/``); the draft is a row of ``issue_fixes``, shown as a diff.
+   (only :data:`ALLOWED`); the draft is a row of ``issue_fixes``, shown as a diff.
 2. **Apply and test** (the person's one click on the whole set, D103). In the workshop of the dev
    node: a work branch ``topcoat/issue-<number>``, every edit, the diff, a commit, the tests started
    in the background on a copy of the worktree, and the workshop goes straight back to
@@ -69,7 +69,20 @@ REBUILD_MAX_AGE = timedelta(days=3)  # an older passed fix is not made again by 
 REBUILD_WAITS = 240  # tries, two hours: a whole suite takes about fourteen minutes
 # web/src since 2026-11-20 (the maintainer: Topcoat fixes its own GUI too); the roll-out builds it
 # on the hub host (deploy/fix-overlay/hub-fix-overlay.sh), package files stay out of reach
-ALLOWED = ("hub/", "proto/", "docs/", "web/src/")
+# node/ since 2026-12-26 (the maintainer, D155): drafted and tested like the rest, but the overlay
+# cannot carry it, so it leaves the workshop only through a pull request
+ALLOWED = ("hub/", "proto/", "docs/", "web/src/", "node/")
+# the node packages that decide nothing about what a node may do, whom it talks to or what it runs.
+# Everything else under node/ is named on the card like the hub's security core (D155): a new
+# package or file counts until somebody lists it here.
+NODE_PLAIN = (
+    "node/internal/backoff/",
+    "node/internal/diskfree/",
+    "node/internal/gguf/",
+    "node/internal/logfile/",
+    "node/internal/memfit/",
+    "node/internal/pressure/",
+)
 # what of a diff reaches the hub's overlay, and where it lands there
 OVERLAY_MAP = (
     ("hub/src/topcoat_hub/", "topcoat_hub/"),
@@ -326,7 +339,7 @@ def next_branch(topic: str, last: str | None) -> str:
     return f"{topic}-{int(found[1] or 1) + 1}" if found else topic
 
 
-PLACES = "hub/, proto/, docs/ or web/src/"
+PLACES = "hub/, proto/, docs/, web/src/ or node/"
 
 
 def tidy_edits(
@@ -408,6 +421,31 @@ def quick_tests(
     return own, [p for p in dict.fromkeys(maybe) if p not in own]
 
 
+def _touches(paths: list[str], root: str) -> bool:
+    return any(p.startswith(root) for p in paths)
+
+
+def node_problem(paths: list[str], log: str) -> str:
+    """Why a run does not count as tested for this draft's node/ part, or "". The workshop image
+    runs the node's checks after the hub's and the GUI's and ends with one of the two lines; an
+    image without Go prints neither."""
+    # only the last line says how it went: a test can print the same words
+    last = next((ln.strip() for ln in reversed(log.splitlines()) if ln.strip()), "")
+    if last == NODE_FAILED and touches_node(paths):
+        return "the node's checks failed"
+    if _touches(paths, "node/") and last != NODE_OK:
+        return (
+            "the node's checks did not run (is Go in the workshop's test image? "
+            "deploy/workshop/pytest/Dockerfile)"
+        )
+    return ""
+
+
+def touches_node(paths: list[str]) -> bool:
+    """Whether the workshop's node checks judge a draft: they read ``node/`` and ``proto/``."""
+    return any(p.startswith(("node/", "proto/")) for p in paths)
+
+
 def touches_web(paths: list[str]) -> bool:
     """Whether the workshop's web checks judge a draft: they read ``web/`` and ``proto/``."""
     return any(p.startswith(("web/", "proto/")) for p in paths)
@@ -415,6 +453,20 @@ def touches_web(paths: list[str]) -> bool:
 
 def _draft_paths(fix: IssueFix) -> list[str]:
     return [str(e.get("path") or "") for e in [*(fix.edits or []), *(fix.files or [])]]
+
+
+def _new_node_files(fix: IssueFix) -> list[str]:
+    """A new file in a plain package can still change it (``init``): the card names it too."""
+    paths = [str(f.get("path") or "") for f in fix.files or []]
+    return [p for p in paths if p.startswith("node/")]
+
+
+def pullable(fix: IssueFix) -> bool:
+    """A tested node fix for scripts/dev/pull-fixes.py (D155): not one of a measuring case. The
+    script itself leaves out, and says so, one whose recorded diff was cut or masked."""
+    return _touches(_draft_paths(fix), "node/") and not work_repo.is_eval(
+        (fix.tests or {}).get("repo")
+    )
 
 
 def _texts(value: Any) -> list[str]:
@@ -427,12 +479,16 @@ def _texts(value: Any) -> list[str]:
     return [value] if isinstance(value, str) else []
 
 
+_PLAIN_PATH = re.compile(r"[A-Za-z0-9._/-]+")
+
+
 def _path_ok(path: str) -> bool:
     return (
         bool(path)
         and not path.startswith("/")
         and ".." not in path.split("/")
-        and "\\" not in path
+        # plain names only: git quotes others in a diff's header, where the checks read the path
+        and _PLAIN_PATH.fullmatch(path) is not None
         and path.startswith(ALLOWED)
     )
 
@@ -612,6 +668,8 @@ def core_paths(diff: str) -> list[str]:
 
 
 def _is_core(path: str) -> bool:
+    if path.startswith("node/"):
+        return not (path.startswith(NODE_PLAIN) or path.endswith("_test.go"))
     if path.startswith("web/src/") and path.endswith("/package.json"):
         return True  # Vite reads which file an import means from it ("browser")
     return any(
@@ -646,8 +704,10 @@ def overlay_patch(diff: str) -> tuple[str, list[str], list[str]]:
     left_out: list[str] = []
     refused: list[str] = []
     for section in sections:
-        m = re.match(r"diff --git a/(\S+) b/(\S+)", section)
+        m = re.match(r"diff --git a/(\S+) b/(\S+)$", section, re.MULTILINE)
         if not m:
+            if section.startswith("diff --git "):  # a header the overlay cannot read
+                refused.append(section.split("\n", 1)[0][:200])
             continue
         path = m.group(2)
         target = next(
@@ -714,6 +774,8 @@ def rollout_refusal(f: IssueFix) -> tuple[str, str] | None:
     code that runs is checked by :func:`base_refusal`)."""
     if work_repo.is_eval((f.tests or {}).get("repo")):
         return "measuring", "the fix belongs to a measuring case, not to the code the hub runs"
+    if _touches(_draft_paths(f), "node/"):
+        return "not_overlay", "the fix changes the node and goes through a pull request (D155)"
     core = core_paths(f.diff)
     if core:
         return (
@@ -748,7 +810,18 @@ def fix_view(f: IssueFix) -> dict[str, Any]:
         # the roll-out click names this print of the diff shown (like repo.push's diff_sha256)
         "diff_sha256": diff_hash(f.diff) if f.diff else None,
         # a diff into the security core is not rolled out from here (A1-01)
-        "core_paths": core_paths(f.diff),
+        # from the draft's paths too, so that the card names them before there is a diff
+        "core_paths": list(
+            dict.fromkeys(
+                [
+                    *core_paths(f.diff),
+                    *(p for p in _draft_paths(f) if _is_core(p)),
+                    *(p for p in _new_node_files(f) if not p.endswith("_test.go")),
+                ]
+            )
+        ),
+        # node/ never goes onto the hub's overlay: the card offers no roll-out (D155)
+        "pr_only": _touches(_draft_paths(f), "node/"),
         "tests": f.tests,
         "rollout": f.rollout,
         "error": f.error,
@@ -770,7 +843,13 @@ WEB_MARK = "=== web: lint, typecheck, tests"
 # the line after a red web gate, before the hub's checks (same script): the run goes on, because
 # only the hub knows whether the draft can have caused it (#981)
 WEB_GATE_FAILED = "=== web gate failed"
-_WEB_PART = re.compile(r"^=== web\b.*?(?=^=== (?:hub|the errors)\b|\Z)", re.MULTILINE | re.DOTALL)
+# the last line of the node's checks in the same output
+NODE_OK = "=== node: ok"
+NODE_FAILED = "=== node: failed"
+_WEB_PART = re.compile(
+    r"^=== web\b.*?(?=^=== (?:hub|the errors|node)\b|\Z)", re.MULTILINE | re.DOTALL
+)
+_NODE_PART = re.compile(r"^=== node\b.*?(?=^=== (?:hub|the errors)\b|\Z)", re.MULTILINE | re.DOTALL)
 _PASSED_LINE = re.compile(r"\b\d+ passed\b")
 _RED = re.compile(r"\b\d+ (?:failed|errors?)\b")
 
@@ -796,6 +875,14 @@ def without_web(log: str) -> str:
     A workshop image from before #981 ends the run at its red web gate: that is then all there is
     to say, and it stays."""
     left = _WEB_PART.sub("", log)
+    return left if left.strip() else log
+
+
+def without_node(log: str) -> str:
+    """A workshop run's output without the node's checks: they say nothing about a draft that
+    changes neither ``node/`` nor ``proto/`` (:func:`node_problem`), and their lines would push the
+    hub's and the web's out of what is kept."""
+    left = _NODE_PART.sub("", log)
     return left if left.strip() else log
 
 
@@ -2182,20 +2269,33 @@ class FixService:
             why = f"the test run broke off: {RUN_BROKEN[out['exit_code']]}"
             await self._infra(fix_id, why, tests)
             return
+        # before any way to "passed": a red hub test known from before, or a web part that is the
+        # image's fault, says nothing about the node
+        node = node_problem(_draft_paths(fix), str(out.get("log") or ""))
+        if node and (state == "passed" or NODE_FAILED in str(out.get("log") or "")):
+            tests["state"] = "failed"
+            await self._set(fix_id, tests=tests)
+            await self._failed(caller, fix_id, node, retry=NODE_FAILED in tests["output"])
+            return
         if state == "passed":
             await self._set(fix_id, state="passed", tests=tests)
             return
+        text = str(out.get("log") or "")
+        if not touches_node(_draft_paths(fix)):
+            text = without_node(text)
+            tests["output"] = text[-6000:]
         if not touches_web(_draft_paths(fix)):
             # a fix of the hub alone: a red web part is the image's (older packages), not the fix's
-            web = web_only_failure(tests["output"])
-            if web is not None:
+            # the node was judged above; its lines would push the hub's summary out of what is read
+            web = web_only_failure(without_node(text)[-6000:])
+            if web is not None and not node:
                 tests["web"] = f"the web checks of the workshop failed, not part of this fix: {web}"
                 await self._set(fix_id, state="passed", tests=tests)
                 return
-            tests["output"] = without_web(str(out.get("log") or ""))[-6000:]
+            tests["output"] = without_web(text)[-6000:]
         if known_red:
             tests["known_red"] = list(known_red)
-            if excused:
+            if excused and not node:
                 await self._set(fix_id, state="passed", tests=tests)
                 return
         await self._set(fix_id, tests=tests)
@@ -2511,7 +2611,8 @@ class FixService:
         """The new draft for a passed ``fix`` on an older build, or None when it is not one to make
         again: the build is current or unknown, nobody applied it, its issue is settled, or the
         issue already has a newer fix on its way."""
-        if fix.decided_by is None:
+        # a node fix waits for its pull request, not for a roll-out: a new base changes nothing
+        if fix.decided_by is None or _touches(_draft_paths(fix), "node/"):
             return None
         async with self.sessionmaker() as db:
             issue = await db.get(ProjectNode, fix.issue_id)

@@ -4844,6 +4844,8 @@
     "apply": "Apply and test",
     "rolloutButton": "Roll out to the hub",
     "securityCore": "This fix changes the hub's security core ({{paths}}). It is not rolled out from here: it goes through the maintainer's checkout and a pull request.",
+    "nodeCore": "This fix changes parts of the node that guard it ({{paths}}): read them closely. It is not rolled out from here: it goes through a pull request and reaches the machines with a signed node release.",
+    "prOnly": "This fix changes the node. It is not rolled out from here: it goes through a pull request and reaches the machines with a signed node release.",
     "discard": "Discard",
     "confirmQuestion": "The fix runs on the hub. Does it work?",
     "works": "It works",
