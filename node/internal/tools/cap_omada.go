@@ -362,7 +362,7 @@ func scalars(item map[string]any) map[string]any {
 // What a call may narrow: every listing takes match; only the logs take a time window (the
 // controller refuses a log request without one: HTTP 400, seen live 2026-11-17).
 const (
-	omadaMatchProp = `,"match":{"type":"string","maxLength":100,"description":"only entries in which some field contains this text, any case: a name, hostname, MAC (AA-BB-… or aa:bb:…), IP, AP name, SSID or an event key such as DISCONN; alternatives with |, e.g. Pixel|Luxel. The controller's whole list is searched, not only the first page"}`
+	omadaMatchProp = `,"match":{"type":"string","maxLength":100,"description":"only entries in which some field contains this text, any case: a name, hostname, MAC (AA-BB-… or aa:bb:…), IP, AP name, SSID or an event key such as DISCONN; alternatives with |, e.g. Pixel|Orbit. The controller's whole list is searched, not only the first page"}`
 	omadaTimeProps = `,"since":{"type":"string","maxLength":40,"description":"start of the time window (default 1d): a duration (30m, 6h, 2d), today, yesterday, a date or an RFC 3339 time"},` +
 		`"until":{"type":"string","maxLength":40,"description":"end of the time window (default now), same forms as since"}`
 	omadaScanRows  = 3000 // the most rows a match looks through

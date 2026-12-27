@@ -692,7 +692,7 @@ func TestOmadaLogsAskWithATimeWindowAndFilterByMatch(t *testing.T) {
 		t.Fatalf("alerts: %v %v", out, err)
 	}
 	// a match that finds nothing says why it may have missed
-	out, err = call("omada.events", `{"match":"Luxel"}`)
+	out, err = call("omada.events", `{"match":"Orbit"}`)
 	if err != nil || out["matched"] != float64(0) || !strings.Contains(fmt.Sprint(out["note"]), "names in the controller may differ") {
 		t.Fatalf("%v %v", out, err)
 	}

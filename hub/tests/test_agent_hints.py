@@ -1,5 +1,5 @@
 """What a diagnosis run is told before its first turn (live 2026-11-17, a Wi-Fi question about a
-phone the person calls "Luxel"): a fixed order for Wi-Fi questions where the Omada tools are, and
+phone the person calls "Orbit"): a fixed order for Wi-Fi questions where the Omada tools are, and
 the person's own notes about the names the question quotes."""
 
 import json
@@ -18,7 +18,7 @@ OMADA = [
 ]
 QUESTION = (
     "Ich verliere am Outdoor AP das WLAN. Kannst du in den Omada Logs von gestern etwas sehen? "
-    'Mein Google Pixel 7 ("Luxel") sollte dort zu sehen sein.'
+    'Mein Google Pixel 7 ("Orbit") sollte dort zu sehen sein.'
 )
 
 
@@ -31,9 +31,9 @@ def test_the_wifi_order_comes_only_with_the_omada_tools_and_a_wifi_question() ->
 
 
 def test_quoted_names_are_found_once_and_short() -> None:
-    assert prompts.quoted_names(QUESTION) == ["Luxel"]
-    assert prompts.quoted_names("\u201eLuxel\u201c und 'luxel' und \u00bbKenobi\u00ab") == [
-        "Luxel",
+    assert prompts.quoted_names(QUESTION) == ["Orbit"]
+    assert prompts.quoted_names("\u201eOrbit\u201c und 'orbit' und \u00bbKenobi\u00ab") == [
+        "Orbit",
         "Kenobi",
     ]
     long = '"' + "ein sehr langer Satz in Anführungszeichen mit vielen Wörtern" + '"'
@@ -45,21 +45,21 @@ def test_the_notes_about_a_quoted_name_reach_the_first_prompt(
     vm,  # noqa: F811
 ) -> None:
     seed(
-        "Der Nutzer verwendet ein Google Pixel 7 mit dem Namen 'Luxel'.",
+        "Der Nutzer verwendet ein Google Pixel 7 mit dem Namen 'Orbit'.",
         kind="person",
         application=None,
     )
     other, _ = make_user(TEST_DB_URL, "someone-else")
-    seed("Luxel ist der Hund von jemand anderem.", kind="person", application=None, user=other)
+    seed("Orbit ist der Hund von jemand anderem.", kind="person", application=None, user=other)
     model = use(client, tool("vm-docker", "system.info"), finish("Nothing to see."))
     wait_for(
         client,
-        start(client, 'Warum startet der Container "Luxel" auf vm neu?').json()["id"],
+        start(client, 'Warum startet der Container "Orbit" auf vm neu?').json()["id"],
         "done",
     )
     first = str(model.calls[0][1]["content"])
     assert "the user's notes that mention names" in first
-    assert "Google Pixel 7 mit dem Namen 'Luxel'" in first
+    assert "Google Pixel 7 mit dem Namen 'Orbit'" in first
     assert "Hund" not in first  # another person's note never reaches this run
 
 
@@ -68,7 +68,7 @@ def test_a_sources_own_note_on_its_reach_is_taken_once() -> None:
     texts = {
         "E1": '{"items":[],"window":{"note":"' + note + '"}}',
         "E2": '{"items":[],"window":{"note":"' + note.replace("12", "30") + '"}}',
-        "E3": '{"items":[],"note":"no entry contains Luxel"}',
+        "E3": '{"items":[],"note":"no entry contains Orbit"}',
         "E4": "plain log text",
     }
     assert prompts.source_notes(texts) == [f"{note} [E1]"]
