@@ -280,9 +280,17 @@ class MessageService:
         task, reason = await self._start_task(user_id, admin, node, screen_read, model)
         if task is None:  # the queue refused: the request stays sent, and says why
             return node, reason
-        node = await self._as(SYSTEM).set_message_state(
-            user_id, node.id, "queued", reason="in the agent queue", task_id=task.id
-        )
+        try:
+            node = await self._as(SYSTEM).set_message_state(
+                user_id, node.id, "queued", reason="in the agent queue", task_id=task.id
+            )
+        except Invalid:
+            node = await self.store.get_node(user_id, node.id)
+            if node.msg_state != "stopped":
+                raise
+            # stopped while its task was being started: the stop did not know the task yet
+            await self.agents.cancel(user_id, task.id)
+            return node, "the request was stopped before it was queued"
         return node, ""
 
     async def _start_task(
