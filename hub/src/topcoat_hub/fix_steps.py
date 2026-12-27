@@ -168,12 +168,20 @@ def steps_in_order(doc: dict[str, Any]) -> dict[str, Any]:
     return {**doc, "steps": steps}
 
 
+def _go_only(paths: list[str]) -> bool:
+    """The change is Go code of the node and nothing a hub test could run (documents aside):
+    only ``go test`` can show that it works."""
+    code = [p for p in paths if not p.endswith(".md")]
+    return any(p.endswith(".go") for p in code) and all(p.startswith("node/") for p in code)
+
+
 def tests_out_of_steps(doc: dict[str, Any]) -> dict[str, Any]:
     """A step that writes a test file is the plan's test, not a step (live 2026-11-21, issue 2.10:
     gpt-oss put the new GUI test among the steps in four rounds, and named a Python test for a
     change of web/ only). The hub moves it: such steps leave the list (the others are numbered
     again, their ``needs`` follow), and the plan's test becomes the step's test when the plan has
-    none, or when every code step is in web/ and its test is not a GUI test. A step another step
+    none, or when every code step is in web/ and its test is not a GUI test, or changes Go code
+    only and its test is none in Go. A step another step
     builds on stays where it is. The steps are put in order first (:func:`steps_in_order`)."""
     doc = steps_in_order(doc)
     raw = doc.get("steps") if isinstance(doc.get("steps"), list) else []
@@ -205,8 +213,14 @@ def tests_out_of_steps(doc: dict[str, Any]) -> dict[str, Any]:
     code_paths = [str(s.get("path") or "") for s in kept if isinstance(s, dict)]
     gui_only = bool(code_paths) and all(p.startswith("web/") for p in code_paths)
     first_path = str(moved[0][1].get("path")).strip()
-    if not test_path or (
-        gui_only and not test_path.startswith("web/") and first_path.startswith("web/")
+    if (
+        not test_path
+        or (gui_only and not test_path.startswith("web/") and first_path.startswith("web/"))
+        or (
+            _go_only(code_paths)
+            and not test_path.startswith("node/")
+            and first_path.endswith(".go")
+        )
     ):
         step = moved[0][1]
         test = {"path": first_path, "do": step.get("do") or test.get("do") or ""}
@@ -283,6 +297,12 @@ def parse_plan(text: str, *, repair: bool = False) -> tuple[Plan | None, list[st
         problems.append(
             f"the test {test_path!r} is not a new file under hub/tests/ "
             "(or web/src/…/<name>.test.ts(x) for the GUI, node/…/<name>_test.go for the node)"
+        )
+    elif not node_test and _go_only([s.path for s in steps]):
+        # live 2026-12-27, issue 2.84: a new Go package got a Python test that could not run it
+        problems.append(
+            f"the test {test_path!r} cannot run Go code: a change of node/ only is tested by "
+            "node/<dir>/<name>_test.go"
         )
     elif not test_do:
         problems.append("the test does not say what it checks")
