@@ -109,10 +109,7 @@ class Outcome:
     reference: dict[str, Any] | None
     log: list[str]
     failed: list[str]  # pages that could not be read, with the reason
-    references: list[dict[str, Any]] = field(default_factory=list)  # all recordings of the title
-
-    def verse_use(self) -> verses.Use | None:
-        return verses.use(self.main.sheet, self.references) if self.main else None
+    use: verses.Use | None = None  # how many recordings sing each verse of ``main``
 
     @property
     def unverified(self) -> bool:
@@ -127,7 +124,7 @@ class Outcome:
             entry = {**s.stored(c), "chosen": s is self.main}
             if s is self.main:
                 entry["reference"] = self.reference
-                use = self.verse_use()
+                use = self.use
                 if use is not None and use.recordings:
                     lines = [verses.first_line(s.sheet.sections[i])
                              for i in verses.verse_parts(s.sheet)]  # fmt: skip
@@ -395,7 +392,9 @@ async def research(
         say(f"chosen: {main.found.url}")
         if main.excluded:
             say("unverified: every source was ruled out")
-    return Outcome(req, main, srcs, comparisons, reference, log, failed, references)
+    # every verse looked for in up to 20 recordings: most of a second for a long song
+    use = await asyncio.to_thread(verses.use, main.sheet, references) if main else None
+    return Outcome(req, main, srcs, comparisons, reference, log, failed, use)
 
 
 def _cmp(a: Sheet, b: Sheet) -> dict[str, Any]:
