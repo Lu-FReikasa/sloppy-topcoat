@@ -23,7 +23,7 @@ from topcoat_hub.project_base import (
     NotFound,
     StoreBase,
     get_node,
-    get_project,
+    lock_node,
     owned,
 )
 
@@ -114,10 +114,9 @@ class ReminderMixin(StoreBase):
         elif offset_seconds is None or abs(offset_seconds) > MAX_OFFSET:
             raise Invalid("the offset is a number of seconds, before (negative) or after the date")
         async with self._sessionmaker() as db:
-            node = await get_node(db, user_id, node_id)
+            node, project = await lock_node(db, user_id, node_id)
             if node.kind != "task":
                 raise Invalid("only a task has reminders")
-            project = await get_project(db, user_id, node.project_id, lock=True)
             count = len(
                 list(
                     await db.scalars(
@@ -164,8 +163,7 @@ class ReminderMixin(StoreBase):
             )
             if reminder is None:
                 raise NotFound("reminder")
-            node = await get_node(db, user_id, reminder.node_id)
-            project = await get_project(db, user_id, node.project_id, lock=True)
+            node, project = await lock_node(db, user_id, reminder.node_id)
             await self._record(
                 db,
                 user_id,
@@ -214,8 +212,7 @@ class ReminderMixin(StoreBase):
             )
             if reminder is None:
                 raise NotFound("reminder")
-            node = await get_node(db, user_id, reminder.node_id)
-            project = await get_project(db, user_id, node.project_id, lock=True)
+            node, project = await lock_node(db, user_id, reminder.node_id)
             await db.refresh(reminder)  # what another tick did meanwhile
             fire_at = reminder.fire_at
             if reminder.fired_at is not None or fire_at is None or fire_at > now:

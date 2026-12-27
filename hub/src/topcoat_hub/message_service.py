@@ -878,13 +878,12 @@ class MessageService:
         if request.parent_id is None:
             return
         try:
-            task = await self.store.get_node(user_id, request.parent_id)
-            if task.kind == "task" and task.status in ("todo", "in_progress", "blocked"):
-                await self._as(SYSTEM).update_node(
-                    user_id, task.id, revision=task.revision, status="in_review"
-                )
+            await self._as(SYSTEM).settle_status(
+                user_id, request.parent_id, "in_review",
+                only_from=("todo", "in_progress", "blocked"),
+            )  # fmt: skip
         except ProjectError:
-            return  # the node changed or is gone: nothing to move
+            return  # the node is gone: nothing to move
 
     async def _review_ended(self, user_id: uuid.UUID, message: ProjectNode, event: str) -> None:
         """The reviewer run ended; if it gave no verdict, the person is asked."""
@@ -1232,10 +1231,7 @@ class MessageService:
             user = await db.get(User, user_id)
             language = (user.language if user else None) or "en"
         title = INBOX_TITLES.get(language, INBOX_TITLES["en"])
-        for project in await self.store.list_projects(user_id):
-            if is_inbox(project):
-                return project.id
-        return (await self._as(SYSTEM).create_project(user_id, title=title)).id
+        return (await self._as(SYSTEM).ensure_project(user_id, is_inbox, title=title)).id
 
     async def receive_unsolicited(
         self,
@@ -1299,18 +1295,23 @@ class MessageService:
             raise Invalid("only a proposal that awaits the person can be decided")
         if not accept:
             return await person.set_message_state(
-                user_id, node.id, "rejected", reason="declined by the person"
-            )
+                user_id, node.id, "rejected", reason="declined by the person",
+                expect="awaiting_click",
+            )  # fmt: skip
         spec = node.payload or {}
         steps = "\n".join(f"- {s}" for s in spec.get("steps") or [])
-        task = await person.create_node(
-            user_id, node.project_id, kind="task", title=str(spec.get("title", node.title))[:200],
-            body=f"{spec.get('why', '')}\n\n{steps}".strip(),
-        )  # fmt: skip
-        async with self.store._sessionmaker() as db:
-            screen = await screen_reads.nodes_marked(db, user_id, node.project_id)
-        if screen is None or node.id in screen:  # the task has the proposal's words (D131)
-            await self._mark_node(user_id, task)
-        return await person.set_message_state(
-            user_id, node.id, "accepted", reason="accepted by the person"
-        )
+        async with one_transaction(person) as store:  # the proposal is accepted with its task
+            node = await store.set_message_state(
+                user_id, node.id, "accepted", reason="accepted by the person",
+                expect="awaiting_click",
+            )  # fmt: skip
+            task = await store.create_node(
+                user_id, node.project_id, kind="task",
+                title=str(spec.get("title", node.title))[:200],
+                body=f"{spec.get('why', '')}\n\n{steps}".strip(),
+            )  # fmt: skip
+            async with store._sessionmaker() as db:
+                screen = await screen_reads.nodes_marked(db, user_id, node.project_id)
+            if screen is None or node.id in screen:  # the task has the proposal's words (D131)
+                await MessageService(store, None)._mark_node(user_id, task)
+        return node

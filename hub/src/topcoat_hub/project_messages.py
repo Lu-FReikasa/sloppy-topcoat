@@ -19,7 +19,7 @@ from typing import Any
 from sqlalchemy import select
 
 from topcoat_hub import messages, result_forms
-from topcoat_hub.models import ProjectChain, ProjectNode
+from topcoat_hub.models import Project, ProjectChain, ProjectNode
 from topcoat_hub.project_base import (
     Invalid,
     NotFound,
@@ -121,10 +121,9 @@ class MessageMixin(StoreBase):
         """Mark a chain that has run long or through many rounds. A hint, never a limit; the first
         reason stays. True when the chain was marked just now."""
         async with self._sessionmaker() as db:
-            chain = await _chain(db, user_id, chain_id)
+            chain, project = await _lock_chain(db, user_id, chain_id)
             if chain.flagged_at is not None:
                 return False
-            project = await get_project(db, user_id, chain.project_id, lock=True)
             chain.flagged_at = datetime.now(UTC)
             chain.flag_reason = reason[:40]
             await self.with_actor(replace(self.actor, chain_id=chain.id))._record(
@@ -140,10 +139,9 @@ class MessageMixin(StoreBase):
         ``stopped``. Returns those messages with the agent task each one had, for the caller to
         cancel. Stopping a stopped chain changes nothing."""
         async with self._sessionmaker() as db:
-            chain = await _chain(db, user_id, chain_id)
+            chain, project = await _lock_chain(db, user_id, chain_id)
             if chain.status == "stopped":
                 return []
-            project = await get_project(db, user_id, chain.project_id, lock=True)
             recorder = self.with_actor(replace(self.actor, chain_id=chain.id))
             rows = list(
                 await db.scalars(
@@ -180,7 +178,7 @@ class MessageMixin(StoreBase):
     async def finish_chain(self, user_id: uuid.UUID, chain_id: uuid.UUID) -> None:
         """A chain with nothing on its way any more is done (unless it was stopped)."""
         async with self._sessionmaker() as db:
-            chain = await _chain(db, user_id, chain_id)
+            chain, project = await _lock_chain(db, user_id, chain_id)
             if chain.status != "active":
                 return
             open_ = await db.scalar(
@@ -193,7 +191,6 @@ class MessageMixin(StoreBase):
                 .limit(1)
             )
             if open_ is None:
-                project = await get_project(db, user_id, chain.project_id, lock=True)
                 chain.status = "done"
                 chain.updated_at = datetime.now(UTC)
                 await self.with_actor(replace(self.actor, chain_id=chain.id))._record(
@@ -386,3 +383,16 @@ async def _chain(db: Any, user_id: uuid.UUID, chain_id: uuid.UUID) -> ProjectCha
     if chain is None:
         raise NotFound("chain")
     return chain
+
+
+async def _lock_chain(
+    db: Any, user_id: uuid.UUID, chain_id: uuid.UUID
+) -> tuple[ProjectChain, Project]:
+    """A chain and its project for a change: the project's lock guards the chain, which is read
+    again under it (project_base)."""
+    chain = await _chain(db, user_id, chain_id)
+    while True:  # again only when the chain moved to another project while this waited
+        project = await get_project(db, user_id, chain.project_id, lock=True)
+        await db.refresh(chain)
+        if chain.project_id == project.id:
+            return chain, project

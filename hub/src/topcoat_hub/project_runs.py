@@ -78,6 +78,7 @@ from topcoat_hub.project_base import (
     bump,
     get_node,
     get_project,
+    lock_node,
 )
 from topcoat_hub.project_check import SecondLookResult
 from topcoat_hub.project_events import Actor
@@ -351,8 +352,7 @@ class RunStore(StoreBase):
         result_class: str | None = None,
     ) -> ProjectNode:
         async with self._sessionmaker() as db:
-            node = await get_node(db, user_id, node_id, lock=True)
-            project = await get_project(db, user_id, node.project_id, lock=True)
+            node, project = await lock_node(db, user_id, node_id)
             old = node.status
             node.status = status
             node.task_id = task_id

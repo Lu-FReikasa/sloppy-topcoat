@@ -9,8 +9,9 @@ reminders moved with it. A reminder whose new time already lies in the past is c
 next occurrence must not announce itself with an echo of the old one.
 """
 
+import contextlib
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from typing import Any
 
 from sqlalchemy import select
@@ -18,13 +19,14 @@ from sqlalchemy import select
 from topcoat_hub import clock, project_repeat
 from topcoat_hub.models import ProjectNode, ProjectReminder
 from topcoat_hub.project_base import (
+    Conflict,
     Invalid,
     StoreBase,
     attach_blockers,
     bump,
     check_revision,
     get_node,
-    get_project,
+    lock_node,
     owned,
 )
 from topcoat_hub.project_fields import FieldError, check_dates, iso
@@ -33,10 +35,12 @@ from topcoat_hub.project_reminders import move_reminders, recompute_reminders
 from topcoat_hub.project_versions import VersionLog, make_diff
 
 DATES = ("start_at", "due_at", "end_at")
+SETTLE_TRIES = 5
 
 
 class CompleteMixin(StoreBase):
-    update_node: Callable[..., Awaitable[ProjectNode]]  # ProjectStore's own
+    get_node: Callable[..., Awaitable[ProjectNode]]  # ProjectStore's own, both
+    update_node: Callable[..., Awaitable[ProjectNode]]
 
     async def complete_node(
         self, user_id: uuid.UUID, node_id: uuid.UUID, *, revision: int
@@ -54,12 +58,27 @@ class CompleteMixin(StoreBase):
                 return await self._complete_repeating(db, user_id, node_id, revision)
         return await self.update_node(user_id, node_id, revision=revision, status="done")
 
+    async def settle_status(
+        self, user_id: uuid.UUID, node_id: uuid.UUID, status: str, *, only_from: Iterable[str]
+    ) -> ProjectNode | None:
+        """The hub's own move of a task to ``status``, when it is in one of ``only_from`` now;
+        None when it is not. A change that came in between is no reason to give up: the task is
+        looked at again."""
+        states = tuple(only_from)
+        for _ in range(SETTLE_TRIES):
+            node = await self.get_node(user_id, node_id)
+            if node.status not in states:
+                return None
+            with contextlib.suppress(Conflict):
+                return await self.update_node(
+                    user_id, node_id, revision=node.revision, status=status
+                )
+        raise Conflict("revision")
+
     async def _complete_repeating(
         self, db: Any, user_id: uuid.UUID, node_id: uuid.UUID, revision: int
     ) -> ProjectNode:
-        node = await get_node(db, user_id, node_id)
-        project = await get_project(db, user_id, node.project_id, lock=True)
-        await db.refresh(node)  # under the lock: what a parallel writer did meanwhile
+        node, project = await lock_node(db, user_id, node_id)
         check_revision(node.revision, revision)
         if node.status in ("done", "dropped"):
             raise Invalid("the task is done already")
