@@ -8,6 +8,7 @@ import re
 import uuid
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
 from tests.fakenode import eventually
@@ -84,6 +85,25 @@ async def _request(client: TestClient, store: ProjectStore) -> tuple[uuid.UUID, 
     )
     assert out["output"]["queue_note"] == "", out["output"]
     return project.id, out["output"]
+
+
+def test_a_review_refused_for_too_many_tasks_starts_when_the_task_ends(
+    client: TestClient,
+    vm,  # noqa: F811
+    open_ceiling: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With room for one task the research run that delivers the result fills it itself."""
+    monkeypatch.setattr(client.app.state.settings, "agent_max_active_per_user", 1)
+    use(client, *[_router(True)] * 30)
+    store = ProjectStore(client.app.state.sessionmaker)
+    pid, _ = client.portal.call(_request, client, store)
+
+    def accepted() -> None:
+        rows = client.portal.call(store.messages_of, DEV_ADMIN_ID, pid)
+        assert rows[0].msg_state == "accepted", [(r.message_type, r.msg_state) for r in rows]
+
+    eventually(accepted, timeout=20)
 
 
 def test_the_agent_of_research_answers_through_the_tool(

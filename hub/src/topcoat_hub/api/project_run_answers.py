@@ -268,6 +268,7 @@ class FixOut(Answer):
     diff: str
     diff_sha256: str | None
     core_paths: list[str]
+    pr_only: bool
     tests: dict[str, Any] | None
     rollout: dict[str, Any] | None
     error: str | None

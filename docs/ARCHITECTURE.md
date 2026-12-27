@@ -249,6 +249,7 @@ Read-only looks at the servers, the evidence behind a finding, and the one-click
 | [D133](decisions/D133.md) | A deterministic log collector feeds a scheduled lab digest; agents read the digest and ask sub-agents | Decided, not built |
 | [D45](decisions/D45.md) | The inventory | Current |
 | [D154](decisions/D154.md) | The infrastructure map: controller, machines and nodes joined by MAC; conclusions marked; read while someone looks | Step 1 built 2026-12-22 |
+| [D155](decisions/D155.md) | The dev pipeline drafts and tests node/; it leaves the workshop only as a pull request | Built 2026-12-26; image UNVERIFIED |
 | [D46](decisions/D46.md) | Stacks and the inventory's buttons | Current |
 | [D47](decisions/D47.md) | The identity view | Current |
 | [D32](decisions/D32.md) | Connectors | Current |

@@ -414,9 +414,16 @@ function FixHistoryRow({
           {reason && <span className={f.error ? "error" : undefined}>{reason}</span>}
         </p>
       )}
-      {f.state === "passed" && core.length > 0 && (
+      {core.length > 0 && (
         <p className="project-fix-why small" data-testid="fix-core">
-          {t("issues.securityCore", { paths: core.join(", ") })}
+          {t(f.pr_only ? "issues.nodeCore" : "issues.securityCore", {
+            paths: core.join(", "),
+          })}
+        </p>
+      )}
+      {f.pr_only && core.length === 0 && (
+        <p className="project-fix-why small" data-testid="fix-pr-only">
+          {t("issues.prOnly")}
         </p>
       )}
       <details className="project-fix-output">
@@ -485,7 +492,7 @@ function FixHistoryRow({
             {t("issues.apply")}
           </button>
         )}
-        {isAdmin && f.state === "passed" && core.length === 0 && f.diff_sha256 && (
+        {isAdmin && f.state === "passed" && core.length === 0 && !f.pr_only && f.diff_sha256 && (
           <button type="button" disabled={busy} onClick={() => onRollout(f.id, f.diff_sha256 ?? "")}>
             {t("issues.rolloutButton")}
           </button>

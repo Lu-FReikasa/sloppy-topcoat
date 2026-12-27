@@ -469,3 +469,26 @@ def test_the_hub_uses_the_auto_embedder_and_tests_do_not_start_its_watch(
 ) -> None:
     assert isinstance(client.app.state.embedder, AutoEmbedder)
     assert client.app.state.settings.embedding_watch_seconds == 0
+
+
+def test_one_line_entries_in_every_spelling_and_a_run_of_spaces_stays_fast() -> None:
+    for line, name in (
+        ("- alpha -> a.md:1-9", "alpha"),
+        ("  * **alpha host**  =>  a.md:1-9", "alpha host"),
+        ("-alpha→a.md:1-9", "alpha"),
+        ("- tools-alpha-->a.md:1-9", "tools-alpha-"),
+    ):
+        (entry,) = kdir.parse(line)
+        assert (entry.name, entry.refs) == (name, [kdir.Ref("a.md", 1, 9)]), line
+    for line in ("- a*b -> a.md", "- a: b -> a.md", "- a > b -> a.md", "- ** -> a.md"):
+        assert kdir.parse(line) == [], line
+    started = time.perf_counter()  # 1,600 spaces took 7 s
+    for line in (
+        "- " + " " * 20_000 + "x",
+        "- a" + " " * 20_000 + "x",
+        "- **" + " " * 20_000,
+        "# a" + " " * 20_000 + "x",
+        "- a -> " + "a." * 10_000,
+    ):
+        kdir.parse(line)
+    assert time.perf_counter() - started < 0.5

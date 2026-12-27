@@ -43,6 +43,10 @@ _VARIES = re.compile(
     r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b",
     re.I,
 )
+# What the logging module prints when a task still logs after the tests closed its stream. It is in
+# the whole run's error list, not in a few files' run, and no test is red for it: each red test is
+# compared by its own words.
+_LOG_NOISE = "ValueError: I/O operation on closed file."
 _COUNT = re.compile(r"\b(\d+) (?:failed|errors?)\b")
 _ENDED = re.compile(r"^.*\b\d+ (?:passed|failed|errors?)\b.* in \d.*$", re.MULTILINE)
 
@@ -76,17 +80,15 @@ def new_errors(output: str, live: str) -> bool:
     may (its list is missing or cut)."""
     if ERRORS_MARK not in output:
         return True
-    listed = [
-        re.sub(r"^\s*\d+ ", "", ln)
-        for ln in output.rsplit(ERRORS_MARK, 1)[1].splitlines()
-        if ln.strip()
-    ]
+    # the list ends at the script's next heading (the node's result, D155)
+    under = re.split(r"(?m)^=== ", output.rsplit(ERRORS_MARK, 1)[1])[0]
+    listed = [re.sub(r"^\s*\d+ ", "", ln) for ln in under.splitlines() if ln.strip()]
     if len(listed) >= MAX_ERRORS or any(len(ln.encode()) >= MAX_ERROR_CHARS for ln in listed):
         return True
     there = {
         _same(m[1]) for ln in live.splitlines() if (m := _ERROR.match(re.sub(r"^\s*\d+ ", "", ln)))
     }
-    return any(_same(ln) not in there for ln in listed)
+    return any(_same(ln) not in there for ln in listed if ln != _LOG_NOISE)
 
 
 def file_of(test: str) -> str:
@@ -136,5 +138,6 @@ async def without_the_draft(
     known = [t for t, said in red.items() if said and there.get(t) == said]
     every = len(known) == len(red)
     if every and new_errors(output, live):
+        log.info("fixes: the red run shows an error the live code does not, nothing is excused")
         return [], False  # one of them fails for the draft's reason, and nothing says which
     return [t.split(" ", 1)[1] for t in known], every
