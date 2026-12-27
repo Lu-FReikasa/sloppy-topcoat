@@ -342,6 +342,28 @@ describe("local and external repositories (D76)", () => {
     expect(mock.calls.some((c) => c.url.endsWith("/publish"))).toBe(false);
   });
 
+  it("waits for a clone that takes longer than one answer", async () => {
+    let asked = 0;
+    const mock = mockFetch({
+      "GET /api/dev/repos": BOTH,
+      "POST /api/dev/repos/r1/clone": () =>
+        ++asked < 3
+          ? jsonResponse({ running: true, name: "app-local" }, 202)
+          : jsonResponse(LOCAL, 201),
+    });
+    render(<DevRepos api={api(mock)} />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Lokalen Klon anlegen" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Klonen" }));
+    expect(screen.getByText(/dauert das Minuten/)).toBeTruthy();
+    // the form closes only when the clone is there
+    expect(
+      await screen.findByRole("button", { name: "Lokalen Klon anlegen" }),
+    ).toBeTruthy();
+    expect(asked).toBe(3);
+  });
+
   it("makes a local clone of an external repository and a new local one", async () => {
     const mock = mockFetch({
       "GET /api/dev/repos": BOTH,

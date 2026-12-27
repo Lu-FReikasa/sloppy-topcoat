@@ -46,13 +46,15 @@ MAX_BYTES = 250_000
 LANGS = ("en", "de")
 SIZES = ((1920, 1080), (1366, 768))
 
-_FENCE = re.compile(r"```(?:html)?\s*\n(.*?)\n```", re.S | re.I)
+# These patterns read up to 200,000 characters of a model's text: where two repeats that can match
+# the same characters meet, a long run of spaces stops the whole hub.
+_FENCE = re.compile(r"```(?:html)?[^\S\n]*\n(.*?)\n```", re.S | re.I)
 _SCRIPT = re.compile(r"<script\b.*?(</script\s*>|$)", re.S | re.I)
 _DANGEROUS_TAGS = re.compile(
-    r"<\s*/?\s*(script|iframe|frame|frameset|object|embed|applet|base|link|meta|form|portal)\b[^>]*>",
+    r"<\s*(?:/\s*)?(script|iframe|frame|frameset|object|embed|applet|base|link|meta|form|portal)\b[^>]*>",
     re.I,
 )
-_HANDLER = re.compile(r"""\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)""", re.I)
+_HANDLER = re.compile(r"""(?<!\s)\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)""", re.I)
 # a reference that leaves the page: http(s), protocol-relative, javascript:, file:, and the CSS ways
 # to load something (url() of a non-data URL, @import)
 _OUTSIDE_ATTR = re.compile(
@@ -60,7 +62,7 @@ _OUTSIDE_ATTR = re.compile(
     r"""("[^"]*"|'[^']*'|[^\s>]+)""",
     re.I,
 )
-_CSS_URL = re.compile(r"url\(\s*(['\"]?)(?!data:)[^)]*\1\s*\)", re.I)
+_CSS_URL = re.compile(r"url\((?!data:)[^)]*\)", re.I)
 _IMPORT = re.compile(r"@import\b[^;]*;?", re.I)
 
 
@@ -72,7 +74,8 @@ class Shots:
 
 def extract(text: str) -> str:
     """The HTML document of a model's answer (inside a fence, or the answer itself)."""
-    m = _FENCE.search(text)
+    # up to the last closing fence: behind it every opening would be read to the end of the text
+    m = _FENCE.search(text, 0, text.rfind("\n```") + 4)
     html = (m.group(1) if m else text).strip()
     start = html.lower().find("<!doctype")
     if start < 0:
@@ -85,11 +88,14 @@ def clean(html: str) -> tuple[str, list[str]]:
     handlers, outside references in attributes and CSS. Returns the HTML and what was taken out."""
     removed: list[str] = []
 
-    def count(pattern: re.Pattern[str], text: str, what: str, by: str = "") -> str:
-        out, n = pattern.subn(by, text)
+    def count(pattern: re.Pattern[str], text: str, what: str, by: str = "", last: str = "") -> str:
+        # ``last``: what a match ends with. Behind the last one nothing matches, and every opening
+        # there would be read to the end of the text
+        end = text.rfind(last) + 1 if last else len(text)
+        out, n = pattern.subn(by, text[:end])
         if n:
             removed.append(f"{n} {what}")
-        return out
+        return out + text[end:]
 
     html = html.replace("\r\n", "\n")
     cut = html[:MAX_CHARS]
@@ -100,7 +106,7 @@ def clean(html: str) -> tuple[str, list[str]]:
         html = cut
         removed.append(f"the end past {len(cut)} characters")
     html = count(_SCRIPT, html, "script(s)")
-    html = count(_DANGEROUS_TAGS, html, "frame, form, link or meta tag(s)")
+    html = count(_DANGEROUS_TAGS, html, "frame, form, link or meta tag(s)", last=">")
     html = count(_HANDLER, html, "event handler(s)")
 
     def attr(m: re.Match[str]) -> str:
@@ -113,7 +119,7 @@ def clean(html: str) -> tuple[str, list[str]]:
     html = _OUTSIDE_ATTR.sub(attr, html)
     if html != before:
         removed.append("outside reference(s)")
-    html = count(_CSS_URL, html, "CSS url() reference(s)", "none")
+    html = count(_CSS_URL, html, "CSS url() reference(s)", "none", last=")")
     html = count(_IMPORT, html, "CSS @import(s)")
     return html, removed
 

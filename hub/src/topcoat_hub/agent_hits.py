@@ -33,7 +33,8 @@ FEEDS: dict[str, tuple[str, ...]] = {
 }
 MAX_HITS = 200
 _REF = re.compile(r"^\s*\[?(E\d{1,4})\]?\s*$")
-_HIT = re.compile(r"^\s*(?:hit|treffer)?\s*#?\s*(\d{1,3})\s*$", re.I)
+# matched against the stripped text; no two \s* may meet, or a long run of spaces stops the hub
+_HIT = re.compile(r"(?:(?:hit|treffer)\s*)?(?:#\s*)?(\d{1,3})", re.I)
 
 
 def _strings(output: Any, key: str) -> list[str]:
@@ -119,7 +120,7 @@ class Hits:
         if ref:  # the mark of a search: its only hit, or its first one when it named a single
             hits = self.by_ref.get(ref.group(1)) or []
             return hits[0] if len(hits) == 1 else None
-        number = _HIT.match(target)
+        number = _HIT.fullmatch(target.strip())
         if number:
             n = int(number.group(1))
             return known[n - 1] if 1 <= n <= len(known) else None

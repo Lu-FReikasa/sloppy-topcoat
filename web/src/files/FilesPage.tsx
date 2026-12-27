@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { UnauthorizedError, type ApiClient } from "../api/client";
+import { runLongStep } from "../api/longStep";
 import { describeError, toActionError } from "../errors";
 import type { DevRepo, NodeSummary } from "../types";
 import { workshopRepo } from "../components/devRepoPlace";
@@ -122,6 +123,10 @@ export function FilesPage({
   const nodeId = node?.connected ? node.id : null;
   const repoKey = repo?.name ?? "";
   const key = `${nodeId ?? ""}|${repoKey}`;
+  const shownKey = useRef(key);
+  useEffect(() => {
+    shownKey.current = key;
+  }, [key]);
   const files = tree?.key === key ? tree.files : null;
   const problem = (tree?.key === key ? tree.problem : null) ?? failure;
   // without its node there is nothing to load: say so instead of waiting
@@ -129,10 +134,19 @@ export function FilesPage({
     (repo !== undefined && node !== undefined && !node.connected) ||
     problem?.offline === true;
 
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   const run = useCallback(
     async (
       capability: string,
       input: Record<string, unknown>,
+      /** a first fetch: it may take minutes and goes on in the node */
+      long = false,
     ): Promise<Answer> => {
       if (!nodeId || !repoKey)
         return {
@@ -141,10 +155,12 @@ export function FilesPage({
           notCloned: false,
           offline: true,
         };
-      const r = await api.runCapability(nodeId, capability, {
-        repo: repoKey,
-        ...input,
-      });
+      const body = { repo: repoKey, ...input };
+      const r = long
+        ? await runLongStep(api, nodeId, capability, body, () => alive.current)
+        : await api.runCapability(nodeId, capability, body);
+      if (!r) // the page was left
+        return { ok: false, message: "", notCloned: false, offline: false };
       if (!r.ok) {
         const gone = r.error?.code === "node_offline";
         const message = gone
@@ -211,6 +227,18 @@ export function FilesPage({
     if (stayed && problem?.offline && !checking)
       void Promise.resolve().then(loadTree);
   }, [node, problem, checking, loadTree]);
+
+  // what is being fetched for the first time (`key`): another repository can be looked at meanwhile
+  const [fetching, setFetching] = useState<string | null>(null);
+  async function fetchFirst() {
+    setFetching(key);
+    const a = await run("repo.sync", {}, true);
+    if (!alive.current) return;
+    setFetching(null);
+    if (shownKey.current !== key) return;
+    if (a.ok) await loadTree();
+    else setFailure({ text: a.message, notCloned: false });
+  }
 
   /** Asks for the node again. A node that is back changes `nodes`, and its tree loads by itself. */
   async function retry() {
@@ -533,15 +561,10 @@ export function FilesPage({
           {problem.notCloned && (
             <button
               type="button"
-              onClick={() =>
-                void run("repo.sync", {}).then((a) =>
-                  a.ok
-                    ? loadTree()
-                    : setFailure({ text: a.message, notCloned: false }),
-                )
-              }
+              disabled={fetching === key}
+              onClick={() => void fetchFirst()}
             >
-              {t("files.sync")}
+              {t(fetching === key ? "files.syncing" : "files.sync")}
             </button>
           )}
         </p>

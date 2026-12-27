@@ -82,13 +82,13 @@
     "never_de": [
       "auf main pushen oder mergen",
       "einen Fix ohne deinen Klick einspielen",
-      "Code außerhalb von hub/, proto/, docs/ und web/src/ ändern",
+      "Code außerhalb von hub/, proto/, docs/, web/src/ und node/ ändern",
       "eine Freigabe selbst erteilen, ausweiten oder einen Klick von dir vorwegnehmen"
     ],
     "never_en": [
       "push to main or merge",
       "apply a fix without your click",
-      "change code outside hub/, proto/, docs/ and web/src/",
+      "change code outside hub/, proto/, docs/, web/src/ and node/",
       "grant or widen an approval without you, or act ahead of your click"
     ],
     "needs_click_de": [

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { UnauthorizedError, type ApiClient } from "../api/client";
+import { POLL_PAUSE_MS, runLongStep, stepRunning } from "../api/longStep";
 import { describeError, toActionError } from "../errors";
 import type { DevRepo, NodeSummary, ToolResult } from "../types";
 import { PushPanel } from "./PushPanel";
@@ -61,9 +62,6 @@ interface BuildOut {
   artefacts?: Artefact[];
   builds?: { version: string; files: Artefact[]; folder: string }[];
 }
-
-/** Between two questions about a running test (each one already waits for news). */
-const TEST_POLL_PAUSE_MS = 500;
 
 function asObj<T>(v: unknown): T {
   return (v && typeof v === "object" ? v : {}) as T;
@@ -198,6 +196,27 @@ function RepoCard({
     }
   }
 
+  /** A build and a first fetch take minutes: they go on in the node, also when the page is left. */
+  async function callLong(step: Step, capability: string, input: object) {
+    if (!nodeId) return;
+    setBusy(step);
+    setShown(null);
+    try {
+      const result = await runLongStep(
+        api,
+        nodeId,
+        capability,
+        { repo: repo.name, ...input },
+        () => alive.current,
+        (state) =>
+          setShown({ step, result: { ok: true, output: state } as ToolResult }),
+      );
+      if (result) setShown({ step, result });
+    } finally {
+      if (alive.current) setBusy(null);
+    }
+  }
+
   /** A test run takes minutes and one call is cut off after seconds: start it in the background
    *  and ask for its state until it ends (the same way the assistant does). */
   async function runTests() {
@@ -222,7 +241,7 @@ function RepoCard({
         if (!alive.current) return;
         setShown({ step: "test", result: state });
         if (!state.ok || !asObj<TestOut>(state.output).running) return;
-        await new Promise((r) => setTimeout(r, TEST_POLL_PAUSE_MS));
+        await new Promise((r) => setTimeout(r, POLL_PAUSE_MS));
       }
     } finally {
       setJobId(null);
@@ -279,7 +298,7 @@ function RepoCard({
         <button
           type="button"
           disabled={disabled}
-          onClick={() => void call("sync", "repo.sync", {})}
+          onClick={() => void callLong("sync", "repo.sync", {})}
         >
           {t("workshop.sync")}
         </button>
@@ -331,7 +350,7 @@ function RepoCard({
           onSubmit={(e) => {
             e.preventDefault();
             if (version.trim())
-              void call("build", "repo.build_node", {
+              void callLong("build", "repo.build_node", {
                 version: version.trim(),
               });
           }}
@@ -380,6 +399,18 @@ function Result({ shown, diff }: { shown: Shown; diff: ToolResult | null }) {
       </p>
     );
   }
+  const going = step === "test" ? null : stepRunning(result);
+  if (going)
+    return (
+      <div>
+        <p className="muted" data-testid="step-running">
+          {t(step === "build" ? "workshop.buildRunning" : "workshop.syncRunning", {
+            seconds: Math.round((going.elapsed_ms ?? 0) / 1000),
+          })}
+        </p>
+        {going.log && <pre>{going.log}</pre>}
+      </div>
+    );
   if (step === "status") {
     const s = asObj<StatusOut>(result.output);
     const d = asObj<DiffOut>(diff?.ok ? diff.output : undefined);
