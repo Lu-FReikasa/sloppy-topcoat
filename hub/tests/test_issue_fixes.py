@@ -218,6 +218,18 @@ def test_every_module_that_reads_a_release_or_a_deny_list_is_core() -> None:
     assert [p for p in reading if not fx.core_paths(f"diff --git a/{p} b/{p}\n")] == []
 
 
+def test_every_file_that_draws_an_approval_card_is_core() -> None:
+    # the form stands in a small file of its own, so the page around it stays open to a roll-out
+    root = Path(__file__).resolve().parents[2]
+    drawing = sorted(
+        p.relative_to(root).as_posix()
+        for p in (root / "web" / "src").rglob("*.tsx")
+        if not p.name.endswith(".test.tsx") and "<TrustedSurface" in p.read_text(encoding="utf-8")
+    )
+    assert "web/src/project/MessageCards.tsx" in drawing  # the pattern still finds them
+    assert [p for p in drawing if not fx.core_paths(f"diff --git a/{p} b/{p}\n")] == []
+
+
 @pytest.mark.parametrize(
     "path",
     [
@@ -238,7 +250,17 @@ def test_every_module_that_reads_a_release_or_a_deny_list_is_core() -> None:
         "hub/src/topcoat_hub/project_tools.py",
         "hub/src/topcoat_hub/project_changesets.py",
         "hub/src/topcoat_hub/screen_look.py",
+        "web/src/project/AgentScopeForms.tsx",
         "web/src/project/AktenScopeCard.tsx",
+        "web/src/project/AppBadge.tsx",
+        "web/src/project/ChangeSetCard.tsx",
+        "web/src/project/IssueScopeCards.tsx",
+        "web/src/project/MessageCards.tsx",
+        "web/src/project/PurgeForm.tsx",
+        "web/src/project/SingleChanges.tsx",
+        "web/src/project/singleChange.ts",
+        "web/src/project/WorkshopScopeCard.tsx",
+        "web/src/chat/BatchCard.tsx",
         "hub/src/topcoat_hub/blocks/bindings.py",
         "hub/src/topcoat_hub/ui/assets.py",
         "hub/src/topcoat_hub/api/assets.py",
@@ -289,7 +311,12 @@ def test_rules_without_a_check_call_are_core_too(path: str) -> None:
         "web/src/i18n/en.json",
         "web/src/releases/releases.css",
         "web/src/shell/GuideSteps.tsx",
+        "web/src/project/ChangeSets.tsx",
         "web/src/project/IssuePanel.tsx",
+        "web/src/project/MessageBlock.tsx",
+        "web/src/project/ProjectForms.tsx",
+        "web/src/project/SubtaskView.tsx",
+        "web/src/project/TrashPage.tsx",
     ],
 )
 def test_ordinary_modules_stay_open_to_a_roll_out(path: str) -> None:

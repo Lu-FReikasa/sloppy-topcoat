@@ -9,14 +9,12 @@ import { useLargeTask, useLargeTaskActions, type LargeTaskNotice } from "../data
 import type { HubEvents } from "../data/hubEvents";
 import { describeError } from "../errors";
 import { showDirections } from "../shell/directionMarks";
-import { TrustedSurface } from "../shell/TrustedSurface";
 import type { Subtask } from "./types";
+import { WorkshopScopeCard } from "./WorkshopScopeCard";
 
 /** Sub-tasks that only read or wait for a setting of the person (hub vorhaben.READING_LAYERS,
  *  PERSON_LAYERS); every other layer writes in the workshop and needs its scope. */
 const NOT_WRITING = new Set(["research", "admin"]);
-/** How long the hub gives the workshop scope (hub vorhaben.DAYS, D110). */
-const SCOPE_DAYS = 14;
 
 /** The sub-tasks in steps: a sub-task comes one step after the last of those it depends on, so
  *  what may run side by side stands together. Unknown ids and cycles count as no dependency. */
@@ -181,17 +179,8 @@ export function SubtaskView({
   const numberOf = new Map(subtasks.map((s) => [s.id, s.number]));
   const stages = stagesOf(subtasks);
   const writes = subtasks.some((s) => !NOT_WRITING.has(s.layer) && s.state !== "done");
-  const scopeActive = large.scope?.state === "active";
   const busy = actions.pending !== null;
   const done = subtasks.filter((s) => s.state === "done").length;
-  const scopeLines = {
-    active: () => t("largeTask.scopeActive", { until: new Date(large.scope?.expires_at ?? "").toLocaleString(i18n.language) }),
-    ended: () => t("largeTask.scopeEnded"),
-    none: () => t("largeTask.scopeMissing"),
-  };
-  const scopeLine = scopeLines[large.scope?.state ?? "none"]();
-  // the card in the GUI's language; the click names it, so the hub stores the text that was read
-  const language = i18n.resolvedLanguage === "de" ? "de" : "en";
 
   return (
     <section className="large-task" aria-label={t("largeTask.title")} data-testid="large-task">
@@ -232,35 +221,13 @@ export function SubtaskView({
 
       {!isAdmin && large.state !== "done" && <p className="project-muted small">{t("largeTask.adminOnly")}</p>}
 
-      {large.state !== "planning" && writes && (isAdmin || scopeActive) && (
-        // the card of the workshop scope (D110): the whole scope is shown before the click, in the
-        // hub's own words (#190; the catalogue text only for an older hub), and only the signed-in
-        // admin's click gives it; the hub sets branch, actions and duration
-        <TrustedSurface>
-          <div data-testid="workshop-scope">
-            <p>
-              <strong>{t("largeTask.scopeTitle")}</strong>{" "}
-              {scopeLine}
-            </p>
-            {!scopeActive && (
-              <p className="small">
-                {large.scope_text?.[language] ||
-                  t("largeTask.scopeText", { number: large.number, title: large.title, branch: large.branch, days: SCOPE_DAYS })}
-              </p>
-            )}
-            <div className="dialog-actions">
-              {scopeActive && large.scope ? (
-                <button type="button" disabled={busy} onClick={() => void actions.revokeScope(large.scope!.id)}>
-                  {t("largeTask.scopeRevoke")}
-                </button>
-              ) : (
-                <button type="button" disabled={busy} onClick={() => void actions.giveScope(language)}>
-                  {t("largeTask.scopeGive")}
-                </button>
-              )}
-            </div>
-          </div>
-        </TrustedSurface>
+      {large.state !== "planning" && writes && (isAdmin || large.scope?.state === "active") && (
+        <WorkshopScopeCard
+          large={large}
+          busy={busy}
+          onGive={(language) => void actions.giveScope(language)}
+          onRevoke={(mandateId) => void actions.revokeScope(mandateId)}
+        />
       )}
 
       {isAdmin && (large.state === "running" || large.state === "blocked") && (

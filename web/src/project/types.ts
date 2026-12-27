@@ -24,15 +24,6 @@ export type ProjectGrant = "free" | "confirm";
 // target application -> action -> grant. An absent action is not granted.
 export type ProjectScope = Record<string, Record<string, ProjectGrant>>;
 
-/** The grants a person can set, per target application and action. */
-export const PROJECT_GRANTS: Record<string, readonly string[]> = {
-  research: ["request_report"],
-  dev: ["request_report", "create_branch", "create_prototype"],
-  admin: ["read_released"],
-  // the project itself: create and change the sub-tasks of a large task (D109); never delete
-  project: ["decompose"],
-};
-
 /** A change the Projekte chat prepared (it waits for the person's click), as its card shows it. Since X4 the hub keeps it as a change set of one
  *  `call` operation (`project/singleChange.ts` reads it). */
 export interface ProjectChange {
