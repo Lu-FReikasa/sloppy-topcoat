@@ -200,6 +200,7 @@ SECURITY_CORE = (
     "web/src/shell/SheetScopeCard.tsx",
     "web/src/shell/SheetChangeCard.tsx",
     "web/src/shell/changeWords.ts",
+    "web/src/shell/directionMarks.ts",
     "web/src/project/AktenScopeCard.tsx",
     # a release is signed in the browser (D80)
     "web/src/releases/ReleasesPage.tsx",
