@@ -73,82 +73,84 @@ export function FixHistoryRow({
             {t("issues.prOnly")}
           </p>
         )}
-        <details className="project-fix-output">
-          <summary>{t("issues.output")}</summary>
-          {fullPrint && (
-            <p className="small" data-testid="fix-print">
-              <code>{f.failure_print}</code>
-            </p>
-          )}
-          {fullError && <pre className="diff">{fullError}</pre>}
-          <p className="small">
-            <strong>{t("issues.changes", { count: f.edits.length + f.files.length })}</strong>
-          </p>
-          {f.diff ? (
-            <pre className="diff">{f.diff}</pre>
-          ) : (
-            <ul className="small">
-              {f.edits.map((e, i) => (
-                <li key={i}>
-                  <code>{e.path}</code>
-                </li>
-              ))}
-              {f.files.map((e) => (
-                <li key={e.path}>
-                  <code>{e.path}</code> ({t("issues.newFile")})
-                </li>
-              ))}
-            </ul>
-          )}
-          {f.tests?.output && (
-            <TestRun
-              state={f.tests.state}
-              output={f.tests.output}
-              knownRed={f.tests.known_red ?? []}
-            />
-          )}
-          {f.rollout?.message && (
-            <p className="small">
-              {t("issues.rollout")}: {f.rollout.message}
-              {f.rollout.build ? ` (${f.rollout.build})` : ""}
-            </p>
-          )}
-          {row.earlier.length > 0 && (
-            <div data-testid="fix-earlier">
-              <p className="small">
-                <strong>{t("issues.earlier", { count: row.earlier.length })}</strong>
+        <div className="fix-foot">
+          <details className="project-fix-output">
+            <summary>{t("issues.output")}</summary>
+            {fullPrint && (
+              <p className="small" data-testid="fix-print">
+                <code>{f.failure_print}</code>
               </p>
+            )}
+            {fullError && <pre className="diff">{fullError}</pre>}
+            <p className="small">
+              <strong>{t("issues.changes", { count: f.edits.length + f.files.length })}</strong>
+            </p>
+            {f.diff ? (
+              <pre className="diff">{f.diff}</pre>
+            ) : (
               <ul className="small">
-                {row.earlier.map((e) => (
-                  <li key={e.id}>
-                    {e.summary}{" "}
-                    {DISCARDABLE.has(e.state) && (
-                      <button type="button" className="link" disabled={busy} onClick={() => onDiscard(e.id)}>
-                        {t("issues.discard")}
-                      </button>
-                    )}
+                {f.edits.map((e, i) => (
+                  <li key={i}>
+                    <code>{e.path}</code>
+                  </li>
+                ))}
+                {f.files.map((e) => (
+                  <li key={e.path}>
+                    <code>{e.path}</code> ({t("issues.newFile")})
                   </li>
                 ))}
               </ul>
-            </div>
-          )}
-        </details>
-        <div className="dialog-actions">
-          {isAdmin && f.state === "draft" && (
-            <button type="button" disabled={busy} onClick={() => onApply(f.id)}>
-              {t("issues.apply")}
-            </button>
-          )}
-          {isAdmin && f.state === "passed" && core.length === 0 && !f.pr_only && f.diff_sha256 && (
-            <button type="button" disabled={busy} onClick={() => onRollout(f.id, f.diff_sha256 ?? "")}>
-              {t("issues.rolloutButton")}
-            </button>
-          )}
-          {DISCARDABLE.has(f.state) && (
-            <button type="button" disabled={busy} onClick={() => onDiscard(f.id)}>
-              {t("issues.discard")}
-            </button>
-          )}
+            )}
+            {f.tests?.output && (
+              <TestRun
+                state={f.tests.state}
+                output={f.tests.output}
+                knownRed={f.tests.known_red ?? []}
+              />
+            )}
+            {f.rollout?.message && (
+              <p className="small">
+                {t("issues.rollout")}: {f.rollout.message}
+                {f.rollout.build ? ` (${f.rollout.build})` : ""}
+              </p>
+            )}
+            {row.earlier.length > 0 && (
+              <div data-testid="fix-earlier">
+                <p className="small">
+                  <strong>{t("issues.earlier", { count: row.earlier.length })}</strong>
+                </p>
+                <ul className="small">
+                  {row.earlier.map((e) => (
+                    <li key={e.id}>
+                      {e.summary}{" "}
+                      {DISCARDABLE.has(e.state) && (
+                        <button type="button" className="link" disabled={busy} onClick={() => onDiscard(e.id)}>
+                          {t("issues.discard")}
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </details>
+          <div className="dialog-actions">
+            {isAdmin && f.state === "draft" && (
+              <button type="button" disabled={busy} onClick={() => onApply(f.id)}>
+                {t("issues.apply")}
+              </button>
+            )}
+            {isAdmin && f.state === "passed" && core.length === 0 && !f.pr_only && f.diff_sha256 && (
+              <button type="button" disabled={busy} onClick={() => onRollout(f.id, f.diff_sha256 ?? "")}>
+                {t("issues.rolloutButton")}
+              </button>
+            )}
+            {DISCARDABLE.has(f.state) && (
+              <button type="button" disabled={busy} onClick={() => onDiscard(f.id)}>
+                {t("issues.discard")}
+              </button>
+            )}
+          </div>
         </div>
       </TrustedSurface>
     </li>

@@ -80,7 +80,9 @@
   color: var(--accent);
 }
 .home-ok,
-.home-said,
+.home-said {
+  color: var(--ok);
+}
 /* a title says what the click does: it wraps, it is never cut */
 .home-title {
   flex: 1 1 14rem;

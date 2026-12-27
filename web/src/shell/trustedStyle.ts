@@ -521,6 +521,23 @@ export const TRUSTED_CSS = `
   padding: 0;
   list-style: none;
 }
+/* a row of a fix history: its buttons stand beside the folded output, below it once it is open */
+.trusted .fix-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+.trusted .fix-foot > details {
+  flex: 1 1 6rem;
+  min-width: 0;
+}
+.trusted .fix-foot > details[open] {
+  flex-basis: 100%;
+}
+.trusted .fix-foot > .dialog-actions {
+  margin: 0 0 0 auto;
+}
 /* the grants of a project agent: what, and how far */
 .trusted table.grants {
   width: 100%;
