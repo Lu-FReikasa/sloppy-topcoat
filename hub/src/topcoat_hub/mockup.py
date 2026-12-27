@@ -74,7 +74,8 @@ class Shots:
 
 def extract(text: str) -> str:
     """The HTML document of a model's answer (inside a fence, or the answer itself)."""
-    m = _FENCE.search(text)
+    # up to the last closing fence: behind it every opening would be read to the end of the text
+    m = _FENCE.search(text, 0, text.rfind("\n```") + 4)
     html = (m.group(1) if m else text).strip()
     start = html.lower().find("<!doctype")
     if start < 0:

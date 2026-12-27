@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import update
 
 from topcoat_hub import message_check, work_repo
 from topcoat_hub.agent_service import AgentError, ToolsAdapter
@@ -263,6 +264,36 @@ async def test_two_ends_at_once_start_a_waiting_review_once(world: World) -> Non
     started = await asyncio.gather(*[world.service.start_waiting_reviews() for _ in range(3)])
     assert [r["origin"] for r in world.queue.started].count("review") == 1, started
     assert (await world.result()).msg_state == "reviewing"
+
+
+async def test_many_waiting_reviews_start_one_at_a_time(
+    world: World, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A backlog (the first start after an update) must not take the places of the person's work."""
+    for _ in range(4):
+        request, _ = await world.setup()
+        world.queue.refuse = True
+        await world.deliver(request)
+        world.queue.refuse = False
+    world.queue.refuse = True
+
+    def reviews() -> int:
+        return [r["origin"] for r in world.queue.started].count("review")
+
+    caplog.clear()
+    assert await world.service.start_waiting_reviews() == 0
+    assert caplog.text.count(" waits: ") == 1  # one refusal says it for all of the person's
+    world.queue.refuse = False
+    for n in range(1, 5):
+        assert await world.service.start_waiting_reviews() == 1
+        assert await world.service.start_waiting_reviews(DEV_ADMIN_ID) == 0  # one is running
+        assert reviews() == n
+        async with world.sm() as db:  # it ends
+            await db.execute(
+                update(AgentTask).where(AgentTask.origin == "review").values(status="done")
+            )
+            await db.commit()
+    assert await world.service.start_waiting_reviews() == 0
 
 
 async def test_a_stopped_or_trashed_result_gets_no_late_review(world: World) -> None:
