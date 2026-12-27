@@ -208,7 +208,7 @@ class SheetResearchService:
         version, so the full text stays in the history."""
         if verses.wants_all(out.request.wish):
             return
-        use = out.verse_use()
+        use = out.use
         usual = use.usual() if use else None
         if use is None or usual is None:
             return
