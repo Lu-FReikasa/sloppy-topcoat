@@ -33,8 +33,8 @@ export function MachinesEditor({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const physical = machines.filter((m) => m.kind === "physical");
-  // left over from an earlier name: nothing runs on it. One with a service would come straight
-  // back, because the service's name points at it.
+  // left over from an earlier name: nothing runs on it. One with a node would come straight
+  // back, because the node's name points at it.
   const unused = (key: string) =>
     !Object.values(assign).includes(key) &&
     !machines.some((m) => m.kind === "vm" && m.host === key);

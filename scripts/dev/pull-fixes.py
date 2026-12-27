@@ -135,10 +135,17 @@ def branch_name(root: Path, label: str, fix_id: str) -> str:
     return f"{name}-{re.sub(r'[^A-Za-z0-9]', '', fix_id)[:8] or 'next'}"
 
 
+def label_of(fix: dict[str, Any]) -> str:
+    """The roll-out's label; a tested fix that only a pull request can carry has none (D155)."""
+    if fix.get("pr_only") and not fix.get("rollout"):
+        return "fix-pr-" + re.sub(r"[^A-Za-z0-9]", "", str(fix.get("id") or ""))[:8]
+    return str((fix.get("rollout") or {}).get("label") or "")
+
+
 def make_branch(root: Path, fix: dict[str, Any]) -> str:
     """The fix as one commit on ``topcoat/<label>``, made on its base commit; returns the line to
     print. Raises ``SystemExit`` with the reason when it does not apply."""
-    label = fix["rollout"]["label"]
+    label = label_of(fix)
     issue = fix.get("issue") or {}
     base = str(fix.get("base_commit") or "")
     note = ""
@@ -154,7 +161,7 @@ def make_branch(root: Path, fix: dict[str, Any]) -> str:
         _drop(env)
     message = (
         f"Fix {issue.get('number', '?')}: {fix.get('summary') or issue.get('title', '')}\n\n"
-        f"Made and rolled out by Topcoat (issue {issue.get('number', '?')}, fix {fix['id']}).\n\n"
+        f"Made by Topcoat (issue {issue.get('number', '?')}, fix {fix['id']}).\n\n"
         f"Topcoat-Fix: {label}\n"
     )
     parent = git(root, "rev-parse", f"{base}^{{commit}}").strip()
@@ -168,7 +175,7 @@ def fetch(host: str) -> list[dict[str, Any]]:
     helper = (ROOT / "scripts" / "dev" / "hubapi.py").read_bytes()
     remote = (
         "d=$(mktemp -d) && cat > $d/hubapi.py && "
-        "TOPCOAT_ENV_FILE=$HOME/topcoat/deploy/hub.env python3 $d/hubapi.py GET /api/project/fixes; "
+        "TOPCOAT_ENV_FILE=$HOME/topcoat/deploy/hub.env python3 $d/hubapi.py GET '/api/project/fixes?passed=true'; "
         "rm -rf $d"
     )
     raw = subprocess.run(
@@ -185,11 +192,15 @@ def main(argv: list[str], root: Path = ROOT, fixes: list[dict[str, Any]] | None 
         fixes = fetch(host)
     todo = []
     for f in fixes:
-        label = str((f.get("rollout") or {}).get("label") or "")
+        label = label_of(f)
         issue = f.get("issue") or {}
         state = "?"
         if LABEL.match(label) and f.get("diff"):
             state = state_of(root, label, lf_patch(f["diff"]), str(f.get("id") or ""))
+        # a diff the workshop cut or masked is not the change: never a branch of it
+        notes = (f.get("tests") or {}).get("notes")
+        if f.get("pr_only") and notes and state == "missing":
+            state = "skipped: " + "; ".join(str(n) for n in notes)
         number = str(issue.get("number", "?"))
         print(f"{label or '?':<20} {number:<10} {state:<8} {str(f.get('summary', ''))[:70]}")
         if state == "missing":

@@ -56,14 +56,12 @@ function setup(
   isAdmin = true,
 ) {
   const api = {
-    issueFixes: vi
-      .fn()
-      .mockResolvedValue({
-        fixes,
-        plan,
-        probe_mandate,
-        probe_scope: "Die Untersuchung darf …",
-      }),
+    issueFixes: vi.fn().mockResolvedValue({
+      fixes,
+      plan,
+      probe_mandate,
+      probe_scope: "Die Untersuchung darf …",
+    }),
     allowProbes: vi.fn().mockResolvedValue({ mandate: {} }),
     revokeProjectMandate: vi.fn().mockResolvedValue({ mandate: {} }),
     iterateProjectNode: vi.fn().mockResolvedValue({ task: "t1", run: "r" }),
@@ -86,6 +84,40 @@ function setup(
 }
 
 describe("the person gives the plan (Plan vorgeben)", () => {
+  it("follows a newer plan while nobody typed in the open form, and keeps what was typed", async () => {
+    const plan = (summary: string): IssuePlan => ({
+      summary,
+      steps: [{ path: "web/src/a.ts", symbol: "a", do: "x" }],
+      test: { path: "web/src/a.test.ts", do: "y" },
+    });
+    const answer = (summary: string) => ({ fixes: [], plan: plan(summary) });
+    const api = { issueFixes: vi.fn().mockResolvedValue(answer("one")) };
+    const panel = (revision: number) => (
+      <IssuePanel
+        api={api as unknown as ApiClient}
+        task={{ ...task, revision }}
+        isAdmin
+        onChanged={vi.fn()}
+        onError={vi.fn()}
+      />
+    );
+    const { rerender } = render(panel(3));
+    await screen.findByText("one");
+    fireEvent.click(screen.getByRole("button", { name: "Plan vorgeben" }));
+    const box = () =>
+      screen.getByRole("textbox", {
+        name: /Der Plan als JSON/,
+      }) as HTMLTextAreaElement;
+    api.issueFixes.mockResolvedValue(answer("two"));
+    rerender(panel(4));
+    await waitFor(() => expect(JSON.parse(box().value).summary).toBe("two"));
+    fireEvent.change(box(), { target: { value: "typed" } });
+    api.issueFixes.mockResolvedValue(answer("three"));
+    rerender(panel(5));
+    await screen.findByText("three");
+    expect(box().value).toBe("typed");
+  });
+
   it("starts from the issue's plan, sends the edited JSON, and closes the form", async () => {
     const plan: IssuePlan = {
       summary: "Einklappen",
@@ -291,6 +323,19 @@ describe("an issue's way to the fix", () => {
     ).toBeNull();
   });
 
+  it("a passed fix of the node offers no roll-out and names the pull request", async () => {
+    const node = {
+      diff: "diff --git a/x b/x",
+      diff_sha256: "d".repeat(64),
+      pr_only: true,
+    };
+    setup([fix("passed", node)]);
+    expect((await screen.findByTestId("fix-pr-only")).textContent).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Auf den Hub einspielen" }),
+    ).toBeNull();
+  });
+
   it("a test run opens with its counts and first failure, the whole log one click away", async () => {
     const output = [
       "E       assert 3 == 2",
@@ -315,9 +360,15 @@ describe("an issue's way to the fix", () => {
   });
 
   it("a passed fix names the tests that are red without it too", async () => {
-    const output = "FAILED tests/test_x.py::test_x - assert 3 == 2\n1 failed, 40 passed in 6s";
+    const output =
+      "FAILED tests/test_x.py::test_x - assert 3 == 2\n1 failed, 40 passed in 6s";
     const known_red = ["tests/test_x.py::test_x"];
-    setup([fix("passed", { id: "f-1", tests: { state: "failed", output, known_red } })]);
+    setup([
+      fix("passed", {
+        id: "f-1",
+        tests: { state: "failed", output, known_red },
+      }),
+    ]);
     const note = await screen.findByTestId("known-red");
     expect(note.textContent).toBe(
       "Auch ohne diesen Fix rot, also nicht seine Schuld: tests/test_x.py::test_x",
@@ -448,6 +499,8 @@ describe("the issue programs are an administrator's", () => {
   };
   const STARTS = [
     "Fix entwerfen",
+    "Plan vorgeben",
+    "Brief öffnen",
     "Mit dem lokalen Modell entwerfen",
     "Mockup entwerfen",
     "Plan umsetzen",
@@ -461,14 +514,16 @@ describe("the issue programs are an administrator's", () => {
   it("shows an administrator every start", async () => {
     setup(fixes, plan);
     await screen.findByText("Einklappen");
-    for (const name of STARTS) expect(screen.getByRole("button", { name })).toBeTruthy();
+    for (const name of STARTS)
+      expect(screen.getByRole("button", { name })).toBeTruthy();
     expect(screen.queryByText(/nur Admins/)).toBeNull();
   });
 
   it("shows anybody else the plan and the fixes, no start, and says why", async () => {
     setup(fixes, plan, null, false);
     await screen.findByText("Einklappen");
-    for (const name of STARTS) expect(screen.queryByRole("button", { name })).toBeNull();
+    for (const name of STARTS)
+      expect(screen.queryByRole("button", { name })).toBeNull();
     expect(screen.getByText(/nur Admins/)).toBeTruthy();
     expect(screen.getByTestId("fix-draft")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Geht" })).toBeTruthy();

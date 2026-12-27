@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import type { DevBranch, DevRepo, DevRepoList } from "../types";
@@ -7,10 +7,20 @@ import { askConfirm } from "./askConfirm";
 interface CardProps {
   api: ApiClient;
   repo: DevRepo;
+  /** the test commands to choose from */
+  templates: string[];
   /** every repository of the person: the external ones it may be connected to */
   all: DevRepo[];
   onChanged: () => void;
   onError: (err: unknown) => void;
+}
+
+/** What an update did (the node's `workshop.pull`): a branch with commits of its own stays as it is,
+ *  and the node's `reason` is then another than "already up to date". */
+function pullNote(r: Record<string, unknown>): string {
+  if (r.updated === false && r.reason !== "already up to date")
+    return "repos.pullOwnCommits";
+  return "repos.pulled";
 }
 
 /** One local repository (ARCHITECTURE D76): it lives in the workshop of a dev node, where the
@@ -20,6 +30,7 @@ interface CardProps {
 export function LocalRepoCard({
   api,
   repo,
+  templates,
   all,
   onChanged,
   onError,
@@ -30,6 +41,10 @@ export function LocalRepoCard({
   const [newName, setNewName] = useState("");
   const [from, setFrom] = useState("");
   const [note, setNote] = useState<string | null>(null);
+  // the test command just chosen, shown until the list brings the stored one
+  const [chosen, setChosen] = useState<string | null>(null);
+  const wanted = useRef("");
+  const saving = useRef(false);
   const upstream = all.find((r) => r.id === repo.upstream_id) ?? null;
   const externals = all.filter((r) => (r.kind ?? "external") === "external");
 
@@ -49,15 +64,17 @@ export function LocalRepoCard({
   async function step(
     fn: () => Promise<Record<string, unknown>>,
     done: (r: Record<string, unknown>) => string,
-  ) {
+  ): Promise<boolean> {
     setNote(null);
     try {
       const r = await fn();
       setNote(done(r));
       if (open) await load();
       onChanged();
+      return true;
     } catch (err) {
       onError(err);
+      return false;
     }
   }
 
@@ -120,10 +137,11 @@ export function LocalRepoCard({
     e.preventDefault();
     const name = newName.trim();
     if (!name) return;
-    await step(
+    const made = await step(
       () => api.createRepoBranch(repo.id, name, from || undefined),
       () => "",
     );
+    if (!made) return; // the name stays in its field, to correct it
     setNewName("");
     setOpen(true);
     await load();
@@ -147,6 +165,34 @@ export function LocalRepoCard({
     } catch (err) {
       onError(err);
     }
+  }
+
+  useEffect(() => {
+    if (!saving.current) setChosen(null);
+  }, [repo]);
+
+  /** Saves one choice after the other, so that the last one is what stays: the arrow keys choose
+   *  faster than the hub answers. */
+  async function setTemplate(name: string) {
+    setChosen(name);
+    wanted.current = name;
+    if (saving.current) return;
+    saving.current = true;
+    let failed: unknown = null;
+    for (let sent: string | null = null; sent !== wanted.current; ) {
+      sent = wanted.current;
+      try {
+        await api.editDevRepo(repo.id, { test_template: sent });
+        failed = null;
+      } catch (err) {
+        failed = err;
+      }
+    }
+    saving.current = false;
+    onChanged();
+    if (failed === null) return;
+    setChosen(null);
+    onError(failed);
   }
 
   return (
@@ -173,9 +219,17 @@ export function LocalRepoCard({
         <div>
           <dt>{t("repos.template")}</dt>
           <dd>
-            {t(`repos.template${repo.test_template ?? "none"}`, {
-              defaultValue: repo.test_template ?? "none",
-            })}
+            <select
+              aria-label={t("repos.template")}
+              value={chosen ?? repo.test_template ?? "none"}
+              onChange={(e) => void setTemplate(e.target.value)}
+            >
+              {templates.map((m) => (
+                <option key={m} value={m}>
+                  {t(`repos.template${m}`, { defaultValue: m })}
+                </option>
+              ))}
+            </select>
           </dd>
         </div>
         <div>
@@ -210,8 +264,8 @@ export function LocalRepoCard({
             onClick={() =>
               void step(
                 () => api.pullRepoBranch(repo.id),
-                () =>
-                  t("repos.pulled", {
+                (r) =>
+                  t(pullNote(r), {
                     branch: repo.default_branch,
                     name: upstream.full_name,
                   }),
@@ -440,21 +494,34 @@ export function CloneLocal({ api, repo, list, onCloned, onError }: CloneProps) {
   const [name, setName] = useState(`${repo.name}-local`);
   const [node, setNode] = useState("");
   const [busy, setBusy] = useState(false);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
+  /** A large repository takes minutes: the hub answers that the clone goes on, and the same
+   *  request again waits for it. The clone is made to the end also when the page is left. */
   async function clone(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
+    const body = {
+      name: name.trim(),
+      ...(node ? { node_id: node } : {}),
+    };
     try {
-      await api.cloneLocalRepo(repo.id, {
-        name: name.trim(),
-        ...(node ? { node_id: node } : {}),
-      });
+      while ("running" in (await api.cloneLocalRepo(repo.id, body))) {
+        if (!alive.current) return;
+      }
+      if (!alive.current) return;
       setOpen(false);
       onCloned();
     } catch (err) {
-      onError(err);
+      if (alive.current) onError(err);
     } finally {
-      setBusy(false);
+      if (alive.current) setBusy(false);
     }
   }
 
@@ -473,12 +540,14 @@ export function CloneLocal({ api, repo, list, onCloned, onError }: CloneProps) {
           type="text"
           value={name}
           maxLength={63}
+          disabled={busy}
           onChange={(e) => setName(e.target.value)}
         />
       </label>{" "}
       {nodes.length > 1 && (
         <select
           aria-label={t("repos.node")}
+          disabled={busy}
           value={node}
           onChange={(e) => setNode(e.target.value)}
         >
@@ -497,9 +566,14 @@ export function CloneLocal({ api, repo, list, onCloned, onError }: CloneProps) {
       >
         {t("repos.clone")}
       </button>{" "}
-      <button type="button" onClick={() => setOpen(false)}>
+      <button type="button" disabled={busy} onClick={() => setOpen(false)}>
         {t("repos.cancel")}
       </button>
+      {busy && (
+        <p className="muted small" role="status">
+          {t("repos.cloning")}
+        </p>
+      )}
     </form>
   );
 }

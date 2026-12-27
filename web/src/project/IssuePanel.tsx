@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
 import { formatInt } from "../format";
+import { showDirections } from "../shell/directionMarks";
 import { TrustedSurface } from "../shell/TrustedSurface";
 import { summarizeTestOutput } from "../summaries";
 import { BriefPanel } from "./BriefPanel";
@@ -54,6 +55,7 @@ export function IssuePanel({
   const [notWorking, setNotWorking] = useState("");
   // "Plan vorgeben" (hub RunService.given_plan): the person writes the plan, the planner is left out
   const [ownPlan, setOwnPlan] = useState<string | null>(null);
+  const [offeredPlan, setOfferedPlan] = useState("");
   // why it was refused, said beside its button: in a narrow window the panel covers the page's line
   const [planError, setPlanError] = useState<string | null>(null);
 
@@ -93,6 +95,13 @@ export function IssuePanel({
     }
   };
 
+  // the open form follows a newer plan until the person types in it: an older one must not replace it
+  const planText = JSON.stringify(plan ? planForm(plan) : PLAN_TEMPLATE, null, 2);
+  if (offeredPlan !== planText) {
+    setOfferedPlan(planText);
+    if (ownPlan === offeredPlan) setOwnPlan(planText);
+  }
+
   const running = task.status === "in_progress";
   const shown = fixes.filter((f) => f.state !== "discarded");
   const live = shown.some((f) => f.state === "live");
@@ -101,17 +110,13 @@ export function IssuePanel({
   return (
     <section className="project-issue" aria-label={t("issues.panel")}>
       <h4>{t("issues.panel")}</h4>
-      <div className="project-form">
-        {isAdmin ? (
+      {isAdmin ? (
+        <div className="project-form">
           <label>
             {t("issues.hint")}
             <textarea rows={2} value={hint} maxLength={4000} onChange={(e) => setHint(e.target.value)} />
           </label>
-        ) : (
-          <p className="project-muted small">{t("issues.adminOnly")}</p>
-        )}
-        <div className="project-actions">
-          {isAdmin && (
+          <div className="project-actions">
             <button
               type="button"
               disabled={busy || running}
@@ -124,20 +129,22 @@ export function IssuePanel({
             >
               {t("issues.draftFix")}
             </button>
-          )}
-          <button
-            type="button"
-            disabled={busy || running}
-            onClick={() => {
-              setPlanError(null);
-              setOwnPlan(ownPlan === null ? JSON.stringify(plan ? planForm(plan) : PLAN_TEMPLATE, null, 2) : null);
-            }}
-          >
-            {t("issues.ownPlan")}
-          </button>
+            <button
+              type="button"
+              disabled={busy || running}
+              onClick={() => {
+                setPlanError(null);
+                setOwnPlan(ownPlan === null ? planText : null);
+              }}
+            >
+              {t("issues.ownPlan")}
+            </button>
+          </div>
         </div>
-      </div>
-      {ownPlan !== null && (
+      ) : (
+        <p className="project-muted small">{t("issues.adminOnly")}</p>
+      )}
+      {isAdmin && ownPlan !== null && (
         <div className="project-form" data-testid="issue-own-plan">
           <label>
             {t("issues.ownPlanHelp")}
@@ -182,7 +189,7 @@ export function IssuePanel({
         </div>
       )}
       {running && <p className="project-muted small">{t("issues.running")}</p>}
-      <BriefPanel api={api} task={task} isAdmin={isAdmin} busy={busy} act={act} onError={onError} />
+      {isAdmin && <BriefPanel api={api} task={task} busy={busy} act={act} onError={onError} />}
 
       {isAdmin && probeScope && (
         // the scope card of the investigation's tries (hub issue_probes.py, D83): the whole scope
@@ -246,7 +253,7 @@ export function IssuePanel({
       )}
 
       {plan && !running && (
-        <div className="project-form" data-testid="issue-plan">
+        <div ref={showDirections} className="project-form" data-testid="issue-plan">
           <p>
             <strong>{t("issues.plan")}</strong> {plan.summary}
           </p>
@@ -330,7 +337,12 @@ export function IssuePanel({
               <button
                 type="button"
                 disabled={busy || running}
-                onClick={() => void act(() => api.confirmIssue(task.id, { works: false, feedback: notWorking.trim() }))}
+                onClick={() =>
+                  void act(async () => {
+                    await api.confirmIssue(task.id, { works: false, feedback: notWorking.trim() });
+                    setNotWorking("");
+                  })
+                }
               >
                 {t("issues.notWorks")}
               </button>
@@ -372,7 +384,7 @@ function FixHistoryRow({
   // a diff into the hub's security core goes through the maintainer's checkout, not this button
   const core = f.core_paths ?? [];
   return (
-    <li className="project-fix" data-testid={`fix-${f.state}`}>
+    <li ref={showDirections} className="project-fix" data-testid={`fix-${f.state}`}>
       <p className="project-fix-head">
         <span className={`badge fix-${f.state}`}>{t(`issues.state.${f.state}`)}</span>
         {row.times > 1 && (
@@ -396,9 +408,16 @@ function FixHistoryRow({
           {reason && <span className={f.error ? "error" : undefined}>{reason}</span>}
         </p>
       )}
-      {f.state === "passed" && core.length > 0 && (
+      {core.length > 0 && (
         <p className="project-fix-why small" data-testid="fix-core">
-          {t("issues.securityCore", { paths: core.join(", ") })}
+          {t(f.pr_only ? "issues.nodeCore" : "issues.securityCore", {
+            paths: core.join(", "),
+          })}
+        </p>
+      )}
+      {f.pr_only && core.length === 0 && (
+        <p className="project-fix-why small" data-testid="fix-pr-only">
+          {t("issues.prOnly")}
         </p>
       )}
       <details className="project-fix-output">
@@ -467,7 +486,7 @@ function FixHistoryRow({
             {t("issues.apply")}
           </button>
         )}
-        {isAdmin && f.state === "passed" && core.length === 0 && f.diff_sha256 && (
+        {isAdmin && f.state === "passed" && core.length === 0 && !f.pr_only && f.diff_sha256 && (
           <button type="button" disabled={busy} onClick={() => onRollout(f.id, f.diff_sha256 ?? "")}>
             {t("issues.rolloutButton")}
           </button>

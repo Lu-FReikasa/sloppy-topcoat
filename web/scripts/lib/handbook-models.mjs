@@ -17,7 +17,7 @@ const WORDS = {
 
 const model = (name, gb, loaded, more) => ({
   name, loaded, available: true, kinds: ["chat"], kinds_source: "gguf", capabilities: { tools: null, embedding: null }, profile: {},
-  size_mb: Math.round(gb * 954), tps: null, tags: [], ...more,
+  size_mb: Math.round(gb * 954), tps: null, tags: [], kinds_found: more?.kinds ?? ["chat"], kinds_found_source: more?.kinds_source ?? "gguf", ...more,
 });
 const big = (loaded, tps) => model(BIG, 12, loaded, { capabilities: { tools: true, embedding: null }, tps, tags: ["chat", "qwen3moe", "30B", "A3B", "moe", "Q4_K_M", "40k ctx"] });
 const small = (loaded, tps, more) => model(SMALL, 7, loaded, { tps, tags: ["chat", "gemma3", "12B", "Q4_K_M", "128k ctx"], ...more });
@@ -31,10 +31,11 @@ const POOLS = {
   default_model: BIG,
 };
 
+const families = (...models) => models.map((m) => `family:${m.replace(/-(q\d|iq\d|mxfp4|f16).*$/i, "").toLowerCase()}`).sort();
 const NODES = [
-  { id: uuid(1), name: "node-amd", state: "available", connected: true, kind: "compute", loaded: [BIG], models: [SMALL, BIG] },
-  { id: uuid(2), name: "node-nvidia", state: "available", connected: true, kind: "compute", loaded: [EMBED, SMALL], models: [EMBED, SMALL] },
-  { id: uuid(3), name: "tools-docker", state: "available", connected: true, kind: "tools", loaded: [], models: [] },
+  { id: uuid(1), name: "node-amd", state: "available", connected: true, kind: "compute", loaded: [BIG], models: [SMALL, BIG], families: families(SMALL, BIG) },
+  { id: uuid(2), name: "node-nvidia", state: "available", connected: true, kind: "compute", loaded: [EMBED, SMALL], models: [EMBED, SMALL], families: families(SMALL) },
+  { id: uuid(3), name: "tools-docker", state: "available", connected: true, kind: "tools", loaded: [], models: [], families: [] },
 ];
 
 const KEYS = ["chat", "research", "dev", "admin", "project", "voice", "check", "background", "api", "embed"];
@@ -47,7 +48,7 @@ function table() {
   return {
     keys: KEYS, system_keys: ["check", "background", "api", "embed"], channel_keys: ["voice"], priorities: ["high", "normal", "low"],
     rows: { chat: { priority: "high", nodes: ["node-amd", "node-nvidia"] }, research: { priority: "normal", nodes: ["node-amd", "node-nvidia"] }, background: { priority: "low", nodes: ["node-nvidia"] } },
-    preview,
+    preview, house_rows: KEYS.filter((k) => k !== "api" && k !== "embed"),
   };
 }
 

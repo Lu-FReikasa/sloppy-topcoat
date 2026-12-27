@@ -128,8 +128,10 @@ MAX_ALL_STEPS = 20
 
 def _is_test_file(path: str) -> bool:
     name = path.rsplit("/", 1)[-1]
-    return (path.startswith("web/src/") and path.endswith((".test.ts", ".test.tsx"))) or (
-        path.startswith("hub/tests/") and name.startswith("test_") and name.endswith(".py")
+    return (
+        (path.startswith("web/src/") and path.endswith((".test.ts", ".test.tsx")))
+        or (path.startswith("hub/tests/") and name.startswith("test_") and name.endswith(".py"))
+        or (path.startswith("node/") and name.endswith("_test.go"))
     )
 
 
@@ -276,10 +278,11 @@ def parse_plan(text: str, *, repair: bool = False) -> tuple[Plan | None, list[st
     test_path = str(test.get("path") or "").strip()
     test_do = " ".join(str(test.get("do") or "").split())
     web_test = test_path.startswith("web/src/") and test_path.endswith((".test.ts", ".test.tsx"))
-    if not (test_path.startswith("hub/tests/") or web_test) or not _path_ok(test_path):
+    node_test = test_path.startswith("node/") and test_path.endswith("_test.go")
+    if not (test_path.startswith("hub/tests/") or web_test or node_test) or not _path_ok(test_path):
         problems.append(
             f"the test {test_path!r} is not a new file under hub/tests/ "
-            "(or web/src/…/<name>.test.ts(x) for the GUI)"
+            "(or web/src/…/<name>.test.ts(x) for the GUI, node/…/<name>_test.go for the node)"
         )
     elif not test_do:
         problems.append("the test does not say what it checks")
@@ -605,8 +608,16 @@ def settle_symbol(step: Step, text: str) -> str:
 MAX_FREE_NAMES = 9  # test_x_2 … test_x_9
 
 
+# the end of a Go test file's name, with the systems it is built for: "_windows_test.go" keeps its
+# meaning only at the very end
+_GO_TEST_END = re.compile(r"(?:_(?:linux|windows|darwin|unix|amd64|arm64))*_test\.go$")
+
+
 def _numbered(path: str, n: int) -> str:
-    """``hub/tests/test_x.py`` → ``hub/tests/test_x_2.py``; ``a/B.test.tsx`` → ``a/B2.test.tsx``."""
+    """``hub/tests/test_x.py`` → ``hub/tests/test_x_2.py``; ``a/B.test.tsx`` → ``a/B2.test.tsx``;
+    ``node/a/x_test.go`` → ``node/a/x_2_test.go`` (Go runs only files that end with _test.go)."""
+    if m := _GO_TEST_END.search(path):
+        return f"{path[: m.start()]}_{n}{m[0]}"
     for ext in (".test.tsx", ".test.ts", ".py"):
         if path.endswith(ext):
             stem = path[: -len(ext)]
@@ -959,6 +970,7 @@ Ask = Callable[[str, dict[str, Any]], Awaitable[tuple[str, str]]]
 SIGNATURES_SHOWN = 40  # signature lines of a changed file shown to the test step
 TEST_HEAD_LINES = 60  # lines of the nearest existing test file shown to the test step
 _SIGNATURE = re.compile(r"^\s*(?:async\s+def|def|class)\s|^export\s")
+_GO_SIGNATURE = re.compile(r"^(?:func|type)\s")
 
 
 SHAPES_SHOWN = 12  # data classes of a changed file shown to the test step with their fields
@@ -1003,7 +1015,7 @@ def data_shapes(path: str, text: str) -> list[str]:
     return out
 
 
-_NAMED_TEST = re.compile(r"\bhub/tests/test_\w+\.py\b")
+_NAMED_TEST = re.compile(r"\bhub/tests/test_\w+\.py\b|\bnode/[\w/]+_test\.go\b")
 
 
 def named_tests(question: str) -> list[str]:
@@ -1039,7 +1051,22 @@ def nearest_tests(path: str) -> list[str]:
         return [stem + ".test.tsx", stem + ".test.ts"]
     if path.startswith("hub/src/topcoat_hub/") and path.endswith(".py"):
         return ["hub/tests/test_" + path.rsplit("/", 1)[1]]
+    if path.startswith("node/") and path.endswith(".go") and not path.endswith("_test.go"):
+        return [path.removesuffix(".go") + "_test.go"]
     return []
+
+
+def _reuse(test_path: str) -> str:
+    """How a new test takes over what the existing test file beside it has."""
+    if test_path.endswith(".go"):
+        return (
+            "its helpers can be called as they are from a test of the same package; do not "
+            "declare them again"
+        )
+    return (
+        "reuse its imports, fakes and helpers; import a helper from a test file (tests.<name>), "
+        "never from the module under test"
+    )
 
 
 async def test_context(
@@ -1058,7 +1085,8 @@ async def test_context(
     changed = list(dict.fromkeys(s.path for s in plan.steps))
     for path in changed:
         text = state.get(path) or ""
-        sigs = [ln.rstrip() for ln in text.splitlines() if _SIGNATURE.match(ln)]
+        sig = _GO_SIGNATURE if path.endswith(".go") else _SIGNATURE
+        sigs = [ln.rstrip() for ln in text.splitlines() if sig.match(ln)]
         if sigs:
             shown = "\n".join(sigs[:SIGNATURES_SHOWN])
             parts.append(f"### Signatures in {path} (as the steps left it)\n{shown}")
@@ -1087,11 +1115,7 @@ async def test_context(
             existing = found.get(cand)
             if existing:
                 head = "\n".join(existing.splitlines()[:TEST_HEAD_LINES])
-                parts.append(
-                    f"### The head of the existing test {cand}: reuse its imports, fakes and "
-                    "helpers; import a helper from a test file (tests.<name>), never from the "
-                    f"module under test\n{head}"
-                )
+                parts.append(f"### The head of the existing test {cand}: {_reuse(cand)}\n{head}")
                 cards = await _helper_cards(cand, existing, read)
                 if cards:
                     parts.append(
@@ -1111,6 +1135,15 @@ Read = Callable[[list[str]], Awaitable[dict[str, str | None]]]
 
 def test_step_text(plan: Plan, total: int) -> str:
     """What the last step, the new test file, is told to do."""
+    if plan.test_path.endswith(".go"):
+        how = (
+            "A Go test file of the node: the package clause of the folder's other files, plain "
+            "func TestXxx(t *testing.T) with the standard library, formatted by gofmt (tabs). All "
+            "test files of a folder are one package: give functions and helpers names the folder "
+            "does not have yet. No network, no real device or service: use t.TempDir(), httptest "
+            "and the package's fakes; test what the steps changed."
+        )
+        return f"Step {total} of {total}: the NEW test file {plan.test_path}\n{plan.test_do}\n{how}"
     how = (
         'A vitest file of the GUI: import { describe, expect, it } from "vitest", '
         "render with @testing-library/react, import the changed module by its relative "
@@ -1151,6 +1184,74 @@ def check_step_answer(
         # after a workshop run; imports and names are checked after the last step (settle)
         misfit = draft_checks.syntax_problems(path, after[path] or "")
     return (fitted, after), misfit
+
+
+def _edit_step_check(
+    path: str, now: dict[str, Any], first: int, read: Read, unclear: list[str]
+) -> Callable[[str], Awaitable[tuple[Any, list[str]]]]:
+    """The check of an edit step's answer: it fits the code, and its first answer brings in no
+    unknown name. A second answer that does not fit gives way to the first one, which did; what
+    the answer taken still brings goes into ``unclear``."""
+    answers: list[str] = []
+    fitted_first: list[tuple[Any, list[str]]] = []  # the first answer's result and its names
+
+    async def check(answer: str) -> tuple[Any, list[str]]:
+        answers.append(answer)
+        result, bad = check_step_answer(answer, path, now, first)
+        found = [] if bad else await unknown_names(path, now, result[1], read)
+        if len(answers) == 1:
+            if found:
+                fitted_first.append((result, found))
+                again = "use only names the code and the sheet show; if a later step of the "
+                return result, [*found, again + "plan adds one, answer the same again"]
+            return result, bad
+        if bad and fitted_first:
+            result, found = fitted_first[0]
+        elif bad:
+            return result, bad
+        unclear.extend(found)  # asked once: the draft goes on, settle_static mends it
+        return result, []
+
+    return check
+
+
+def _no_line(problem: str) -> str:
+    """A finding without its line number: a line added above moves an old one."""
+    return re.sub(r":\d+: ", ": ", problem, count=1)
+
+
+async def unknown_names(
+    path: str, before: dict[str, Any], after: dict[str, Any], read: Read
+) -> list[str]:
+    """The names, attributes and imports a step's edits bring in that exist nowhere. Live
+    2026-12-25: a step was "ok" with a function that read a model, a column and a session that
+    are not there; the check after the last step found them when the step could no longer be asked
+    again."""
+    text = after.get(path)
+    if not path.endswith(".py") or text is None:
+        return []
+
+    async def read_now(paths: list[str]) -> dict[str, str | None]:
+        fresh = [p for p in paths if p not in after]
+        live = await read(fresh) if fresh else {}
+        return {p: after[p] if p in after else live.get(p) for p in paths}
+
+    try:
+        files = {path: text}
+        known = await draft_checks.importable_names(path, text, files, read_now)
+        found = draft_checks.new_undefined_names(path, text, before.get(path), known)
+        found += await draft_checks.attribute_problems(files, read_now, before=before)
+        found += await draft_checks.import_problems(files, read_now)
+    except Exception:  # a help: a check that cannot run is no finding
+        return []
+    was = before.get(path)
+    if was is not None:  # what the file had before the step is not the step's
+        try:
+            old = {_no_line(p) for p in await draft_checks.import_problems({path: was}, read_now)}
+        except Exception:  # the file before cannot be checked: keep every finding
+            old = set()
+        found = [f for f in found if _no_line(f) not in old]
+    return list(dict.fromkeys(found))
 
 
 def _imports_only(imports: dict[str, tuple[str, str | None]]) -> str:
@@ -1524,11 +1625,8 @@ async def run_steps(
             out.log.append(f"Schritt {step.n} ({step.path}, {model or '?'}): {note}")
             continue
 
-        async def check(
-            answer: str, step: Step = step, first: int = first, now: dict[str, Any] = now
-        ) -> tuple[Any, list[str]]:
-            return check_step_answer(answer, step.path, now, first)
-
+        unclear: list[str] = []
+        check = _edit_step_check(step.path, now, first, read, unclear)
         result, bad, model, tries = await _one_step(ask, inputs, check)
         if bad:
             out.log.append(f"Schritt {step.n} ({step.path}, {model or '?'}): abgelehnt")
@@ -1541,6 +1639,8 @@ async def run_steps(
         if not fitted:
             note = "nichts zu tun (steht schon im Code)"
         out.log.append(f"Schritt {step.n} ({step.path}, {model or '?'}): {note}")
+        if unclear:
+            out.log.append(f"Schritt {step.n}: ungeklärte Namen: " + "; ".join(unclear[:6]))
 
     # faults a type checker names, mended in this round instead of the next (settle_static)
     state = await settle_static(ask, read, out, state, original, task, overview, done_text, created)

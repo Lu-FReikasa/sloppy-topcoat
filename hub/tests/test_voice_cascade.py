@@ -229,6 +229,26 @@ def test_words_of_the_person_stop_the_answer_and_the_next_turn_knows_what_was_he
     assert talk.asked[1] == ("Nein, nur das Erste", "Erstens das hier.")
 
 
+def test_what_the_person_says_is_answered_although_the_old_answer_cannot_be_stopped() -> None:
+    long = [("run", 7), ("delta", "Erstens das hier. Und dann"), 30.0]
+    talk = Talk({"Erzähl mir alles": long, "Nein, nur das Erste": said_whole("Gut.")}, seconds=0.3)
+
+    async def broken(message_id: int) -> None:
+        talk.stopped.append(message_id)
+        raise RuntimeError("no database")
+
+    talk.dialogue.stop_answer = broken
+
+    async def script() -> None:
+        await talk.person("Erzähl mir alles")
+        await until(lambda: len(talk.played) == 1)
+        await talk.person("Nein, nur das Erste", ms=600)
+        await until(lambda: "Gut." in talk.played)
+
+    run(talk, script)
+    assert talk.stopped == [7] and talk.routes == ["agent", "agent"]
+
+
 def test_an_echo_and_a_hum_let_the_voice_go_on_and_two_echoes_end_the_pausing() -> None:
     line = "Im Projekt Umzug stehen heute drei Aufgaben."
     talk = Talk({"Was steht an?": said_whole(line)}, seconds=30.0)

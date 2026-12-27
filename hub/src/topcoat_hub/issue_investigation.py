@@ -72,7 +72,11 @@ DISPUTE_HINT = (
 )
 DISPUTED_HEAD = "## Einwände des Zweitchecks (vom Hub nicht bestätigt)"
 AROUND = 25  # lines before and after a step's place that the second look reads
-REVIEW_CODE_CHARS = 12_000
+# A long symbol is shown whole while it fits: live 2026-12-25 the second look saw the head of a
+# 400-line function, not the place the step meant, and refused a right plan. A node with a small
+# context gets it cut by the prompt budget (#604).
+REVIEW_CODE_CHARS = 40_000
+CUT_SHORT = "\n[... only a part of this place; the rest is not shown here]"
 SAME_QUESTION = 0.8  # a question this close to one asked before is not sent again
 ANSWER_CHARS = 4000  # of one probe's answer, in the findings
 ANSWER_SHOWN = 1500  # of one probe's answer, in the report
@@ -146,7 +150,7 @@ OUTCOMES = (
     "plan_unreviewed",  # the plan fits the code; the second look gave no clear yes or ran out
     "plan_disputed",  # the plan fits the code; the lead kept it against an unconfirmed objection
     "plan_refused",  # the last plan was refused (by the hub's check or the second look)
-    "outside",  # the plan lies outside what the pipeline changes (desktop/, node/)
+    "outside",  # the plan lies outside what the pipeline changes (desktop/)
     "no_report",  # no report after all rounds
 )
 
@@ -460,43 +464,72 @@ def _place(st: dict[str, Any]) -> str:
 
 
 def around_places(plan: Any, files: dict[str, str | None]) -> str:
-    """The code at each step (numbered lines), for the second look: a symbol's body, or
-    when it is long the lines around its head."""
-    parts: list[str] = []
+    """The code at each step (numbered lines), for the second look: a symbol's body whole, or,
+    when the room does not reach, as much of it as fits from its head (always with the step's
+    place). Steps in one symbol show it once; short places take their room first, so the long
+    ones share what is left."""
+    places: dict[tuple[str, int, int], tuple[list[str], list[str], int]] = {}
     for s in plan.steps:
         text = files.get(s.path) or ""
         lines = text.splitlines()
+        found = anchor_lines(text, s.anchor)
         span = None
         if s.symbol:
             found_symbols, _ = code_symbols.find(s.path, text, s.symbol)
-            if len(found_symbols) == 1 and found_symbols[0].lines <= 2 * AROUND:
+            if len(found_symbols) == 1:
                 sym = found_symbols[0]
                 span = (max(sym.start - 5, 0), min(sym.end + 5, len(lines)))
-        found = anchor_lines(text, s.anchor)
-        if span is None and not found:
-            continue
-        lo, hi = span or (max(found[0] - AROUND, 0), min(found[0] + AROUND + 1, len(lines)))
+                # the same line may stand in another symbol above
+                found = [n for n in found if sym.start <= n < sym.end] or [sym.start]
+        if span is None and found:
+            span = (max(found[0] - AROUND, 0), min(found[0] + AROUND + 1, len(lines)))
+        if span:
+            _, steps, _ = places.setdefault((s.path, *span), (lines, [], found[0]))
+            steps.append(str(s.n))
+
+    def block(key: tuple[str, int, int], lo: int, hi: int) -> str:
+        lines, steps, _ = places[key]
         body = "\n".join(f"{n + 1}: {lines[n]}" for n in range(lo, hi))
-        parts.append(f"### step {s.n}: {s.path}, lines {lo + 1}-{hi}\n{body}")
-    return "\n\n".join(parts)[:REVIEW_CODE_CHARS]
+        return f"### step {', '.join(steps)}: {key[0]}, lines {lo + 1}-{hi}\n{body}"
+
+    def cut(key: tuple[str, int, int], share: int) -> str:
+        """The lines of a place that fit ``share``, under a heading that names just those."""
+        _, start, end = key
+        at = places[key][2]
+        for lo in (start, max(at - AROUND, start), max(at - 5, start), at):
+            whole = block(key, lo, end)
+            hi = lo + whole[: share - len(CUT_SHORT) + 1].count("\n") - 1
+            if hi >= min(at + AROUND + 1, end) or (lo == at and hi > at):
+                return block(key, lo, hi) + CUT_SHORT
+        return block(key, at, at + 1)[: share - len(CUT_SHORT)] + CUT_SHORT  # one huge line
+
+    wholes = {key: block(key, key[1], key[2]) for key in places}
+    parts: dict[tuple[str, int, int], str] = {}
+    room, left = REVIEW_CODE_CHARS, len(places)
+    for key in sorted(places, key=lambda k: len(wholes[k])):
+        share = room // left
+        parts[key] = wholes[key] if len(wholes[key]) <= share else cut(key, share)
+        room -= len(parts[key]) + 2
+        left -= 1
+    return "\n\n".join(parts[k] for k in places)
 
 
 # --- round 0: the area (plan step 1.15) -------------------------------------------------------
 
 # what a fix may change (issue_fixes.ALLOWED) and the parts that only Claude Code changes
-INSIDE = ("hub/", "proto/", "docs/", "web/src/")
-OUTSIDE = ("desktop/", "node/")
+INSIDE = ("hub/", "proto/", "docs/", "web/src/", "node/")
+OUTSIDE = ("desktop/",)
 AREA_FINDINGS_CHARS = 12_000
 OUTSIDE_TEXT = (
     "**Untersuchung beendet: der Bereich liegt außerhalb der Fix-Pipeline.**\n\n"
-    "Das Issue betrifft {part} ({files}). Entwürfe des Hubs dürfen nur hub/, proto/, docs/ und "
-    "web/src/ ändern; {part} baut und testet die Werkstatt nicht. Das ist ein Fall für Claude "
-    "Code. Liegt die Ursache doch im Hub oder in der GUI, sag es in der Rückmeldung (mit einer "
-    "Datei oder einem Namen), dann untersucht die nächste Iteration dort."
+    "Das Issue betrifft {part} ({files}). Entwürfe des Hubs dürfen nur hub/, proto/, docs/, "
+    "web/src/ und node/ ändern; {part} baut und testet die Werkstatt nicht. Das ist ein Fall für "
+    "Claude Code. Liegt die Ursache doch im Hub, in der GUI oder im Node, sag es in der "
+    "Rückmeldung (mit einer Datei oder einem Namen), dann untersucht die nächste Iteration dort."
 )
 
 
-_REPO_PATH = re.compile(r"(?<![\w/.-])((?:hub|web/src|proto|docs)/[\w./-]+\.\w+)")
+_REPO_PATH = re.compile(r"(?<![\w/.-])((?:hub|web/src|proto|docs|node)/[\w./-]+\.\w+)")
 
 
 def inside_paths(text: str) -> list[str]:
@@ -505,7 +538,7 @@ def inside_paths(text: str) -> list[str]:
 
 
 def outside_part(files: list[str], existing: dict[str, str | None]) -> str:
-    """The part outside the pipeline (``desktop/`` or ``node/``) an area points to, or "": only
+    """The part outside the pipeline (``desktop/``) an area points to, or "": only
     when a named file stands there in the code and no named file lies where a fix may change
     (a guess of the model alone stops nothing)."""
     if any(f.startswith(INSIDE) for f in files):
@@ -898,7 +931,7 @@ async def investigate(
             raw = tests_out_of_steps({k: report.get(k) for k in ("summary", "steps", "test")})
             keep_true(report, raw)
             report["steps"], report["test"] = raw.get("steps"), raw.get("test")
-            # a plan whose steps all lie in desktop/ or node/ ends here: repair rounds cannot move
+            # a plan whose steps all lie in desktop/ ends here: repair rounds cannot move
             # it into the pipeline (live 2026-11-23, 3.2.3.2.1: steps in desktop/src-tauri)
             paths = [
                 str(s.get("path") or "") for s in raw.get("steps") or [] if isinstance(s, dict)

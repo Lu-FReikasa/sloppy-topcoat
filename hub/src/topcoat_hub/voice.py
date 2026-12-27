@@ -30,12 +30,13 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import origin_marks
 from topcoat_hub.chat_store import ChatStore
 from topcoat_hub.inbox import KIND_SPOKEN, Candidate, InboxStore
-from topcoat_hub.models import Node
+from topcoat_hub.models import Node, NodeInventory
 from topcoat_hub.personas import PersonaStore
 from topcoat_hub.protocol import envelope
 from topcoat_hub.tools import MAX_INPUT_BYTES, Caller, ToolError, ToolService
@@ -416,6 +417,16 @@ class VoiceService:
             return base64.b64decode(str(out.get("audio_base64", "")), validate=True)
         except ValueError as exc:
             raise VoiceError("error", "voice.speak gave no audio") from exc
+
+    async def names(self) -> list[str]:
+        """The voices of every node's text to speech, each name once; not which node has it."""
+        async with self.sessionmaker() as db:
+            inventories = list(await db.scalars(select(NodeInventory.inventory)))
+        found: set[str] = set()
+        for inventory in inventories:
+            speak = ((inventory or {}).get("voice") or {}).get("speak") or {}
+            found.update(speak.get("voices") or [])
+        return sorted(found)
 
     async def voice_of(self, user_id: uuid.UUID, conversation_id: uuid.UUID | None) -> str | None:
         """The voice of the persona this conversation speaks with (else of the person's default
