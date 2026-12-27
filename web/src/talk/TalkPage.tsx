@@ -255,9 +255,13 @@ export function TalkPage({
   const room = useRef<HTMLElement>(null);
   useLowRoom(room);
   useGrowingTextarea(input, draft, room);
-  // the new chat being made for its first message: a second send (a key said while the typed one
-  // is still on its way) waits for the same one instead of making another (#814)
-  const creating = useRef<Promise<string | null> | null>(null);
+  // the message on its way: from Enter until it is sent the hub is asked first (make the chat, or
+  // start a section), and nothing else is sent from this chat meanwhile. The ref holds at once,
+  // the state shows it. It belongs to the chat it was sent from: another chat is free to send.
+  const outgoing = useRef<{ base: string | undefined } | null>(null);
+  const [onItsWay, setOnItsWay] = useState<{ base: string | undefined } | null>(
+    null,
+  );
   // a text another window handed over ("Look at this in Development") goes into the draft
   useEffect(() => {
     function take() {
@@ -284,45 +288,59 @@ export function TalkPage({
   // The new one is made only when its first message goes out: opening and closing the window
   // leaves no empty conversation behind.
   const [made, setMade] = useState<string | null>(null);
-  const id = conversationId ?? made ?? undefined;
+  const base = conversationId ?? made ?? undefined;
+  // a new section is a chat of its own: the window goes on in it, until it shows another chat
+  const [moved, setMoved] = useState<{ from: string; to: string } | null>(null);
+  if (moved && moved.from !== base) setMoved(null);
+  const id = moved && moved.from === base ? moved.to : base;
+  const sending = onItsWay !== null && onItsWay.base === base;
   useEffect(() => {
     if (id && !state.details[id]) open(id);
   }, [id, state.details, open]);
   // the hub refused to make the new chat: one calm line, the words stay in the input
   const [makeFailed, setMakeFailed] = useState(false);
-  /** Makes the new chat for its first message; null when the hub refused. */
-  const makeChat = useCallback((): Promise<string | null> => {
-    if (creating.current) return creating.current;
+  /** Is a message of the chat shown here still on its way? */
+  const isSending = () =>
+    outgoing.current !== null && outgoing.current.base === base;
+  /** Takes the turn to send from this chat. */
+  const claim = () => {
+    const mine = { base };
+    outgoing.current = mine;
+    setOnItsWay(mine);
+    return mine;
+  };
+  /** Gives the turn back; false when it was taken away meanwhile ("New chat"). */
+  const release = (mine: { base: string | undefined }) => {
+    if (outgoing.current !== mine) return false;
+    outgoing.current = null;
+    setOnItsWay(null);
+    return true;
+  };
+  /** Makes the new chat for its first message and sends it there; null when the hub refused. A
+   *  chat the person left meanwhile ("New chat") still gets its message, but is not shown. */
+  async function sendFirst(
+    text: string,
+    images: DraftImage[] = [],
+    onShown?: (chat: string) => void,
+  ): Promise<string | null> {
+    const mine = claim();
     setMakeFailed(false);
-    const making = create().then((c) => {
-      creating.current = null;
-      if (!c) {
-        setMakeFailed(true);
-        return null;
-      }
+    const c = await create();
+    const shown = release(mine);
+    if (!c) {
+      setMakeFailed(true);
+      return null;
+    }
+    if (shown) {
       setMade(c.id);
-      announceConversations(); // Start lists it among the open chats at once
-      return c.id;
-    });
-    creating.current = making;
-    return making;
-  }, [create]);
-  // Start's own "New chat" (#813): a window of this application that is not showing a chat it was
-  // given starts a new one again; nothing is made until its first message
-  useEffect(() => {
-    if (conversationId) return;
-    const again = (e: Event) => {
-      if ((e as CustomEvent<string>).detail !== application) return;
-      setMade(null);
-      setMakeFailed(false);
-      // what belonged to the chat it showed goes with it (a remount would drop it too)
-      setWantBreak(false);
-      setShowEarlier(false);
-      input.current?.focus({ preventScroll: true });
-    };
-    window.addEventListener(NEW_CHAT_EVENT, again);
-    return () => window.removeEventListener(NEW_CHAT_EVENT, again);
-  }, [conversationId, application]);
+      keepSpoken.current(c.id);
+      onShown?.(c.id);
+      stick();
+    }
+    announceConversations(); // Start lists it among the open chats at once
+    send(c.id, text, "auto", images);
+    return c.id;
+  }
   /** No conversation yet: this window shows a new chat until its first message. */
   const fresh = id === undefined;
   // a new chat waits for typing: the input takes the focus when its window is the one in front
@@ -559,17 +577,19 @@ export function TalkPage({
   /** Where the next message goes: this chat, or (after a rest, or when a new section was asked
    *  for) a new chat that continues it. */
   async function post(from: string, text: string, images: DraftImage[] = []) {
+    const mine = claim();
     let target = from;
     try {
       const next = await api.nextSection(from, wantBreak);
       if (next.created) {
         adopt(next.conversation);
         target = next.conversation.id;
+        if (base !== undefined) setMoved({ from: base, to: target });
       }
     } catch {
       // the message still goes to this chat
     }
-    setWantBreak(false);
+    if (release(mine)) setWantBreak(false);
     send(target, text, "auto", images);
   }
 
@@ -586,35 +606,39 @@ export function TalkPage({
   } | null>(null);
   const spoken = useRef<{ text: string; chat: string } | null>(null);
   const sendSpoken = useRef<() => void>(() => undefined);
+  const dropSpoken = useRef<() => void>(() => undefined);
+  const keepSpoken = useRef<(chat: string) => void>(() => undefined);
   const stopVoice = useRef<() => void>(() => undefined);
   useLayoutEffect(() => {
+    dropSpoken.current = () => {
+      spoken.current = null;
+      stopVoice.current();
+    };
+    keepSpoken.current = (chat) => {
+      // said while the chat was being made: it belongs to this chat
+      if (spoken.current?.chat === "") spoken.current = { ...spoken.current, chat };
+    };
     sendSpoken.current = () => {
       const said = spoken.current;
       if (said === null) return;
       if (!detail) {
-        if (!fresh) return;
+        if (!fresh || isSending()) return;
         // said into a new chat: it is made for this first message (#814)
         spoken.current = null;
-        void makeChat().then((made) => {
-          if (made === null) {
-            // what was said is not lost: it waits in the input like a typed message
-            setDraft((d) =>
-              d.trim() === "" ? said.text : `${d}\n${said.text}`,
-            );
-            return;
-          }
-          voiceAsked.current = { after: 0, stale: undefined, chat: made };
-          stick();
-          send(made, said.text, "auto");
+        void sendFirst(said.text, [], (chat) => {
+          voiceAsked.current = { after: 0, stale: undefined, chat };
+        }).then((first) => {
+          if (first !== null) return;
+          // what was said is not lost: it waits in the input like a typed message
+          setDraft((d) => (d.trim() === "" ? said.text : `${d}\n${said.text}`));
         });
         return;
       }
-      if (said.chat !== detail.id) {
-        spoken.current = null;
-        stopVoice.current();
+      if (said.chat !== detail.id && said.chat !== detail.continues_id) {
+        dropSpoken.current();
         return;
       }
-      if (running) return;
+      if (running || isSending()) return;
       spoken.current = null;
       voiceAsked.current = {
         after: detail.messages.at(-1)?.id ?? 0,
@@ -639,6 +663,29 @@ export function TalkPage({
   useLayoutEffect(() => {
     stopVoice.current = voice.cancel;
   });
+  // Start's own "New chat" (#813): a window of this application that is not showing a chat it was
+  // given starts a new one again; nothing is made until its first message
+  useEffect(() => {
+    if (conversationId) return;
+    const again = (e: Event) => {
+      if ((e as CustomEvent<string>).detail !== application) return;
+      setMade(null);
+      setMakeFailed(false);
+      if (outgoing.current) {
+        // its message still goes out, into the chat it was written for; what is being said there
+        // does not go into the new one
+        outgoing.current = null;
+        setOnItsWay(null);
+        dropSpoken.current();
+      }
+      // what belonged to the chat it showed goes with it (a remount would drop it too)
+      setWantBreak(false);
+      setShowEarlier(false);
+      input.current?.focus({ preventScroll: true });
+    };
+    window.addEventListener(NEW_CHAT_EVENT, again);
+    return () => window.removeEventListener(NEW_CHAT_EVENT, again);
+  }, [conversationId, application]);
   // D127 live mode (#251): the hub writes the transcript; the page shows the chat again per line
   const live = useLiveTalk(
     api,
@@ -652,7 +699,7 @@ export function TalkPage({
   );
   useEffect(() => {
     sendSpoken.current(); // what was said while an answer was still written (or in another chat)
-  }, [running, detail?.id]);
+  }, [running, sending, detail?.id]);
   const storedAnswer = detail?.messages.findLast((m) => m.role === "assistant");
   const { answer: voiceAnswer } = voice;
   useEffect(() => {
@@ -680,19 +727,18 @@ export function TalkPage({
     const images = pictures.images;
     if ((!detail && !fresh) || (!text && images.length === 0) || running)
       return;
+    // the message before is still on its way: this one stays in the input
+    if (isSending()) return;
     if (!detail) {
       // the first message of a new chat: the chat is made now, the text goes out into it; the
-      // input empties at once (a second Enter sends nothing twice) and gets the text back when
-      // the hub refused
+      // input empties at once (a second Enter sends nothing twice) and gets the text and the
+      // pictures back when the hub refused
       setDraft("");
-      void makeChat().then((made) => {
-        if (made === null) {
-          setDraft((d) => (d.trim() === "" ? text : `${text}\n${d}`));
-          return;
-        }
-        pictures.clear();
-        stick();
-        send(made, text, "auto", images);
+      pictures.clear();
+      void sendFirst(text, images).then((first) => {
+        if (first !== null) return;
+        setDraft((d) => (d.trim() === "" ? text : `${text}\n${d}`));
+        pictures.putBack(images);
       });
       return;
     }
@@ -1038,6 +1084,7 @@ export function TalkPage({
             <span>{t("check.offer")} </span>
             <button
               type="button"
+              disabled={sending}
               onClick={() => send(detail.id, t("check.offerAsk"), "on")}
             >
               {t("check.offerButton")}
@@ -1055,6 +1102,7 @@ export function TalkPage({
               <span>{t("chain.announce.note")} </span>
               <button
                 type="button"
+                disabled={sending}
                 onClick={() =>
                   detail && void post(detail.id, t("chain.announce.doIt"))
                 }
@@ -1285,6 +1333,7 @@ export function TalkPage({
             className="primary"
             disabled={
               (!detail && !fresh) ||
+              sending ||
               (draft.trim() === "" && pictures.images.length === 0)
             }
           >

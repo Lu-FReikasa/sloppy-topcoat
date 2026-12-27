@@ -90,7 +90,12 @@ export function useImageDraft() {
     setProblem(null);
   }, []);
 
-  return { images, problem, add, remove, clear, setImages };
+  /** The images of a message that could not go out, before any chosen since. */
+  const putBack = useCallback((back: DraftImage[]) => {
+    setImages((now) => [...back, ...now].slice(0, MAX_IMAGES));
+  }, []);
+
+  return { images, problem, add, remove, clear, putBack, setImages };
 }
 
 /** The image files of a paste or a drop (a screenshot pasted from the clipboard is one). */
