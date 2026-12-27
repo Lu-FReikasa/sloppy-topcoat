@@ -123,7 +123,9 @@ func dockerErr(what string, status int, body []byte) error {
 // createBody is the container the runner asks for.
 func createBody(j Job, uid, gid int) map[string]any {
 	host := map[string]any{
-		"Binds":          []string{j.Dir + ":/work:rw"},
+		"Binds": []string{j.Dir + ":/work:rw"},
+		// "none" is what seals the container: only loopback. Docker's NetworkDisabled is left unset,
+		// it gives an empty /etc/hosts, and then "localhost" does not resolve (Go's own resolver).
 		"NetworkMode":    "none",
 		"Memory":         int64(j.MemoryMB) << 20,
 		"MemorySwap":     int64(j.MemoryMB) << 20,
@@ -139,14 +141,13 @@ func createBody(j Job, uid, gid int) map[string]any {
 		host["NetworkMode"] = j.Network
 	}
 	return map[string]any{
-		"Image":           j.Image,
-		"Cmd":             j.Cmd,
-		"WorkingDir":      "/work",
-		"User":            fmt.Sprintf("%d:%d", uid, gid),
-		"Env":             append([]string{"HOME=/tmp", "CI=1"}, j.Env...),
-		"NetworkDisabled": j.Network == "",
-		"HostConfig":      host,
-		"Labels":          map[string]string{"topcoat.workshop": "test-run"},
+		"Image":      j.Image,
+		"Cmd":        j.Cmd,
+		"WorkingDir": "/work",
+		"User":       fmt.Sprintf("%d:%d", uid, gid),
+		"Env":        append([]string{"HOME=/tmp", "CI=1"}, j.Env...),
+		"HostConfig": host,
+		"Labels":     map[string]string{"topcoat.workshop": "test-run"},
 	}
 }
 

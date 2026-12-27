@@ -98,7 +98,7 @@ func TestDockerRunnerAsksForASealedContainer(t *testing.T) {
 	}
 	c := f.created
 	host := c["HostConfig"].(map[string]any)
-	if c["Image"] != "builder:1" || c["NetworkDisabled"] != true || host["NetworkMode"] != "none" ||
+	if c["Image"] != "builder:1" || c["NetworkDisabled"] == true || host["NetworkMode"] != "none" ||
 		host["ReadonlyRootfs"] != true || host["Privileged"] != false || host["Memory"].(float64) != 512<<20 ||
 		host["MemorySwap"] != host["Memory"] || host["NanoCpus"].(float64) != 1.5e9 {
 		t.Fatalf("container: %v", c)
@@ -147,7 +147,7 @@ func TestDockerRunnerUsesTheNetworkOnlyWhenTold(t *testing.T) {
 	if _, err := runnerFor(t, f).Run(context.Background(), j); err != nil {
 		t.Fatal(err)
 	}
-	if f.created["HostConfig"].(map[string]any)["NetworkMode"] != "pkg-net" || f.created["NetworkDisabled"] != false {
+	if f.created["HostConfig"].(map[string]any)["NetworkMode"] != "pkg-net" || f.created["NetworkDisabled"] == true {
 		t.Fatalf("container: %v", f.created)
 	}
 }
