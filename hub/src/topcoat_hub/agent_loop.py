@@ -1945,7 +1945,7 @@ class AgentLoop:
         self, user_id: uuid.UUID, application: str | None, prompt: str
     ) -> dict[str, list[str]]:
         """The person's own active notes that mention a name the question puts in quotes
-        ("Luxel"): what they told Topcoat about it, such as which device that is. Read through
+        ("Orbit"): what they told Topcoat about it, such as which device that is. Read through
         the memory store, so the program's scope (D74) applies; at most two notes per name."""
         names = prompts.quoted_names(prompt.split("\n\n(", 1)[0])
         if not names:
@@ -3655,7 +3655,7 @@ class _Run:
     branches: agent_done.Branches = field(default_factory=agent_done.Branches)
     workshop: agent_workshop.Workshop = field(default_factory=agent_workshop.Workshop)
     repos: list[tuple[str, str]] = field(default_factory=list)  # (name, mode) the user registered
-    # the person's notes about names the question quotes ("Luxel" -> which device that is)
+    # the person's notes about names the question quotes ("Orbit" -> which device that is)
     name_notes: dict[str, list[str]] = field(default_factory=dict)
     # Research: what the nodes report about the person's machines, read first (#551)
     machine_facts: str = ""
