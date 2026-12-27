@@ -23,7 +23,7 @@ from topcoat_hub.project_base import (
     NotFound,
     StoreBase,
     get_node,
-    get_project,
+    lock_node,
     owned,
 )
 
@@ -114,10 +114,9 @@ class ReminderMixin(StoreBase):
         elif offset_seconds is None or abs(offset_seconds) > MAX_OFFSET:
             raise Invalid("the offset is a number of seconds, before (negative) or after the date")
         async with self._sessionmaker() as db:
-            node = await get_node(db, user_id, node_id)
+            node, project = await lock_node(db, user_id, node_id)
             if node.kind != "task":
                 raise Invalid("only a task has reminders")
-            project = await get_project(db, user_id, node.project_id, lock=True)
             count = len(
                 list(
                     await db.scalars(
@@ -157,15 +156,7 @@ class ReminderMixin(StoreBase):
 
     async def remove_reminder(self, user_id: uuid.UUID, reminder_id: uuid.UUID) -> None:
         async with self._sessionmaker() as db:
-            reminder = await db.scalar(
-                select(ProjectReminder).where(
-                    ProjectReminder.id == reminder_id, owned(ProjectReminder, user_id)
-                )
-            )
-            if reminder is None:
-                raise NotFound("reminder")
-            node = await get_node(db, user_id, reminder.node_id)
-            project = await get_project(db, user_id, node.project_id, lock=True)
+            reminder, node, project = await _lock_reminder(db, user_id, reminder_id)
             await self._record(
                 db,
                 user_id,
@@ -207,16 +198,7 @@ class ReminderMixin(StoreBase):
         done, dropped or in the trash, is closed without a message; the line says so. Returns what
         happened: ``fired``, ``expired``, ``skipped`` or ``not_due``."""
         async with self._sessionmaker() as db:
-            reminder = await db.scalar(
-                select(ProjectReminder).where(
-                    ProjectReminder.id == reminder_id, owned(ProjectReminder, user_id)
-                )
-            )
-            if reminder is None:
-                raise NotFound("reminder")
-            node = await get_node(db, user_id, reminder.node_id)
-            project = await get_project(db, user_id, node.project_id, lock=True)
-            await db.refresh(reminder)  # what another tick did meanwhile
+            reminder, node, project = await _lock_reminder(db, user_id, reminder_id)
             fire_at = reminder.fire_at
             if reminder.fired_at is not None or fire_at is None or fire_at > now:
                 return NOT_DUE
@@ -241,3 +223,21 @@ class ReminderMixin(StoreBase):
             )
             await db.commit()
             return {"": FIRED, "too_old": EXPIRED, "not_open": SKIPPED}[reason]
+
+
+async def _lock_reminder(
+    db: Any, user_id: uuid.UUID, reminder_id: uuid.UUID
+) -> tuple[ProjectReminder, ProjectNode, Project]:
+    """A reminder with its node and project for a change: the project's lock guards it, and it is
+    read again under that lock (project_base)."""
+    statement = select(ProjectReminder).where(
+        ProjectReminder.id == reminder_id, owned(ProjectReminder, user_id)
+    )
+    found = await db.scalar(statement)
+    if found is None:
+        raise NotFound("reminder")
+    node, project = await lock_node(db, user_id, found.node_id)
+    reminder = await db.scalar(statement.execution_options(populate_existing=True))
+    if reminder is None:  # removed while this waited
+        raise NotFound("reminder")
+    return reminder, node, project

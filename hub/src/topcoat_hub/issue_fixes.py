@@ -2819,11 +2819,10 @@ class FixService:
 
         store = ProjectStore(self.sessionmaker).with_actor(SYSTEM)
         try:
-            issue = await store.get_node(fix.user_id, fix.issue_id)
-            if issue.status in ("todo", "in_progress", "in_review", "blocked"):
-                await store.update_node(
-                    fix.user_id, issue.id, revision=issue.revision, status="done"
-                )
+            await store.settle_status(
+                fix.user_id, fix.issue_id, "done",
+                only_from=("todo", "in_progress", "in_review", "blocked"),
+            )  # fmt: skip
         except ProjectError:
             log.info("fix %s is live, its issue could not be closed", fix.id)
 

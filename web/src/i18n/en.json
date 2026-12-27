@@ -4927,6 +4927,9 @@
       "other": "Part",
       "riff": "Riff"
     },
+    "fullText": "Full text",
+    "cleanedOnly": "Only the cleaned version was kept (research from before the page text was stored).",
+    "reference": "Lyrics it was checked against: {{artist}} – {{title}} (lrclib.net)",
     "noSources": "This sheet has no sources (it was pasted).",
     "compare": "Compare",
     "similarity": "Chords agree {{chords}} %, lyrics {{lyrics}} %",

@@ -11,6 +11,7 @@ each run."""
 import uuid
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
 from tests.conftest import AUTH, TEST_DB_URL
@@ -142,6 +143,45 @@ async def test_the_person_tries_a_failed_order_again(client: TestClient) -> None
     # only a failed order: a done one is not started again
     reason = await secretary.retry_order(service, DEV_ADMIN_ID, True, order.id)
     assert reason and len(fake.calls) == 2
+
+
+@pytest.mark.parametrize("again", ["by the hub", "by the person", "refused"])
+async def test_an_order_stopped_while_it_starts_again_stays_stopped(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, again: str
+) -> None:
+    handed, fake, _ = await _hand_on(client, report=False)
+    service = _service(client, fake)
+    if again != "by the hub":
+        await _fail_current(client, service, handed, "boom")
+    start = fake.start
+    started: list[uuid.UUID] = []
+    canceled: list[uuid.UUID] = []
+
+    async def stopped_then(*args: Any, **more: Any) -> Any:
+        task = await start(*args, **more)
+        started.append(task.id)
+        chain = handed.message.chain_id
+        assert chain is not None
+        await service.stop_chain(DEV_ADMIN_ID, chain)
+        canceled.clear()  # the stop cancels the task it knows: the old one
+        if again == "refused":
+            raise RuntimeError("no room")
+        return task
+
+    async def cancel(_user: uuid.UUID, task_id: uuid.UUID) -> None:
+        canceled.append(task_id)
+
+    monkeypatch.setattr(fake, "start", stopped_then)
+    monkeypatch.setattr(fake, "cancel", cancel)
+    if again == "by the hub":
+        await _fail_current(client, service, handed, CONTEXT_FULL_MESSAGE)
+    else:
+        assert await secretary.retry_order(service, DEV_ADMIN_ID, True, handed.order.id)
+    assert len(started) == 1 and canceled == ([] if again == "refused" else started)
+    request = await service.store.get_node(DEV_ADMIN_ID, handed.message.id)
+    assert request.msg_state == "stopped"
+    stopped = secretary.STATUS_OF["stopped"]
+    assert (await _order(client, handed)).status == stopped
 
 
 async def test_try_again_is_the_persons_own_order(client: TestClient) -> None:

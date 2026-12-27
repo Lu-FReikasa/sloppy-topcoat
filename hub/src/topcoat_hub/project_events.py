@@ -339,7 +339,7 @@ class EventLog:
             raise ValueError(f"unknown event kind: {kind}")
         actor = actor or SYSTEM
         status = await db.scalar(
-            select(Project.status).where(Project.id == project.id).with_for_update()
+            select(Project.status).where(Project.id == project.id).with_for_update(key_share=True)
         )
         if kind not in WHEN_CLOSED and "closed" in (project.status, status):
             # every change writes its line here, in its own transaction: refusing the line

@@ -67,7 +67,7 @@ from topcoat_hub.api.project_run_answers import (
 from topcoat_hub.auth import CurrentUser, admin_user, api_user, person_user
 from topcoat_hub.gateway import asked_by_person
 from topcoat_hub.message_service import MessageService
-from topcoat_hub.project_base import user_zone
+from topcoat_hub.project_base import TASK_STATUSES, user_zone
 from topcoat_hub.project_changesets import (
     CallRefused,
     ChangeSetError,
@@ -94,6 +94,7 @@ from topcoat_hub.project_sort import SortError
 from topcoat_hub.project_store import (
     APPLICATION,
     Conflict,
+    Invalid,
     NotFound,
     ProjectError,
     ProjectStore,
@@ -2141,9 +2142,12 @@ async def confirm_issue(
         node = await store.get_node(user.uuid, node_id)
         if body.works:
             if node.status != "done":  # the roll-out closed it already, unless it was reopened
-                node = await store.update_node(
-                    user.uuid, node_id, revision=node.revision, status="done"
+                done = await store.settle_status(
+                    user.uuid, node_id, "done", only_from=TASK_STATUSES
                 )
+                if done is None:
+                    raise Invalid("only a task has a status")
+                node = done
             await services(request).fixes.answered(user.uuid, node_id, True)
             project = await store.get_project(user.uuid, node.project_id)
             return {"task": node_view(node, project.title), "run": None}

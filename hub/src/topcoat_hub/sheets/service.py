@@ -183,7 +183,7 @@ class SheetResearchService:
             job.report_id = rep.id
             if out.main is not None:
                 main = out.main
-                stored = [s.stored(c) for s, c in zip(out.sources, out.comparisons, strict=True)]
+                stored = out.stored()
                 version = main.judgement.get("version") or main.found.version_note or ""
                 row = await SheetStore(db, job.user_id).create(
                     chordpro.write(main.sheet),

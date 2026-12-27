@@ -39,7 +39,15 @@ from topcoat_hub.models import (
     ProjectNode,
     TurnFiling,
 )
-from topcoat_hub.project_base import NotFound, by_number, get_nodes, get_project, owned
+from topcoat_hub.project_base import (
+    NotFound,
+    by_number,
+    get_nodes,
+    get_project,
+    lock_nodes,
+    lock_projects,
+    owned,
+)
 from topcoat_hub.project_errors import ProjectError
 from topcoat_hub.project_events import Actor, EventLog
 
@@ -824,7 +832,7 @@ class TurnFilings:
         suggest: bool,
     ) -> dict[str, Any]:
         await self._turn(db, user_id, conversation_id, message_id)
-        before = await self._place(db, user_id, message_id)
+        before = await self._place(db, user_id, message_id, lock=True)
         project = None
         if project_id is None:
             row = await self._put(db, user_id, conversation_id, message_id, state=NONE, by=by)
@@ -837,6 +845,10 @@ class TurnFilings:
                 state=state, project_id=project.id, by=by,
             )  # fmt: skip
             if state == FILED:
+                await self._hold_places(
+                    db, user_id, conversation_id, message_id, before, project.id
+                )
+                project = await self._open_place(db, user_id, project.id)  # as it is by now
                 await self._line(db, user_id, project, conversation_id, message_id, by)
                 await self._attach_orders(
                     db, user_id, project, conversation_id, message_id, by, before
@@ -891,10 +903,10 @@ class TurnFilings:
                 )
             ).all()
             out = []
-            changed = False
             for row in rows:
                 if row.state == PROPOSED and row.change_set_id is not None:
-                    changed |= await self._settle(db, user_id, row)
+                    await self._settle(db, user_id, row)
+                    await db.commit()  # each on its own: its locks go before the next one's
                 project = (
                     await db.scalar(
                         select(Project).where(Project.id == row.project_id, owned(Project, user_id))
@@ -910,8 +922,6 @@ class TurnFilings:
                         )
                     )
                 out.append(_view(row, project, ablage))
-            if changed:
-                await db.commit()
             return out
 
     async def _settle(self, db: AsyncSession, user_id: uuid.UUID, row: TurnFiling) -> bool:
@@ -946,6 +956,9 @@ class TurnFilings:
         if project is None:
             row.state = NONE
             return True
+        await self._hold_places(
+            db, user_id, row.conversation_id, row.message_id, before, project.id
+        )
         row.state, row.project_id, row.by = FILED, project.id, by
         await self._line(db, user_id, project, row.conversation_id, row.message_id, by)
         await self._attach_orders(
@@ -954,17 +967,16 @@ class TurnFilings:
         return True
 
     async def _place(
-        self, db: AsyncSession, user_id: uuid.UUID, message_id: int
+        self, db: AsyncSession, user_id: uuid.UUID, message_id: int, *, lock: bool = False
     ) -> uuid.UUID | None:
         """The place a turn and its order are in now: where it is filed, or the Ablage of the
-        card it waits on. Not a suggestion."""
-        return await db.scalar(
-            select(func.coalesce(TurnFiling.project_id, TurnFiling.ablage_id)).where(
-                TurnFiling.user_id == user_id,
-                TurnFiling.message_id == message_id,
-                TurnFiling.state.in_((FILED, PROPOSED)),
-            )
+        card it waits on. Not a suggestion. ``lock``: and it stays there until this one is done."""
+        statement = select(func.coalesce(TurnFiling.project_id, TurnFiling.ablage_id)).where(
+            TurnFiling.user_id == user_id,
+            TurnFiling.message_id == message_id,
+            TurnFiling.state.in_((FILED, PROPOSED)),
         )
+        return await db.scalar(statement.with_for_update() if lock else statement)
 
     async def waits_on_card(
         self, user_id: uuid.UUID, conversation_id: uuid.UUID, before: int | None = None
@@ -987,6 +999,26 @@ class TurnFilings:
             )
         return found is not None
 
+    async def _hold_places(
+        self,
+        db: AsyncSession,
+        user_id: uuid.UUID,
+        conversation_id: uuid.UUID,
+        message_id: int,
+        before: uuid.UUID | None,
+        place: uuid.UUID,
+    ) -> None:
+        """Lock what a filing writes to before its first line: the orders of the turn, then the
+        place and the projects their messages lie in, all at once (``lock_projects``)."""
+        orders = await _orders_of(db, user_id, conversation_id, message_id, before)
+        lie_in = await db.scalars(
+            select(ProjectNode.project_id).where(
+                owned(ProjectNode, user_id),
+                ProjectNode.id.in_([o.message_id for o in orders if o.message_id is not None]),
+            )
+        )
+        await lock_projects(db, user_id, {place, *lie_in})
+
     async def _detach_orders(
         self,
         db: AsyncSession,
@@ -1006,9 +1038,9 @@ class TurnFilings:
         orders = await _orders_of(db, user_id, conversation_id, message_id, before)
         if not orders:
             return
-        waiting = await db.get(Project, await waiting_room(ProjectStore(self.sm), user_id))
-        if waiting is None:
-            return
+        room = await waiting_room(ProjectStore(self.sm), user_id)
+        await self._hold_places(db, user_id, conversation_id, message_id, before, room)
+        waiting = await get_project(db, user_id, room)
         actor = _actor(by, conversation_id, message_id)
         for order in orders:
             await _move_chain(db, user_id, order, waiting, actor)
@@ -1074,7 +1106,7 @@ class TurnFilings:
             else:  # an Akte that is finished meanwhile can still let go of it
                 project = await get_project(db, user_id, project_id)
             # under the project's lock, so that two clicks write one line
-            await db.refresh(project, with_for_update=True)
+            project = await get_project(db, user_id, project.id, lock=True)
             standing = await _noted(db, user_id, conversation_id)
             if ((message_id, project_id) in standing) == on:
                 return
@@ -1148,26 +1180,19 @@ async def _move_chain(
     the order has no message or it is already in the Akte."""
     if order.message_id is None:
         return 0
-    first = await db.scalar(
-        select(ProjectNode).where(
-            ProjectNode.id == order.message_id, ProjectNode.user_id == user_id
-        )
-    )
-    if first is None or first.project_id == akte.id:
+    try:
+        nodes, projects = await lock_nodes(db, user_id, [order.message_id], also=[akte.id])
+    except NotFound:
         return 0
-    source = await db.scalar(
-        select(Project)
-        .where(Project.id == first.project_id, owned(Project, user_id))
-        .with_for_update()
-    )
-    if source is None:
+    first, akte = nodes[order.message_id], projects[akte.id]
+    if first.project_id == akte.id:
         return 0
+    source = projects[first.project_id]
     rows = (
         await db.scalars(
             select(ProjectNode)
             .where(ProjectNode.user_id == user_id, ProjectNode.project_id == source.id)
             .order_by(ProjectNode.created_at, ProjectNode.number)
-            .with_for_update()
         )
     ).all()
     chain = None

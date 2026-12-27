@@ -184,6 +184,7 @@ function Sources({ api, sheet }: { api: ApiClient; sheet: SheetDetail }) {
   // the comparison with the source it belongs to: a slow answer for another source is not shown
   const [cmp, setCmp] = useState<{ source: number; data: SheetComparison } | null>(null);
   const [error, setError] = useState("");
+  const [full, setFull] = useState<number | null>(null);
   useEffect(() => {
     if (open === null) return;
     api.sheetCompare(sheet.id, { source: open }).then(
@@ -200,6 +201,9 @@ function Sources({ api, sheet }: { api: ApiClient; sheet: SheetDetail }) {
             <button type="button" className="link-button" onClick={() => setOpen(open === i ? null : i)}>
               {t("sheets.compare")}
             </button>{" "}
+            <button type="button" className="link-button" aria-expanded={full === i} onClick={() => setFull(full === i ? null : i)}>
+              {t("sheets.fullText")}
+            </button>{" "}
             <span>[{i}]</span>{" "}
             {s.url ? (
               <a href={s.url} target="_blank" rel="noreferrer noopener">
@@ -209,6 +213,18 @@ function Sources({ api, sheet }: { api: ApiClient; sheet: SheetDetail }) {
               s.title
             )}
             {s.version && <span className="muted small"> · {s.version}</span>}
+            {full === i && (
+              <div>
+                {!s.complete && <p className="muted small">{t("sheets.cleanedOnly")}</p>}
+                <pre className="sheet-chordpro" data-testid="sheet-source-text">{s.text}</pre>
+                {s.reference && (
+                  <>
+                    <p className="muted small">{t("sheets.reference", { artist: s.reference.artist, title: s.reference.title })}</p>
+                    <pre className="sheet-chordpro" data-testid="sheet-reference">{s.reference.lyrics}</pre>
+                  </>
+                )}
+              </div>
+            )}
           </li>
         ))}
       </ul>

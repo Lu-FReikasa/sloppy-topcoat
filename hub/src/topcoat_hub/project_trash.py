@@ -27,6 +27,7 @@ from topcoat_hub.project_base import (
     bump,
     get_node,
     get_project,
+    lock_node,
     owned,
 )
 
@@ -118,8 +119,7 @@ class TrashMixin(StoreBase):
 
     async def trash_node(self, user_id: uuid.UUID, node_id: uuid.UUID) -> ProjectNode:
         async with self._sessionmaker() as db:
-            node = await get_node(db, user_id, node_id)
-            project = await get_project(db, user_id, node.project_id, lock=True)
+            node, project = await lock_node(db, user_id, node_id)
             if node.trashed_at is not None:
                 raise Invalid("the node is in the trash already")
             when = hub_now()
@@ -135,8 +135,7 @@ class TrashMixin(StoreBase):
 
     async def restore_node(self, user_id: uuid.UUID, node_id: uuid.UUID) -> ProjectNode:
         async with self._sessionmaker() as db:
-            node = await get_node(db, user_id, node_id)
-            project = await get_project(db, user_id, node.project_id, lock=True)
+            node, project = await lock_node(db, user_id, node_id)
             if node.trashed_at is None:
                 raise Invalid("the node is not in the trash")
             if project.trashed_at is not None:
@@ -162,8 +161,7 @@ class TrashMixin(StoreBase):
         """Delete a node of the trash with its sub-tree for good. The lines of the timeline stay
         (``keep_timeline``); removing everything is for whole projects only."""
         async with self._sessionmaker() as db:
-            node = await get_node(db, user_id, node_id)
-            project = await get_project(db, user_id, node.project_id, lock=True)
+            node, project = await lock_node(db, user_id, node_id)
             if node.trashed_at is None:
                 raise Invalid("only a node in the trash is deleted for good")
             if confirm_title != node.title:

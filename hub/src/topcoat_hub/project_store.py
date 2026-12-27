@@ -18,7 +18,7 @@ the lists. The parts of the store live in mixins: labels, relations, reminders, 
 """
 
 import uuid
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -59,6 +59,9 @@ from topcoat_hub.project_base import (
     get_node,
     get_nodes,
     get_project,
+    lock_node,
+    lock_nodes,
+    lock_projects,
     number_key,
     owned,
 )
@@ -100,6 +103,7 @@ __all__ = [
 # every public method of ProjectStore is one of these (tests/test_project_events.py)
 MUTATORS = (
     "create_project",
+    "ensure_project",
     "update_project",
     "set_scope",
     "set_report_orders",
@@ -117,6 +121,7 @@ MUTATORS = (
     "remove_reminder",
     "fire_reminder",
     "complete_node",
+    "settle_status",
     "trash_project",
     "restore_project",
     "purge_project",
@@ -293,9 +298,40 @@ class ProjectStore(
                 if parent.parent_id is not None:
                     raise Invalid(AKTE_IN_AKTE)
                 project.parent_id = parent_id
-            db.add(project)
-            await flush(db, "a project with this title or identifier exists")
-            await self._record(db, user_id, project, "project.created", payload={"title": title})
+            await self._insert_project(db, project)
+            await db.commit()
+            return project
+
+    async def _insert_project(self, db: AsyncSession, project: Project) -> None:
+        db.add(project)
+        await flush(db, "a project with this title or identifier exists")
+        await self._record(
+            db, project.user_id, project, "project.created", payload={"title": project.title}
+        )
+
+    async def ensure_project(
+        self, user_id: uuid.UUID, found: Callable[[Project], bool], *, title: str
+    ) -> Project:
+        """The person's project that ``found`` knows, else a new one with this title: for the
+        projects the hub makes on first use (the Inbox, Secretary). One look of a person at a
+        time, so two first uses at once share one project."""
+        key = func.hashtextextended(f"ensure-project:{user_id}", 0)
+        async with self._sessionmaker() as db:
+            await db.execute(select(func.pg_advisory_xact_lock(key)))
+            rows = await db.scalars(
+                select(Project)
+                .where(owned(Project, user_id), Project.trashed_at.is_(None))
+                .order_by(Project.title)
+            )
+            for project in rows:
+                if found(project):
+                    return project
+            project = Project(
+                id=uuid.uuid4(), user_id=user_id, application=APPLICATION, title=title,
+                description="", status="active", scope={}, next_child=0, revision=1,
+                favorite=False,
+            )  # fmt: skip
+            await self._insert_project(db, project)
             await db.commit()
             return project
 
@@ -459,8 +495,8 @@ class ProjectStore(
         if project_id == into_id:
             raise Invalid("a project cannot be merged into itself")
         async with self._sessionmaker() as db:
-            project = await get_project(db, user_id, project_id, lock=True)
-            into = await get_project(db, user_id, into_id, lock=True)
+            projects = await lock_projects(db, user_id, [project_id, into_id])
+            project, into = projects[project_id], projects[into_id]
             check_revision(project.revision, revision)
             if project.status == "closed":
                 raise Invalid("it is closed already")
@@ -618,8 +654,7 @@ class ProjectStore(
         fields: Mapping[str, Any] | None = None,
     ) -> ProjectNode:
         async with self._sessionmaker() as db:
-            node = await get_node(db, user_id, node_id)
-            project = await get_project(db, user_id, node.project_id, lock=True)
+            node, project = await lock_node(db, user_id, node_id)
             check_revision(node.revision, revision)
             checked = self._fields(node.kind, fields or {})
             if "run" in checked:
@@ -751,8 +786,7 @@ class ProjectStore(
         """Put a node below another node of the same project, or at the top (``None``). The
         number does not change: it is the node's identity, the tree only shows where it sits."""
         async with self._sessionmaker() as db:
-            node = await get_node(db, user_id, node_id)
-            project = await get_project(db, user_id, node.project_id, lock=True)
+            node, project = await lock_node(db, user_id, node_id)
             check_revision(node.revision, revision)
             if parent_id is UNSET:
                 raise Invalid("parent_id is required")
@@ -789,10 +823,9 @@ class ProjectStore(
     ) -> ProjectNode:
         """The person answers a question (a report of kind ``question``)."""
         async with self._sessionmaker() as db:
-            node = await get_node(db, user_id, node_id)
+            node, project = await lock_node(db, user_id, node_id)
             if node.kind != "report" or node.report_kind != "question":
                 raise Invalid("only a question can be answered")
-            project = await get_project(db, user_id, node.project_id, lock=True)
             node.answer = answer
             node.answered_at = clock.hub_now()
             bump(node)
@@ -809,13 +842,13 @@ class ProjectStore(
         longer current, and the new one says what it replaces. Facts are superseded, never
         overwritten."""
         async with self._sessionmaker() as db:
-            old = await get_node(db, user_id, old_id)
-            new = await get_node(db, user_id, by_id)
+            nodes, projects = await lock_nodes(db, user_id, [old_id, by_id])
+            old, new = nodes[old_id], nodes[by_id]
             if old.kind != "report" or new.kind != "report" or old.project_id != new.project_id:
                 raise Invalid("a report is replaced by a report of the same project")
             if old.id == new.id or not old.current or new.supersedes_id is not None:
                 raise Invalid("this report cannot be replaced by that one")
-            project = await get_project(db, user_id, old.project_id, lock=True)
+            project = projects[old.project_id]
             old.current = False
             new.supersedes_id = old.id
             bump(old)
@@ -1020,10 +1053,12 @@ class ProjectStore(
         first version and its event are written with it; a message names its own kind of event
         (``event_kind``, ``event_payload``) and the actor of the chain it belongs to."""
         check_title(title)
-        project = await get_project(db, user_id, project_id, lock=True)
         parent = None
-        if parent_id is not None:
-            parent = await get_node(db, user_id, parent_id, lock=True)
+        if parent_id is None:
+            project = await get_project(db, user_id, project_id, lock=True)
+        else:
+            nodes, projects = await lock_nodes(db, user_id, [parent_id], also=[project_id])
+            parent, project = nodes[parent_id], projects[project_id]
             if parent.project_id != project.id:
                 raise Invalid("parent is not in this project")
             if parent.kind == "report":

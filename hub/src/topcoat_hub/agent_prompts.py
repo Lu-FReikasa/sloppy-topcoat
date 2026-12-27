@@ -417,7 +417,7 @@ def wifi_hint(prompt: str, tools: list[dict[str, Any]]) -> str:
         "1. Find the device: omada.clients with match= a part of what the user calls it. The "
         "controller names a device by its hostname, which is often the model (a Google Pixel 7 is "
         '"Pixel-7"), not the nickname. Try the nickname, then the model with | (e.g. '
-        'match="Luxel|Pixel"). A name with more after it is another device (Pixel-7a is not a '
+        'match="Orbit|Pixel"). A name with more after it is another device (Pixel-7a is not a '
         "Pixel 7). If more than one fits, name them all and say which you took and why; never "
         "take a client because it comes first in a list.\n"
         "2. The device now, from that row: apName, ssid, rssi, snr, signalLevel, uptime.\n"

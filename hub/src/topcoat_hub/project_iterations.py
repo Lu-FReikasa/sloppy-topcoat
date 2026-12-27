@@ -35,7 +35,8 @@ from topcoat_hub.project_base import (
     bump,
     check_revision,
     get_node,
-    get_project,
+    lock_node,
+    lock_nodes,
 )
 
 MAX_REQUIREMENTS = 30
@@ -183,10 +184,9 @@ class IterationStore(StoreBase):
     ) -> ProjectNode:
         cleaned = clean_requirements(items)
         async with self._sessionmaker() as db:
-            node = await get_node(db, user_id, task_id, lock=True)
+            node, project = await lock_node(db, user_id, task_id)
             if node.kind != "task":
                 raise Invalid("only a task has requirements")
-            project = await get_project(db, user_id, node.project_id, lock=True)
             check_revision(node.revision, revision)
             old = list(node.requirements or [])
             node.requirements = cleaned
@@ -218,12 +218,11 @@ class IterationStore(StoreBase):
         run is started with (``next_iteration``). Returns the task and that note."""
         feedback = feedback.strip()[:MAX_FEEDBACK_CHARS]
         async with self._sessionmaker() as db:
-            node = await get_node(db, user_id, task_id, lock=True)
+            node, project = await lock_node(db, user_id, task_id)
             if node.kind != "task":
                 raise Invalid("only a task has iterations")
             if node.status in ("in_progress", "dropped"):
                 raise Invalid(f"a task that is {node.status} gets no new iteration")
-            project = await get_project(db, user_id, node.project_id, lock=True)
             results = results_of(
                 await db.scalars(
                     select(ProjectNode).where(
@@ -274,7 +273,7 @@ class IterationStore(StoreBase):
         double click the second start is refused while the first one's run goes on: the note is
         then that run's, and its result needs it (:meth:`file`)."""
         async with self._sessionmaker() as db:
-            node = await get_node(db, user_id, task_id, lock=True)
+            node, _ = await lock_node(db, user_id, task_id)
             if node.next_iteration is not None and node.status != "in_progress":
                 node.next_iteration = None
                 await db.commit()
@@ -316,11 +315,11 @@ class IterationStore(StoreBase):
         started with, if it was started as one, or ``note`` for a result made elsewhere, the theme
         workshop) and the task's note is cleared. Returns its number."""
         async with self._sessionmaker() as db:
-            node = await get_node(db, user_id, task_id, lock=True)
-            report = await get_node(db, user_id, report_id, lock=True)
+            nodes, projects = await lock_nodes(db, user_id, [task_id, report_id])
+            node, report = nodes[task_id], nodes[report_id]
             if report.parent_id != node.id or report.kind != "report":
                 return None
-            project = await get_project(db, user_id, node.project_id, lock=True)
+            project = projects[node.project_id]
             others = results_of(
                 await db.scalars(
                     select(ProjectNode).where(
