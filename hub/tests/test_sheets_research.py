@@ -147,9 +147,10 @@ def test_pre_block_page() -> None:
 
 
 def test_lrclib() -> None:
-    ref = sources.lrclib(json.dumps([{"trackName": "T", "artistName": "A", "plainLyrics": "la"}]))
-    assert ref == {"title": "T", "artist": "A", "album": "", "duration": None, "lyrics": "la"}
-    assert sources.lrclib("not json") is None and sources.lrclib("{}") is None
+    hit = json.dumps([{"trackName": "T", "artistName": "A", "plainLyrics": "la"}])
+    ref = {"title": "T", "artist": "A", "album": "", "duration": None, "lyrics": "la"}
+    assert sources.lrclib_hits(hit, "T") == [ref]
+    assert sources.lrclib_hits("not json", "T") == [] and sources.lrclib_hits("{}", "T") == []
 
 
 # --- the research ---------------------------------------------------------------------------------

@@ -150,6 +150,9 @@ class SheetSource(Answer):
     title: Any
     version: Any
     note: Any
+    reference: Any
+    text: str
+    complete: bool
 
 
 class SheetOut(SheetSummary):

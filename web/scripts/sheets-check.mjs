@@ -3,6 +3,7 @@
 // - the library table: no column title breaks inside a word, the key ("B · Capo 2") stays on one
 //   line, a song with two versions is one row without version links (#159), and the table fits its
 //   column (no sideways scroll);
+// - the Sources tab: the full text of a source and the lyrics it was checked against stay inside;
 // - the stage: every tool, "Leave" last, ends inside the window (German "Verlassen" ended at
 //   453 px on a 320-430 px phone) and is not covered (the windows shell's taskbar lay over it),
 //   and on a touch screen the tools are not dimmed;
@@ -79,7 +80,15 @@ const DETAIL = {
     ],
     chordpro: "{title: x}\n",
   },
-  source_list: [],
+  // the text of a page as it came: a chord line, and a line without a break
+  source_list: [
+    {
+      url: "https://chords.example.org/a-rather-long-address-of-a-page-with-chords-for-one-song", title: "A Rather Long Song Title chords (ver 2)", version: "studio", note: null,
+      text: `C                G\nWalking down the road tonight\n${"=".repeat(120)}\nhttps://example.org/${"x".repeat(150)}`, complete: true,
+      reference: { title: SHEETS[0].title, artist: "Example Band H", lyrics: "Walking down the road tonight\nCounting all the lamps until the morning comes" },
+    },
+    { url: "https://tabs.example.org/2", title: "Second page", version: "", note: null, text: "[C]Walking down the [G]road", complete: false, reference: null },
+  ],
 };
 const entry = (number, author, reason, more = {}) => ({
   number, title: SHEETS[0].title, artist: SHEETS[0].artist, key: "C", capo: 0, version_note: "", author, reason, restored_from: null,
@@ -295,6 +304,16 @@ try {
       await page.waitForSelector("[data-testid=sheet-stage-open]", { timeout: 10000 }).catch(() => undefined);
       await page.waitForTimeout(250);
       await shot("sheet");
+      await page.click(".sheet-tabs button:nth-child(2)", { timeout: 2000 }).catch(() => undefined);
+      const sources = [];
+      for (const n of [1, 2]) {
+        await page.click(`.sheet-sources li:nth-child(${n}) button[aria-expanded]`, { timeout: 2000 }).catch(() => undefined);
+        await page.waitForSelector(`.sheet-sources li:nth-child(${n}) [data-testid=sheet-source-text]`, { timeout: 2000 }).catch(() => sources.push(`no full text of source ${n}`));
+        await shot(`sources-${n}`);
+        sources.push(...((await page.evaluate(measureWide, ".sheet-sources"))?.out ?? ["no sources"]));
+      }
+      runs++;
+      for (const o of sources) fail(`${where} sources`, o);
       await page.click(".sheet-tabs button:nth-last-child(2)", { timeout: 2000 }).catch(() => undefined);
       await page.click(".sheet-history li:nth-child(2) button", { timeout: 2000 }).catch(() => undefined);
       await page.waitForSelector("[data-testid=sheet-history-diff]", { timeout: 2000 }).catch(() => undefined);

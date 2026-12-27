@@ -461,6 +461,7 @@
 
 .sheet-chordpro {
   white-space: pre-wrap;
+  overflow-wrap: anywhere; /* a web address in a page's text */
   font-size: 0.85rem;
 }
 

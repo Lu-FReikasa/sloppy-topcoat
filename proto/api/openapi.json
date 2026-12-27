@@ -23066,8 +23066,19 @@
    "SheetSource": {
     "additionalProperties": false,
     "properties": {
+     "complete": {
+      "title": "Complete",
+      "type": "boolean"
+     },
      "note": {
       "title": "Note"
+     },
+     "reference": {
+      "title": "Reference"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
      },
      "title": {
       "title": "Title"
@@ -23083,7 +23094,10 @@
      "url",
      "title",
      "version",
-     "note"
+     "note",
+     "reference",
+     "text",
+     "complete"
     ],
     "title": "SheetSource",
     "type": "object"

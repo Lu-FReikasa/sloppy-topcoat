@@ -64,6 +64,11 @@ export interface SheetSource {
   title: string | null;
   version: string | null;
   note: string | null;
+  /** The whole text: the page's own (`complete`), or the cleaned sheet of an older research. */
+  text: string;
+  complete: boolean;
+  /** The lyrics the chosen source was checked against (only that source has them). */
+  reference: { title: string; artist: string; lyrics: string } | null;
 }
 
 export interface SheetDetail extends SheetSummary {

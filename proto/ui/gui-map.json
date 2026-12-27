@@ -834,6 +834,7 @@
         {"key":"sheets.print.close","kind":"button","en":"Close","de":"Schließen"},
         {"key":"sheets.print.start","kind":"button","en":"Print","de":"Drucken"},
         {"key":"sheets.compare","kind":"button","en":"Compare","de":"Vergleichen"},
+        {"key":"sheets.fullText","kind":"button","en":"Full text","de":"Volltext"},
         {"key":"sheets.history.chat","kind":"link","en":"Open the chat","de":"Chat öffnen"},
         {"key":"sheets.history.showText","kind":"button","en":"Show the text","de":"Text zeigen"},
         {"key":"sheets.history.show","kind":"button","en":"Show the change","de":"Änderung zeigen"},

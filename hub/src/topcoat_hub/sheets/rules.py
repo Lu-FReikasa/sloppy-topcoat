@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 
 from topcoat_hub.sheets.chordpro import Line, Section, Segment, Sheet, kind_of, parse_line
 from topcoat_hub.sheets.chords import Key, parse_chord, uses_german_names
-from topcoat_hub.sheets.plaintext import _FILLER, _TAB, _without_remark
+from topcoat_hub.sheets.plaintext import _FILLER, _TAB, _without_remark, bare_chord
 
 # the parts a tab block inside them is named after ("Riff" as tab, not "Tab")
 _PLAYED = ("intro", "solo", "riff", "interlude", "outro")
@@ -44,6 +44,7 @@ def apply(sheet: Sheet, german: bool = False, shapes: int = 0) -> Applied:
     done = Applied()
     _chord_lines(sheet, done, german, shapes)
     _tab_blocks(sheet, done)
+    _noise(sheet, done)
     _header(sheet, done)
     _accents(sheet)
     return done
@@ -83,7 +84,7 @@ def _chord_marks(text: str, german: bool) -> list[tuple[int, int]] | None:
     marks = []
     for m in re.finditer(r"\S+", body):
         tok = m.group()
-        bare = tok.strip("()*")  # "(Am)", "Gm7*"
+        bare = bare_chord(tok)
         if bare and parse_chord(bare, german) is not None:
             start = m.start() + tok.index(bare)
             marks.append((start, start + len(bare)))
@@ -226,6 +227,53 @@ def _replace(sheet: Sheet, sections: list[Section]) -> None:
             s.repeat_of = new_of_old.get(s.repeat_of)
     # a repeat of a part that went (a tab) goes with it
     sheet.sections = [s for s in keep if s.repeat_of is not None or s.lines]
+
+
+# --- noise -----------------------------------------------------------------------------------
+
+_SEPARATOR = re.compile(r"^\s*(?:[=\-_*~#]\s*){4,}$")  # "=====", "- - - -"
+_PLEA = re.compile(
+    r"\bplease rate\b|\brate (?:my|this) (?:tabs?|version|chords)\b|"
+    r"\bthanks for (?:rating|looking|watching)(?=\s*(?:[^\w\s]|$))",  # not "… watching over me"
+    re.I,
+)
+# a tip names itself ("Tip:", "Hint for the solo: …"); "on the tip of my tongue" is a lyric
+_TIP = re.compile(
+    r"\b(?:tips?|tipp|hint|hinweis)\b[^:]*:|^\W*(?:tips?|tipp|hint|hinweis)\W*$|\binfo from\b", re.I
+)
+
+
+def _sung(ln: Line) -> bool:
+    return bool(ln.chords) and re.search(r"[^\W\d_]{2}", ln.lyrics) is not None
+
+
+def _noise(sheet: Sheet, done: Applied) -> None:
+    """A page's own lines: rulers, pleas for a rating, and a tip fenced by rulers. The rules also
+    run on what a person saves, so a fenced part that is sung (chords over words) always stays."""
+    for sec in sheet.sections:
+        if sec.repeat_of is not None or not sec.lines:
+            continue
+        texts = [_line_text(ln).strip() for ln in sec.lines]
+        fenced = _SEPARATOR.match(texts[0]) and _SEPARATOR.match(texts[-1]) and len(texts) > 2
+        if (
+            _unnamed(sec)
+            and fenced
+            and _TIP.search(texts[1][:300])
+            and not any(map(_sung, sec.lines))
+        ):
+            done.removed.extend(t for t in texts if t and not _SEPARATOR.match(t))
+            sec.lines = []
+            continue
+        keep = []
+        for ln, text in zip(sec.lines, texts, strict=True):
+            if _SEPARATOR.match(text):
+                continue
+            if _PLEA.search(text) and not ln.chords:
+                done.removed.append(text)
+                continue
+            keep.append(ln)
+        sec.lines = keep
+    _replace(sheet, list(sheet.sections))
 
 
 # --- header ----------------------------------------------------------------------------------

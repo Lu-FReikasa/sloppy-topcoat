@@ -111,11 +111,13 @@ is the hub's own exact work (`research.py`):
    versions of the song), then other chord pages that print the sheet in `<pre>`.
 2. **read**: each page with `web.fetch` as markup (`format: html`, node 0.2.17 and later; the text form
    loses the columns that place a chord), parsed in `sources.py`.
-3. **identify**: artist and title against the request, the lyrics against a reference (lrclib.net), the
+3. **identify**: artist and title against the request, the lyrics against a reference (of lrclib.net's
+   recordings with that title, the one the sources follow most), the
    page's own words (live, acoustic, cover, remix, demo, piano version), tuning and kind of tab. A model
    may add a short judgement per source; without one the checks stand alone.
 4. **choose**: the source that agrees most with the others (chords after transposition), weighed by
-   votes, among those of the same song and version; then cleaned with what the other sources say
+   votes, among those of the same song and version (when every source is ruled out, the best one is
+   still taken and the report says it is unverified); then cleaned with what the other sources say
    (`tidy.py`: header lines and notes removed, unnamed parts named, verses written once filled in).
 5. **compare and file**: the chosen sheet against every other source, filed as a report in the Ablage
    (Research), the sheet saved with its `sources` and `report_id`.
