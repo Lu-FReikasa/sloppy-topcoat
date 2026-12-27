@@ -141,13 +141,13 @@ const FORMS: [string, () => { ui: ReactElement; words: string; click: (r: Shadow
     };
   }],
   ["tries of an issue", () => {
-    const api = issue({ probe_scope: "Tries, never a push" });
+    const api = issue({ probe_scope: { en: "Tries, never a push" } });
     return {
       ui: <IssuePanel api={api as unknown as ApiClient} task={task} isAdmin onChanged={noop} onError={noop} />,
       words: "Tries, never a push",
       click: (r) => fireEvent.click(button(r, "Allow tries")),
       call: api.allowProbes,
-      with: ["t1"],
+      with: ["t1", "en"],
     };
   }],
   ["self-tests of an issue", () => {

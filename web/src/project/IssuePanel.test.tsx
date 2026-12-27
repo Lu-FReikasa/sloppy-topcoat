@@ -1,4 +1,5 @@
 import {
+  cleanup,
   fireEvent,
   render,
   screen,
@@ -54,13 +55,17 @@ function setup(
   plan: IssuePlan | null = null,
   probe_mandate: unknown = null,
   isAdmin = true,
+  over: Partial<ProjectNode> = {},
 ) {
   const api = {
     issueFixes: vi.fn().mockResolvedValue({
       fixes,
       plan,
       probe_mandate,
-      probe_scope: "Die Untersuchung darf …",
+      probe_scope: {
+        de: "Die Untersuchung darf …",
+        en: "The investigation may …",
+      },
     }),
     allowProbes: vi.fn().mockResolvedValue({ mandate: {} }),
     revokeProjectMandate: vi.fn().mockResolvedValue({ mandate: {} }),
@@ -74,7 +79,7 @@ function setup(
   render(
     <IssuePanel
       api={api as unknown as ApiClient}
-      task={task}
+      task={{ ...task, ...over }}
       isAdmin={isAdmin}
       onChanged={vi.fn()}
       onError={vi.fn()}
@@ -233,7 +238,7 @@ describe("an issue's way to the fix", () => {
     const api = setup([]);
     expect(await screen.findByText("Die Untersuchung darf …")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Versuche erlauben" }));
-    await waitFor(() => expect(api.allowProbes).toHaveBeenCalledWith("t1"));
+    await waitFor(() => expect(api.allowProbes).toHaveBeenCalledWith("t1", "de"));
   });
 
   it("an active probe mandate is shown with its uses and revoked on a click", async () => {
@@ -464,6 +469,27 @@ describe("an issue's way to the fix", () => {
         feedback: "springt noch",
       }),
     );
+    // sent: the question after the next roll-out starts with an empty field
+    await waitFor(() =>
+      expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Was geht noch nicht?" }).value).toBe(""),
+    );
+  });
+
+  it("asks also on the issue the roll-out closed, once per roll-out", async () => {
+    const answered = fix("live", { id: "old", rollout: { answer: "fails" } });
+    const api = setup([answered, fix("live", { rollout: {} })], null, null, true, { status: "done" });
+    fireEvent.click(await screen.findByRole("button", { name: "Geht" }));
+    await waitFor(() => expect(api.confirmIssue).toHaveBeenCalledWith("t1", { works: true }));
+  });
+
+  it("asks no more once it was answered, nor on an archived issue", async () => {
+    setup([fix("live", { rollout: { answer: "works" } })], null, null, true, { status: "done" });
+    await screen.findByTestId("fix-live");
+    expect(screen.queryByRole("button", { name: "Geht" })).toBeNull();
+    cleanup();
+    setup([fix("live", { rollout: {} })], null, null, true, { status: "dropped" });
+    await screen.findByTestId("fix-live");
+    expect(screen.queryByRole("button", { name: "Geht" })).toBeNull();
   });
 });
 

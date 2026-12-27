@@ -19,8 +19,8 @@ from them (:func:`state_of`). The hub coordinates in code; a model is asked only
 * **Failure**: the same failure twice (D120) stops the sub-task's drafts. The hub then asks
   ``decompose`` once to replan that branch only (the sub-task and what depends on it); the old
   nodes are closed (status ``dropped``, never deleted). A second stop goes to the person.
-* **The end**: when every sub-task is done, the person gets one roll-out click for the whole
-  branch (D104). The click is the person's; nothing here rolls out.
+* **The end**: when every sub-task is done, the large task is done. One roll-out click for the whole
+  branch (D104, D109) is not built: each fix is rolled out on its own issue, by the person's click.
 """
 
 from __future__ import annotations
@@ -76,33 +76,31 @@ _TEXTS = {
 
 
 def scope_text(number: str, title: str, repo: str, language: str = "de") -> str:
-    """What the card of the workshop scope says, word for word what the hub enforces (D110), in
-    the GUI's ``language`` (``en``/``de``; anything else is English). The click stores the text
-    in the language the card showed, so what was read is what was granted (D15, D83)."""
+    """What the card of the workshop scope says, word for word what the hub enforces, in the GUI's
+    ``language`` (``en``/``de``; anything else is English). The click stores the text in the
+    language the card showed, so what was read is what was granted (D15, D83).
+
+    Today the scope only lets :meth:`Coordinator.tick` start sub-tasks that write. Applying and
+    testing their drafts without a click (D110) is not built, so the card does not promise it. Who
+    builds it needs an action of its own: a scope given under this text covers no more than it."""
     branch = branch_of(number)
     if language == "de":
         return (
-            f"Vorhaben {number} „{title}“: Der Hub darf in der Werkstatt ({repo}) "
-            "auf genau dem Zweig "
-            f"{branch} die Entwürfe seiner Teilaufgaben anwenden (Änderungen und neue "
-            "Dateien), dort committen, Tests, Lint, Typprüfung und Builds laufen lassen, "
-            "Screenshots des Werkstatt-Builds mit Testdaten machen und Theme- und Persona-Entwürfe "
-            "ändern, ohne Klick je Fix. Jeder Versuch wird geprüft (Umfang, Inhalt, Pfade, keine "
-            "Geheimnisse, saubere Werkstatt, Stopp nach gleichem Fehler zweimal) und steht in der "
-            "Akte. Nicht abgedeckt: Ausrollen auf den Hub (bleibt ein Klick), Themes oder Personas "
-            "speichern oder aktivieren, andere Zweige oder Repositories, topcoat/live und main, "
-            f"Push, Merge, Deploy, Löschen. Gilt {DAYS} Tage oder bis zum Widerruf."
+            f"Vorhaben {number} „{title}“: „Weiter“ darf auch die Teilaufgaben starten, die "
+            "Dateien ändern, immer nur eine auf einmal. Jede untersucht den Code und schreibt "
+            "einen Bericht mit Plan; der Code ändert sich dabei nicht. Den Plan umsetzen, den "
+            "Entwurf in der Werkstatt testen und auf den Hub ausrollen bleiben deine Klicks; nur "
+            "das Testen kannst du je Teilaufgabe eigens freigeben. Nicht abgedeckt: "
+            "Push, Merge, Deploy, Löschen und alles Übrige. Gilt nur für dieses Vorhaben "
+            f"({repo}, Zweig {branch}), {DAYS} Tage oder bis zum Widerruf."
         )
     return (
-        f"Large task {number} “{title}”: in the workshop ({repo}), on exactly the branch "
-        f"{branch}, the hub may apply the drafts of its sub-tasks (changes and new files), commit "
-        "there, run tests, lint, type checks and builds, take screenshots of the workshop build "
-        "with test data, and change theme and persona drafts, without a click per fix. Every try "
-        "is checked (scope, content, paths, no secrets, a clean workshop, a stop after the same "
-        "failure twice) and written to the record. Not covered: rolling out to the hub (stays a "
-        "click), saving or activating themes or personas, other branches or repositories, "
-        "topcoat/live and main, push, merge, deploy, delete. For "
-        f"{DAYS} days or until you revoke it."
+        f"Large task {number} “{title}”: “Go on” may also start the sub-tasks that change files, "
+        "one at a time. Each looks into the code and writes a report with a plan; no code "
+        "changes. Carrying out the plan, testing the draft in the workshop and rolling it out to "
+        "the hub stay your clicks; only the testing can be allowed separately, per sub-task. Not "
+        "covered: push, merge, deploy, delete and anything else. Only for this large "
+        f"task ({repo}, branch {branch}), for {DAYS} days or until you revoke it."
     )
 
 
@@ -508,7 +506,9 @@ class Coordinator:
             raise DecomposeError("not_task", "only a task can be a large task")
         project = await self.store.get_project(user_id, large.project_id)
         nodes = await self.store.tree(user_id, large.project_id)
-        if any(n.parent_id == large.id and n.status != "dropped" for n in nodes):
+        if any(
+            n.parent_id == large.id and n.kind != "report" and n.status != "dropped" for n in nodes
+        ):  # a result of an earlier run is no sub-task
             raise DecomposeError("has_children", "this task has sub-tasks already")
         level = project_scope.allowed(project.scope, "project", "decompose")
         task = f"{large.title}\n\n{large.body}"

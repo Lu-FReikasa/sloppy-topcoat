@@ -71,6 +71,7 @@ describe("iterations of a task", () => {
     setup(task);
     expect(await screen.findByText("v3")).toBeTruthy();
     expect(screen.getByText(/← 1.8.2.2/)).toBeTruthy();
+    expect(screen.getByText("· „kein Wackeln“")).toBeTruthy(); // the quotes of the GUI's language
     expect(screen.getByText(/dunkle Grundfarbe/)).toBeTruthy();
   });
 

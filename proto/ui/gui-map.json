@@ -1193,7 +1193,6 @@
         {"key":"largeTask.scopeRevoke","kind":"button","en":"Revoke the workshop scope","de":"Werkstatt-Umfang widerrufen"},
         {"key":"largeTask.scopeGive","kind":"button","en":"Give the workshop scope","de":"Werkstatt-Umfang erteilen"},
         {"key":"largeTask.tickButton","kind":"button","en":"Go on","de":"Weiter"},
-        {"key":"largeTask.rolloutButton","kind":"button","en":"Roll out the large task","de":"Vorhaben ausrollen"},
         {"key":"issues.checkOpen","kind":"button","en":"Check open issues","de":"Offene Issues prüfen"},
         {"key":"iterations.thisOne","kind":"section","en":"Iteration {{n}}","de":"Iteration {{n}}"},
         {"key":"iterations.title","kind":"section","en":"Iterations","de":"Iterationen"},
