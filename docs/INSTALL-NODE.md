@@ -932,14 +932,15 @@ copy and run their tests. It never merges, signs or uploads anything.
    dependencies; it also holds Node and the packages of `web/`, so the same run ends with the web
    checks (lint, typecheck, tests). It is built on the dev node, as the dedicated user, from the
    repository root (build context: `hub/pyproject.toml`, `hub/uv.lock`, `hub/README.md`,
-   `web/package.json`, `web/package-lock.json`, `deploy/workshop/`) and has to be rebuilt when
+   `web/package.json`, `web/package-lock.json`, `node/go.mod`, `node/go.sum`, `deploy/workshop/`) and has to be rebuilt when
    `hub/uv.lock` or `web/package-lock.json` changes:
 
    ```sh
    docker build -f deploy/workshop/pytest/Dockerfile -t topcoat-pytest:2 .
    ```
 
-   Then name it in `images` (`"pytest": "topcoat-pytest:2"`). For other repositories a plain
+   The image also holds Go and the modules of `node/go.mod`, so that the node's checks run too (D155); build it
+   again when `node/go.mod` or `node/go.sum` changes. Then name it in `images` (`"pytest": "topcoat-pytest:2"`). For other repositories a plain
    `python:3.12-slim` is enough.
 
    `repo.test_start` starts the same run in the background (`repo.test_status` shows it,

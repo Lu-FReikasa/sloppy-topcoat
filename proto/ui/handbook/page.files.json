@@ -51,8 +51,8 @@
             "en": "Fetch",
             "de": "Abrufen"
           },
-          "en": "Fetches the repository into the workshop. The button is there only if the workshop does not have it yet.",
-          "de": "Holt das Repository in die Werkstatt. Den Knopf gibt es nur, wenn es dort noch fehlt."
+          "en": "Fetches the repository into the workshop; a large one takes minutes and goes on if you leave. The button is there only if the workshop does not have it yet.",
+          "de": "Holt das Repository in die Werkstatt; ein großes braucht Minuten und läuft weiter, wenn du gehst. Den Knopf gibt es nur, wenn es dort noch fehlt."
         },
         {
           "key": "files.retry",
@@ -102,6 +102,7 @@
     }
   ],
   "left_out": {
-    "files.checking": "obvious"
+    "files.checking": "obvious",
+    "files.syncing": "obvious"
   }
 }

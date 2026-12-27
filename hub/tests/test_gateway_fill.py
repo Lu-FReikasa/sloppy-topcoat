@@ -3,7 +3,6 @@ everyday work gets the floor, an everyday load is reloaded big for heavy work on
 answers nobody else, and a node from before D135 is asked by the floor alone."""
 
 import asyncio
-import time
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -166,29 +165,30 @@ def test_after_a_give_up_the_next_turns_do_not_wait_again(client: TestClient, co
     # the turns of a run on a busy node must not each wait the whole bound for the reload
     node = online_node(client, connect, "node-a", loaded=["small"], context_length=16384)
     gateway: Gateway = client.app.state.gateway
-    # the bound well above a reload's own time: "did not wait" is under half of it (slow mode
-    # 2026-12-16: a reload through a slow node session took 0.58 s against a 0.5 s threshold)
-    bound = 2.0
-    gateway.settings.gateway_fill_wait_seconds = bound
+    gateway.settings.gateway_fill_wait_seconds = 0.6
     eventually(lambda: _lists(client, "small"))
 
-    async def turn() -> float:
+    async def turn() -> None:
         set_context_need(16384, True)
-        started = time.monotonic()
         up = await gateway.forward("small", "POST", "/v1/chat/completions", CHAT, min_context=16384)
         up.close()
-        return time.monotonic() - started
 
-    async def go() -> tuple[float, float, float]:
+    async def go() -> None:
         key = gateway._track("node-a", "small")
         try:
-            first, second = await turn(), await turn()
+            await turn()  # waits the bound and gives up
+            # from here on a turn that waits for the busy node would not come back: how long a
+            # turn takes says nothing on a slow runner, the timeout only ends a hanging test
+            gateway.settings.gateway_fill_wait_seconds = 3600.0
+            async with asyncio.timeout(60):
+                await turn()
+            assert node.unloaded == []  # the node is still busy: used as it is
         finally:
             gateway._untrack(key)
-        return first, second, await turn()  # idle now: reloaded at once
+        async with asyncio.timeout(60):
+            await turn()  # idle now: reloaded at once
 
-    first, second, third = client.portal.call(go)
-    assert first >= bound and second < bound / 2 and third < bound / 2
+    client.portal.call(go)
     assert node.unloaded == ["small"]
     assert node.load_args[-1] == {"model": "small", "min_context_length": 16384, "fill": True}
 
