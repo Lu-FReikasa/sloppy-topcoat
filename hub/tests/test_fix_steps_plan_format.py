@@ -266,3 +266,12 @@ def test_the_usual_ways_to_say_that_a_step_adds_a_name() -> None:
     ):
         _, problems = settled(plan({"symbol": "parse", "where": "after", "do": do}, later))
         assert (problems == []) is made, do
+
+
+def test_a_small_file_is_shown_whole_to_its_step() -> None:
+    """Live 2026-12-27: a step that added a function saw only the end of the file."""
+    text = "def helper():\n    pass\n" + "\n" * 200 + "def last():\n    pass\n"
+    step = fs.Step(1, "web/src/a.ts", "", "add a scene", [], where="end")
+    assert "def helper" in fs.code_at(text, step, [])
+    long = text + "# x\n" * fs.WHOLE_FILE_CHARS
+    assert "def helper" not in fs.code_at(long, step, [])

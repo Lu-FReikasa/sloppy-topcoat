@@ -83,6 +83,10 @@ def current_form(doc: dict[str, Any]) -> dict[str, Any]:
 
 SYMBOL_AROUND = 10  # lines shown on each side of a symbol's body
 SYMBOL_SHOWN = 160  # a longer symbol is shown around its head only
+# A file this small is shown whole to the step that changes it: about 4000 tokens. Live 2026-12-27:
+# a step that added a function saw only the file's end, never the helpers and the sibling it was to
+# copy, and invented a type for them.
+WHOLE_FILE_CHARS = 14_000
 MAX_SYMBOL_LINES = 80  # a symbol written anew whole (REPLACE SYMBOL) is at most this long
 
 
@@ -811,9 +815,12 @@ def settled_into(raw_steps: Any, plan: Plan) -> None:
 
 
 def code_at(text: str, step: Step, written: list[str]) -> str:
-    """The code a step is shown: a symbol's whole body and :data:`SYMBOL_AROUND` lines (its head
-    when it is long), the end of the file, else the lines around the anchor."""
+    """The code a step is shown: a small file whole, else a symbol's whole body and
+    :data:`SYMBOL_AROUND` lines (its head when it is long), the end of the file, or the lines
+    around the anchor."""
     lines = text.splitlines()
+    if len(text) <= WHOLE_FILE_CHARS:
+        return f"(lines 1-{len(lines)}, the whole file)\n" + "\n".join(lines)
     if step.symbol:
         found, _ = code_symbols.find(step.path, text, step.symbol)
         if len(found) == 1:
