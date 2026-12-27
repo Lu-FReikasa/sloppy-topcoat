@@ -505,7 +505,10 @@ class CascadeDialogue:
         self.floor.until = self.clock()
         writing = busy and handoff is not None and not handoff.background
         if writing and handoff is not None and handoff.message_id is not None:
-            await self.stop_answer(handoff.message_id)
+            try:
+                await self.stop_answer(handoff.message_id)
+            except Exception:  # what the person says now is answered all the same
+                log.exception("voice: the answer %s could not be stopped", handoff.message_id)
 
     # --- the person's utterances ----------------------------------------------------------------
 

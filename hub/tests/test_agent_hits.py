@@ -1,6 +1,8 @@
 """A read that names a hit of the run's own search in its own words reads that hit (agent_hits.py).
 The cases are the failed calls of the live runs (2026-11-04..11)."""
 
+import time
+
 from topcoat_hub.agent_hits import Hits
 
 NOTES = [
@@ -119,3 +121,16 @@ def test_a_read_after_an_outline_finds_the_file_the_outline_showed() -> None:
     assert h.resolve("repo.read", {"path": "ListView.tsx"})[0]["path"] == (
         "web/src/project/ListView.tsx"
     )
+
+
+def test_a_hit_is_named_by_its_number_and_a_run_of_spaces_stays_fast() -> None:
+    h = Hits()
+    h.note("knowledge.search", [{"path": "a.md"}, {"path": "b.md"}], "E1")
+    for target in ("2", " hit 2 ", "Treffer #2", "hit#  2\n", "# 2"):
+        assert h.resolve("knowledge.read", {"path": target})[0]["path"] == "b.md", target
+    for target in ("hit", "hit 2 x", "## 2", "2 2", "hit 3"):
+        assert h.resolve("knowledge.read", {"path": target}) is None, target
+    started = time.perf_counter()  # 1,600 spaces took 7 s
+    for target in (" " * 20_000 + "x", "hit" + " " * 20_000 + "x", "hit #" + " " * 20_000 + "x"):
+        h.resolve("knowledge.read", {"path": target})
+    assert time.perf_counter() - started < 0.5
