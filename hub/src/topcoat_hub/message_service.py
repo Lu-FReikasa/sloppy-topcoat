@@ -35,6 +35,7 @@ from topcoat_hub.auth import CurrentUser
 from topcoat_hub.gateway import is_context_full_error
 from topcoat_hub.models import AgentTask, Order, Project, ProjectMandate, ProjectNode, User
 from topcoat_hub.project_base import INBOX_TITLES, Invalid, ProjectError, is_inbox
+from topcoat_hub.project_changesets import one_transaction
 from topcoat_hub.project_events import SYSTEM, Actor
 from topcoat_hub.project_messages import RETRIED_KEY
 from topcoat_hub.project_store import ProjectStore
@@ -279,9 +280,17 @@ class MessageService:
         task, reason = await self._start_task(user_id, admin, node, screen_read, model)
         if task is None:  # the queue refused: the request stays sent, and says why
             return node, reason
-        node = await self._as(SYSTEM).set_message_state(
-            user_id, node.id, "queued", reason="in the agent queue", task_id=task.id
-        )
+        try:
+            node = await self._as(SYSTEM).set_message_state(
+                user_id, node.id, "queued", reason="in the agent queue", task_id=task.id
+            )
+        except Invalid:
+            node = await self.store.get_node(user_id, node.id)
+            if node.msg_state != "stopped":
+                raise
+            # stopped while its task was being started: the stop did not know the task yet
+            await self.agents.cancel(user_id, task.id)
+            return node, "the request was stopped before it was queued"
         return node, ""
 
     async def _start_task(
@@ -1206,30 +1215,33 @@ class MessageService:
         """The person's click on the card of an order that waits: release this order AND give the
         mandate for its repository and branch. The scope is taken from the order itself, not from
         anything the page sends, so the card and the mandate cannot differ: one repository, one
-        branch, ``create_prototype`` and ``fix``, whether the hub may push, an expiry."""
+        branch, ``create_prototype`` and ``fix``, whether the hub may push, an expiry. The order,
+        its mandate and the first use are one transaction: an order that no longer waits gives
+        no mandate."""
         person = self._as(Actor("person"))
         order = await person.get_node(user_id, order_id)
         if order.message_type != "project.order" or order.msg_state != "awaiting_click":
             raise Invalid("only an order that awaits the person can be released")
         spec = order.payload or {}
-        mandate = await person.create_mandate(
-            user_id,
-            order.project_id,
-            repo=spec["repo"],
-            branch=spec["branch"],
-            actions=list(project_mandates.ORDER_ACTIONS),
-            push=push,
-            text=text,
-            days=days,
-            chain_id=order.chain_id,
-        )
-        order = await person.set_message_state(
-            user_id, order.id, "sent", reason="released with a mandate",
-            stats={"mandate_id": str(mandate.id)},
-        )  # fmt: skip
-        mandate = await self._as(SYSTEM).use_mandate(
-            user_id, mandate.id, what="order", payload={"node": str(order.id)}
-        )
+        async with one_transaction(person) as store:
+            mandate = await store.create_mandate(
+                user_id,
+                order.project_id,
+                repo=spec["repo"],
+                branch=spec["branch"],
+                actions=list(project_mandates.ORDER_ACTIONS),
+                push=push,
+                text=text,
+                days=days,
+                chain_id=order.chain_id,
+            )
+            order = await store.set_message_state(
+                user_id, order.id, "sent", reason="released with a mandate",
+                stats={"mandate_id": str(mandate.id)}, expect="awaiting_click",
+            )  # fmt: skip
+            mandate = await store.with_actor(SYSTEM).use_mandate(
+                user_id, mandate.id, what="order", payload={"node": str(order.id)}
+            )
         order, note = await self.queue(user_id, admin, order)
         return order, mandate, note
 
