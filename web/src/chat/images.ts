@@ -92,6 +92,7 @@ export function useImageDraft() {
 
   /** The images of a message that could not go out, before any chosen since. */
   const putBack = useCallback((back: DraftImage[]) => {
+    if (back.length + count.current > MAX_IMAGES) setProblem("count");
     setImages((now) => [...back, ...now].slice(0, MAX_IMAGES));
   }, []);
 

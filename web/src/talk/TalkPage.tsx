@@ -333,7 +333,6 @@ export function TalkPage({
     }
     if (shown) {
       setMade(c.id);
-      keepSpoken.current(c.id);
       onShown?.(c.id);
       stick();
     }
@@ -607,16 +606,12 @@ export function TalkPage({
   const spoken = useRef<{ text: string; chat: string } | null>(null);
   const sendSpoken = useRef<() => void>(() => undefined);
   const dropSpoken = useRef<() => void>(() => undefined);
-  const keepSpoken = useRef<(chat: string) => void>(() => undefined);
   const stopVoice = useRef<() => void>(() => undefined);
   useLayoutEffect(() => {
     dropSpoken.current = () => {
       spoken.current = null;
+      voiceAsked.current = null;
       stopVoice.current();
-    };
-    keepSpoken.current = (chat) => {
-      // said while the chat was being made: it belongs to this chat
-      if (spoken.current?.chat === "") spoken.current = { ...spoken.current, chat };
     };
     sendSpoken.current = () => {
       const said = spoken.current;
@@ -634,7 +629,9 @@ export function TalkPage({
         });
         return;
       }
-      if (said.chat !== detail.id && said.chat !== detail.continues_id) {
+      // the key went down before the new chat was made: what was said belongs to that chat
+      const saidIn = said.chat === "" ? made : said.chat;
+      if (saidIn === null || (saidIn !== detail.id && saidIn !== detail.continues_id)) {
         dropSpoken.current();
         return;
       }
@@ -669,15 +666,13 @@ export function TalkPage({
     if (conversationId) return;
     const again = (e: Event) => {
       if ((e as CustomEvent<string>).detail !== application) return;
+      // what is being said in the chat it showed (or was making) does not go into the new one
+      if (made !== null || outgoing.current) dropSpoken.current();
+      // a message on its way still goes out, into the chat it was written for
+      outgoing.current = null;
+      setOnItsWay(null);
       setMade(null);
       setMakeFailed(false);
-      if (outgoing.current) {
-        // its message still goes out, into the chat it was written for; what is being said there
-        // does not go into the new one
-        outgoing.current = null;
-        setOnItsWay(null);
-        dropSpoken.current();
-      }
       // what belonged to the chat it showed goes with it (a remount would drop it too)
       setWantBreak(false);
       setShowEarlier(false);
@@ -685,7 +680,7 @@ export function TalkPage({
     };
     window.addEventListener(NEW_CHAT_EVENT, again);
     return () => window.removeEventListener(NEW_CHAT_EVENT, again);
-  }, [conversationId, application]);
+  }, [conversationId, application, made]);
   // D127 live mode (#251): the hub writes the transcript; the page shows the chat again per line
   const live = useLiveTalk(
     api,
@@ -1199,7 +1194,11 @@ export function TalkPage({
       )}
       <div className="talk-tools">
         {detail && unanswered && (
-          <button type="button" onClick={() => regenerate(detail.id)}>
+          <button
+            type="button"
+            disabled={sending}
+            onClick={() => regenerate(detail.id)}
+          >
             {t("talk.retryUnanswered")}
           </button>
         )}
@@ -1209,12 +1208,17 @@ export function TalkPage({
               <button
                 type="button"
                 title={t("talk.continueHint")}
+                disabled={sending}
                 onClick={() => continueAnswer(detail.id)}
               >
                 {t("talk.continue")}
               </button>
             )}
-            <button type="button" onClick={() => regenerate(detail.id)}>
+            <button
+              type="button"
+              disabled={sending}
+              onClick={() => regenerate(detail.id)}
+            >
               {t("talk.regenerate")}
             </button>
           </>
@@ -1264,7 +1268,7 @@ export function TalkPage({
             <button
               type="button"
               title={t("talk.newSectionHint")}
-              disabled={running || pendingBreak}
+              disabled={running || sending || pendingBreak}
               onClick={() => setWantBreak(true)}
             >
               {t("talk.newSection")}

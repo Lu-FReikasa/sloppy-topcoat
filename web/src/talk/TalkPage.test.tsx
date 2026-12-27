@@ -761,6 +761,8 @@ describe("TalkPage", () => {
       enter(box);
       await wait();
       expect(sections).toBe(1);
+      // nothing else starts from the old chat meanwhile
+      expect(screen.getByRole("button", { name: "Neu antworten" })).toHaveProperty("disabled", true);
       go();
       expect(await screen.findByText("New answer")).toBeTruthy();
       expect(box.value).toBe("second");
@@ -1800,6 +1802,60 @@ describe("push to talk (D127)", () => {
     go();
     await waitFor(() => expect(sent()).toEqual(["Getippt"]));
     first.push("done", { message: answer });
+    first.close();
+    if (left) await act(() => new Promise<void>((r) => setTimeout(r, 100)));
+    else await waitFor(() => expect(sent()).toEqual(["Getippt", "Gesagt"]), { timeout: 5000 });
+    expect(sent()).toHaveLength(left ? 1 : 2);
+    expect(mock.calls.filter((c) => c.method === "POST" && c.url === "/api/conversations")).toHaveLength(1);
+  }, SLOW_PATH_MS);
+
+  it.each([false, true])("what is still being said when the new chat is there goes into that chat (left by 'New chat': %s)", async (left) => {
+    let go: () => void = () => undefined;
+    const first = controlledSse();
+    let streams = 0;
+    const mock = mockFetch({
+      "GET /api/conversations": [],
+      "GET /api/voice": { transcribe: true, speak: false },
+      "POST /api/conversations": async () => {
+        await new Promise<void>((r) => (go = r));
+        return jsonResponse({ ...CONV, id: "c9" }, 201);
+      },
+      "GET /api/conversations/c9": { ...CONV, id: "c9", messages: [] },
+      "GET /api/conversations/c9/memory": [],
+      "POST /api/conversations/c9/section": { created: false, conversation: { ...CONV, id: "c9" } },
+      "POST /api/conversations/c9/messages": () =>
+        streams++ === 0
+          ? first.response
+          : sseResponse([["done", { message: msg(6, "assistant", "Zwei.") }]]),
+    });
+    render(
+      <VoiceDepsContext.Provider value={voiceDeps}>
+        <TalkPage api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} />
+      </VoiceDepsContext.Provider>,
+    );
+    const sent = () =>
+      mock.calls
+        .filter((c) => c.method === "POST" && c.url === "/api/conversations/c9/messages")
+        .map((c) => (c.body as { content: string }).content);
+    const key = await screen.findByRole("button", { name: "Gedrückt halten zum Sprechen" });
+    const box = screen.getByLabelText("Schreib mir …");
+    fireEvent.change(box, { target: { value: "Getippt" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    link.transcripts.push("Gesagt");
+    fireEvent.pointerDown(key, { button: 0, pointerId: 1 });
+    await waitFor(() => expect(key.getAttribute("aria-pressed")).toBe("true"));
+    go(); // the chat is there while the key is still held
+    await waitFor(() => expect(sent()).toEqual(["Getippt"]), { timeout: 5000 });
+    fireEvent.pointerUp(key, { pointerId: 1 });
+    await waitFor(() => expect(link.transcripts).toEqual([]), { timeout: 5000 });
+    await act(() => new Promise<void>((r) => setTimeout(r, 50)));
+    if (left) {
+      // it waits for the answer of the chat the person leaves: it is not said into the new one
+      act(() => {
+        window.dispatchEvent(new CustomEvent(NEW_CHAT_EVENT, { detail: "chat" }));
+      });
+    }
+    first.push("done", { message: msg(4, "assistant", "Eins.") });
     first.close();
     if (left) await act(() => new Promise<void>((r) => setTimeout(r, 100)));
     else await waitFor(() => expect(sent()).toEqual(["Getippt", "Gesagt"]), { timeout: 5000 });
