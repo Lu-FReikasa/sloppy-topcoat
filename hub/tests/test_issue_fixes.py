@@ -266,6 +266,7 @@ def test_every_module_that_reads_a_release_or_a_deny_list_is_core() -> None:
         "web/src/shell/SheetScopeCard.tsx",
         "web/src/shell/SheetChangeCard.tsx",
         "web/src/shell/changeWords.ts",
+        "web/src/shell/directionMarks.ts",
         "web/src/releases/ReleasesPage.tsx",
         "web/src/releases/sign.ts",
     ],
