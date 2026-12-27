@@ -1049,4 +1049,11 @@
   display: flex;
   gap: 0.5rem;
   align-items: baseline;
+  padding: 2px 0;
+}
+@media (pointer: coarse), (max-width: 640px) {
+  /* one verse under the other: room for a finger */
+  .sheet-verses label {
+    padding: 10px 0;
+  }
 }
