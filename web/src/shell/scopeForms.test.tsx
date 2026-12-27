@@ -2,6 +2,7 @@ import { fireEvent, render, waitFor, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiClient } from "../api/client";
+import { WaitingCard } from "../home/WaitingCard";
 import i18n from "../i18n";
 import { AskAgent, ScopeEditor } from "../project/AgentScopeForms";
 import { AktenScopeCard } from "../project/AktenScopeCard";
@@ -36,7 +37,12 @@ const issue = (over: object) => ({
   allowSelfTests: vi.fn(async () => ({})),
 });
 
-/** Every form whose click gives a scope, and the cards of prepared changes: how it is drawn, what it says, its click and the call. */
+const fix = {
+  id: "f1", issue_id: "t1", summary: "Page the \u202elist", state: "passed", edits: [], files: [], branch: null, base_commit: null, commit: null,
+  diff: "+++ b/web/src/list.ts\n+one", diff_sha256: "print-1", tests: null, rollout: null, error: null, created_at: null,
+};
+
+/** Every form whose click gives a scope, the roll-out of a fix and the cards of prepared changes: how it is drawn, what it says, its click and the call. */
 const FORMS: [string, () => { ui: ReactElement; words: string; click: (r: ShadowRoot) => void; call: ReturnType<typeof vi.fn>; with: unknown[] }][] = [
   ["Akten scope", () => {
     const api = { projectMandates: vi.fn(async () => ({ mandates: [] })), giveAktenScope: vi.fn(async () => ({})) };
@@ -158,6 +164,26 @@ const FORMS: [string, () => { ui: ReactElement; words: string; click: (r: Shadow
       click: (r) => fireEvent.click(button(r, "Test drafts automatically")),
       call: api.allowSelfTests,
       with: ["t1"],
+    };
+  }],
+  ["roll-out of a fix in its issue", () => {
+    const api = { ...issue({ fixes: [fix] }), rolloutFix: vi.fn(async () => ({})) };
+    return {
+      ui: <IssuePanel api={api as unknown as ApiClient} task={task} isAdmin onChanged={noop} onError={noop} />,
+      words: "Page the [U+202E]list",
+      click: (r) => fireEvent.click(button(r, i18n.t("issues.rolloutButton"))),
+      call: api.rolloutFix,
+      with: ["f1", "print-1"],
+    };
+  }],
+  ["roll-out of a fix on Home", () => {
+    const api = { rolloutFix: vi.fn(async () => ({})) };
+    return {
+      ui: <WaitingCard api={api as unknown as ApiClient} item={{ kind: "fix", fix } as never} onOpen={noop} onDecided={noop} onError={noop} />,
+      words: "Page the [U+202E]list",
+      click: (r) => fireEvent.click(button(r, i18n.t("home.fix.rollout"))),
+      call: api.rolloutFix,
+      with: ["f1", "print-1"],
     };
   }],
   ["change set", () => {

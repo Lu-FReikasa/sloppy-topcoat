@@ -8,11 +8,10 @@ import { MessageBlock } from "../project/MessageBlock";
 import { SingleChanges } from "../project/SingleChanges";
 import { changeOfSet, isCallSet } from "../project/singleChange";
 import type { ProjectChangeSet, ProjectNode } from "../project/types";
-import { showDirections } from "../shell/directionMarks";
 import { ProposalCard } from "../shell/ProposalCard";
 import type { AgentProposal } from "../types";
-import { diffFiles, testSummary } from "./fixDiff";
-import type { Target, WaitingFix, WaitingItem } from "./types";
+import { FixCard } from "./FixCard";
+import type { Target, WaitingItem } from "./types";
 
 interface CardProps {
   api: ApiClient;
@@ -87,57 +86,6 @@ function Changes({ api, set: first, onDecided, onError }: CardProps & { set: Pro
       }}
       onError={() => onError(new Error(t("changes.decideFailed")))}
     />
-  );
-}
-
-/** A fix that passed the workshop: what it does, the files it touches, the test run, the diff on
- *  demand, and the roll-out with the print of the diff that was shown. */
-function FixCard({ api, fix, onDecided, onError }: CardProps & { fix: WaitingFix }) {
-  const { t } = useTranslation();
-  const [busy, setBusy] = useState(false);
-  const roll = async (print: string) => {
-    setBusy(true);
-    try {
-      await api.rolloutFix(fix.id, print);
-      onDecided(t("home.fix.queued", { number: fix.issue?.number ?? "" }));
-    } catch (err) {
-      onError(err);
-    } finally {
-      setBusy(false);
-    }
-  };
-  const print = fix.diff_sha256;
-  // the click has to know: the run was red, and why that did not fail the fix
-  const knownRed = fix.tests?.known_red ?? [];
-  return (
-    <div ref={showDirections} className="home-fix">
-      <p>{fix.summary}</p>
-      <ul className="home-fix-files" aria-label={t("home.fix.files")}>
-        {diffFiles(fix.diff).map((x) => (
-          <li key={x.path}>
-            <code>{x.path}</code> <span className="home-plus">+{x.added}</span>{" "}
-            <span className="home-minus">−{x.removed}</span>
-          </li>
-        ))}
-      </ul>
-      <p className="muted">
-        {t("home.fix.tests")}: {testSummary(fix.tests?.output) ?? t("home.fix.testsPassed")}
-      </p>
-      {knownRed.length > 0 && (
-        <p className="small test-first-failure" data-testid="known-red">
-          {t("issues.knownRed", { count: knownRed.length })} <code>{knownRed.join(", ")}</code>
-        </p>
-      )}
-      <details>
-        <summary>{t("home.fix.diff")}</summary>
-        <pre className="home-fix-diff">{fix.diff}</pre>
-      </details>
-      <div className="home-actions">
-        <button type="button" className="primary" disabled={busy || !print} onClick={() => print && void roll(print)}>
-          {t("home.fix.rollout")}
-        </button>
-      </div>
-    </div>
   );
 }
 

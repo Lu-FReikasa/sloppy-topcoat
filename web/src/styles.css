@@ -446,33 +446,6 @@ ul.plain > li + li {
   color: var(--on-warn, #fff);
 }
 
-/* An issue fix's state (IssuePanel): done green, in work on the accent, stopped amber, idle grey */
-.badge.fix-passed,
-.badge.fix-live {
-  background: var(--ok);
-  color: var(--on-ok, #fff);
-}
-
-.badge.fix-applying,
-.badge.fix-testing {
-  background: var(--accent);
-  color: var(--accent-text);
-}
-
-.badge.fix-failed,
-.badge.fix-refused,
-.badge.fix-rolled_back {
-  background: var(--warn);
-  color: var(--on-warn, #fff);
-}
-
-.badge.fix-draft,
-.badge.fix-queued,
-.badge.fix-discarded {
-  background: var(--off);
-  color: var(--on-off, #fff);
-}
-
 /* Usage bars */
 
 .usage {
@@ -2859,13 +2832,12 @@ details.handover-group > summary > .handover-group-title {
 }
 
 /* Summaries first, the raw data folded behind them (issue #22): a node's inventory, a long
-   capability description, the log of a fix's test run. */
+   capability description. */
 details.facts-more {
   margin: 0.25rem 0 0.75rem;
 }
 details.facts-more > summary,
-details.one-line > summary,
-.test-run details > summary {
+details.one-line > summary {
   cursor: pointer;
 }
 /* the capability table keeps its name on one line; the description and the state wrap, so the table
@@ -2890,12 +2862,6 @@ details.one-line > p {
   white-space: normal;
   min-width: 16rem;
   max-width: 40rem;
-}
-.test-run > p {
-  margin: 0.25rem 0;
-}
-.test-first-failure {
-  overflow-wrap: anywhere;
 }
 
 /* Sparklines of the nodes overview */
