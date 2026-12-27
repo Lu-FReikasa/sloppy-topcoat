@@ -22,6 +22,7 @@ import ast
 import difflib
 import json
 import re
+from collections import Counter
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -1186,6 +1187,26 @@ def check_step_answer(
     return (fitted, after), misfit
 
 
+def doubled_definitions(before: dict[str, Any], after: dict[str, Any], path: str) -> list[str]:
+    """The top-level definitions of a web file that stand there more than once after a step and
+    did not before. Live 2026-12-27: one answer held two edit blocks, each with its own whole
+    ``tesseract()``; both fitted, and no repair could name one of the two any more. Python is
+    ruff's to find (F811). A one-line one is an overload's signature, no second definition."""
+    if not path.endswith((".ts", ".tsx", ".js", ".jsx", ".mjs")):
+        return []
+
+    def count(text: str | None) -> Counter[str]:
+        found = code_symbols.symbols(path, text or "")
+        return Counter(s.name for s in found if s.lines > 1 and "." not in s.name)
+
+    had, has = count(before.get(path)), count(after.get(path))
+    return [
+        f"{name} is defined {n} times after your edits: give one edit with one definition of it"
+        for name, n in has.items()
+        if n > max(had[name], 1)
+    ]
+
+
 def _edit_step_check(
     path: str, now: dict[str, Any], first: int, read: Read, unclear: list[str]
 ) -> Callable[[str], Awaitable[tuple[Any, list[str]]]]:
@@ -1198,6 +1219,8 @@ def _edit_step_check(
     async def check(answer: str) -> tuple[Any, list[str]]:
         answers.append(answer)
         result, bad = check_step_answer(answer, path, now, first)
+        if not bad:
+            bad = doubled_definitions(now, result[1], path)
         found = [] if bad else await unknown_names(path, now, result[1], read)
         if len(answers) == 1:
             if found:

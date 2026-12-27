@@ -506,6 +506,8 @@ def test_a_new_web_file_nothing_imports_is_named_one_that_is_imported_is_not() -
     }
     new = {orphan, used, "hub/src/topcoat_hub/x.py"}
     assert dc.unimported_web_files(files, new) == [orphan]
+    test = "web/src/components/ChatMessage.test.tsx"  # nothing imports a test
+    assert dc.unimported_web_files({**files, test: ""}, new | {test}) == [orphan]
     # an import with an extension, a lazy import and a re-export count too
     for line in (
         'import { ChatMessage } from "./ChatMessage.tsx";',
