@@ -207,7 +207,11 @@ jobs:
         with:
           persist-credentials: false
       - run: cargo install cargo-audit --locked --version 0.23.0
-      - run: cargo audit --file desktop/src-tauri/Cargo.lock
+      # Ignored: RUSTSEC-2026-0724, zbus stops reading from D-Bus after a message with an unknown header
+      # field. Only a Linux build contains zbus (through tauri-plugin-opener and
+      # tauri-plugin-single-instance), not the Windows client, and the newest stable plugins still need
+      # zbus 5. Remove it here and in the Makefile's `audit-desktop` when the lock moves to zbus 6.9.0 or newer.
+      - run: cargo audit --file desktop/src-tauri/Cargo.lock --ignore RUSTSEC-2026-0724
       - run: cargo audit --file desktop/helper/Cargo.lock
 
   desktop-helper:
