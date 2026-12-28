@@ -24,6 +24,7 @@ from topcoat_hub import (
     persona_plugins,
     plugin_registry,
     project_events,
+    prompt_filter,
     restart_sweep,
     search_gate,
     tls,
@@ -546,6 +547,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         await wire_agents(app, settings)
         await wire_chat(app, settings)
         wire_akten(services_of(app), settings)
+        prompt_filter.remember_settings(settings)
+        await s.devrepos.remember_tokens()
         engine = s.engine
         scheduler = None
         if settings.memory_consolidation_interval_seconds > 0:

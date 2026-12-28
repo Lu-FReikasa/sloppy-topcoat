@@ -14,6 +14,7 @@ Rows are per person (D8) and every query is scoped by ``user_id``. The token is 
 """
 
 import asyncio
+import contextlib
 import re
 import time
 import uuid
@@ -178,6 +179,15 @@ class DevRepoStore:
         self.tools: Any = None
         # local clones on their way (person, name)
         self.clones: dict[tuple[uuid.UUID, str], CloneRun] = {}
+
+    async def remember_tokens(self) -> None:
+        """Read every stored token once, so that the prompt filter knows them from the start."""
+        async with self.sessionmaker() as db:
+            sealed = (await db.execute(select(DevRepo.token_enc))).scalars().all()
+        for one in sealed:
+            if one:
+                with contextlib.suppress(SecretError):
+                    self.box.decrypt(one)
 
     def reader(self, row: DevRepo) -> GitHubReader:
         try:
