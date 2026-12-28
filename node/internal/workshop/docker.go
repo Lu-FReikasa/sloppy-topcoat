@@ -139,6 +139,9 @@ func createBody(j Job, uid, gid int) map[string]any {
 	}
 	if j.Network != "" {
 		host["NetworkMode"] = j.Network
+	} else { // no network, no resolver: the same fixed resolv.conf on every host
+		host["Dns"] = []string{"127.0.0.1"}
+		host["DnsSearch"] = []string{"."} // "." = no search domain
 	}
 	return map[string]any{
 		"Image":      j.Image,

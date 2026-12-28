@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -103,6 +104,10 @@ func TestDockerRunnerAsksForASealedContainer(t *testing.T) {
 		host["MemorySwap"] != host["Memory"] || host["NanoCpus"].(float64) != 1.5e9 {
 		t.Fatalf("container: %v", c)
 	}
+	if dns, search := toStrings(host["Dns"]), toStrings(host["DnsSearch"]); !slices.Equal(dns, []string{"127.0.0.1"}) ||
+		!slices.Equal(search, []string{"."}) {
+		t.Fatalf("resolver: %v, search %v", dns, search)
+	}
 	if caps := host["CapDrop"].([]any); len(caps) != 1 || caps[0] != "ALL" {
 		t.Fatalf("capabilities: %v", caps)
 	}
@@ -147,8 +152,12 @@ func TestDockerRunnerUsesTheNetworkOnlyWhenTold(t *testing.T) {
 	if _, err := runnerFor(t, f).Run(context.Background(), j); err != nil {
 		t.Fatal(err)
 	}
-	if f.created["HostConfig"].(map[string]any)["NetworkMode"] != "pkg-net" || f.created["NetworkDisabled"] == true {
+	host := f.created["HostConfig"].(map[string]any)
+	if host["NetworkMode"] != "pkg-net" || f.created["NetworkDisabled"] == true {
 		t.Fatalf("container: %v", f.created)
+	}
+	if host["Dns"] != nil || host["DnsSearch"] != nil { // it downloads modules: the network's own resolver
+		t.Fatalf("resolver: %v, search %v", host["Dns"], host["DnsSearch"])
 	}
 }
 
