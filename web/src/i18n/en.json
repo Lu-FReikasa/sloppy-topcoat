@@ -3051,7 +3051,7 @@
       "blocked": "Blocked",
       "in_review": "In review",
       "no_date": "No date",
-      "waiting_for_an_answer": "Waiting for an answer"
+      "waiting_for_an_answer": "Waiting for you (board)"
     },
     "quickAdd": "Quick add",
     "quickAddPlaceholder": "Task *label !3 tomorrow 17:00 every week",
@@ -3066,10 +3066,30 @@
       "progress": "Progress",
       "labels": "Labels"
     },
-    "boardHint": "Drag a card to another column, or use the menu on the card.",
+    "board": {
+      "columns": {
+        "you": "Your turn",
+        "running": "Running",
+        "resting": "Resting",
+        "done": "Done"
+      },
+      "tags": {
+        "click": "Click",
+        "answer": "Answer",
+        "stuck": "Stuck",
+        "look": "Look"
+      },
+      "actions": {
+        "click": "To the approval",
+        "answer": "Answer",
+        "stuck": "See why",
+        "look": "Close"
+      },
+      "waitsFor": "waits for {{number}}",
+      "elsewhere_one": "{{count}} more thing in this case waits for you",
+      "elsewhere": "{{count}} more things in this case wait for you"
+    },
     "boardEmpty": "No tasks",
-    "wipLimit": "Column limit",
-    "wipOver": "over the limit",
     "moveToColumn": "Move {{ref}} to",
     "moveCard": "Move",
     "complete": "Mark done",
@@ -3448,8 +3468,7 @@
     "addNew": "+ New",
     "viewMenu": "View ▾",
     "planningFold": "Planning",
-    "executionFold": "Execution",
-    "inReviewHint": "agent finished"
+    "executionFold": "Execution"
   },
   "incognito": {
     "title": "Incognito",

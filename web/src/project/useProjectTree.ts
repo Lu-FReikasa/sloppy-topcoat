@@ -2,12 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError, type ApiClient } from "../api/client";
 import { filterNamesDone, storedShowDone, storeShowDone, withoutDone } from "./done";
 import { onProjectChanged } from "./liveProject";
+import { isForYou, type CaseTurns } from "./turns";
 import type {
   Project,
   ProjectDetail,
   ProjectNode,
   ProjectSavedView,
-  ProjectTaskStatus,
 } from "./types";
 import { usePoll } from "../data/usePoll";
 
@@ -32,8 +32,6 @@ const LAYOUTS: readonly Layout[] = ["list", "table", "board"];
 /** The layouts of the planning functions, behind the person's switch. */
 const PLANNING_LAYOUTS: readonly Layout[] = ["calendar", "gantt"];
 
-type WipLimits = Partial<Record<ProjectTaskStatus, number>>;
-
 interface TreeRow {
   node: ProjectNode;
   depth: number;
@@ -43,9 +41,9 @@ interface TreeRow {
 
 /** The left column and the selected project's tree: the project list, which entry is selected
  *  (a project, or Today/Templates/Trash/Settings), the loaded project with its nodes, which nodes
- *  are folded, the layout, the filter and sort rule with the hub's answer, saved views and WIP
- *  limits. Without `planning` the calendar and Gantt are not offered (a saved view of one opens as
- *  a list) and the limits are kept but not used. Keeps the loaded project current (live changes, a
+ *  are folded, the layout, the filter and sort rule with the hub's answer, saved views and, for the
+ *  board, whose turn it is. Without `planning` the calendar and Gantt are not offered (a saved view
+ *  of one opens as a list). Keeps the loaded project current (live changes, a
  *  running task, pending change sets). `fail` shows an error on the page. */
 export function useProjectTree(
   api: ApiClient,
@@ -72,7 +70,7 @@ export function useProjectTree(
   const [filterError, setFilterError] = useState<string | null>(null);
   const [found, setFound] = useState<ProjectNode[] | null>(null);
   const [views, setViews] = useState<ProjectSavedView[]>([]);
-  const [limits, setLimits] = useState<WipLimits>({});
+  const [turns, setTurns] = useState<(CaseTurns & { project: string }) | null>(null);
   const [tick, setTick] = useState(0);
   const [now, setNow] = useState(() => new Date());
 
@@ -236,7 +234,6 @@ export function useProjectTree(
     setSort("");
     setFound(null);
     setFilterError(null);
-    setLimits({});
   };
 
   /** Nothing selected any more (the project went to the trash). */
@@ -253,20 +250,15 @@ export function useProjectTree(
   };
 
   const pickView = (view: ProjectSavedView) => {
+    if (isForYou(view)) {
+      setLayout("board");
+      applyFilter("", "");
+      return;
+    }
     const known: readonly string[] = [...LAYOUTS, ...PLANNING_LAYOUTS];
     if (known.includes(view.type)) setLayout(view.type as Layout);
-    const wip = (view.config?.wip ?? {}) as WipLimits;
-    setLimits(wip);
     applyFilter(view.filter, view.sort);
   };
-
-  const setLimit = (status: ProjectTaskStatus, limit: number | null) =>
-    setLimits((prev) => {
-      const next = { ...prev };
-      if (limit === null) delete next[status];
-      else next[status] = limit;
-      return next;
-    });
 
   const nodes = useMemo(() => detail?.nodes ?? [], [detail]);
 
@@ -297,6 +289,20 @@ export function useProjectTree(
     RUNNING_POLL_MS,
     running && !!selected && isProject,
   );
+
+  // the board is ordered by whose turn it is; asked again whenever the entries were read again.
+  // Without an answer the board goes by the status alone
+  useEffect(() => {
+    if (!isProject || !selected || layout !== "board") return;
+    let alive = true;
+    api.projectTurns(selected).then(
+      (r) => alive && setTurns({ ...r, project: selected }),
+      () => alive && setTurns(null),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [api, isProject, selected, layout, nodes, tick]);
 
   // a report that was replaced by a newer one is greyed and left out unless asked for
   const currentNodes = useMemo(
@@ -363,8 +369,7 @@ export function useProjectTree(
     views,
     setViews,
     pickView,
-    limits,
-    setLimit,
+    turns: turns && turns.project === selected ? turns : null,
     shown,
     tasks,
     listRows,

@@ -1340,3 +1340,65 @@ def test_a_prompt_of_the_hub_is_never_a_title() -> None:
         assert title == "The drafts of a fix keep failing: 1.2 Store"
     title = overview_titles.inbox_item("task_failed", "[request from ass", "research", "en")
     assert title == "A task of Research failed"
+
+
+# --- whose turn it is, for the board of an Akte ---------------------------------------------------
+
+
+def turns_of(client: TestClient, project: Any, who: dict[str, str] = AUTH) -> Any:
+    return client.get(f"/api/overview/turns/{project.id}", headers=who)
+
+
+async def test_each_task_says_whose_turn_it_is(client: TestClient, store: ProjectStore) -> None:
+    project = await akte(store)
+    mine = store.with_actor(Actor("person"))
+
+    async def task(title: str, status: str | None = None, **more: Any) -> Any:
+        made = await mine.create_node(DEV_ADMIN_ID, project.id, kind="task", title=title, **more)
+        if status:
+            made = await mine.update_node(
+                DEV_ADMIN_ID, made.id, revision=made.revision, status=status
+            )
+        return made
+
+    idle = await task("Not started")
+    look_at = await task("Finished by the agent", "in_review")
+    stuck = await task("Failed its check", "blocked")
+    running = await task("At work", "in_progress")
+    done = await task("Old", "done")
+    waits = await task("Comes later", "blocked")
+    await mine.add_relation(DEV_ADMIN_ID, waits.id, idle.id, "blocked_by")
+    asked = await task("Has a question", "in_review")
+    await store.with_actor(Actor("app", app="research")).create_node(
+        DEV_ADMIN_ID, project.id, kind="report", report_kind="question",
+        title="Which two tools?", parent_id=asked.id,
+    )  # fmt: skip
+    await store.set_scope(
+        DEV_ADMIN_ID, project.id, revision=1, scope={"dev": {"request_report": "confirm"}}
+    )
+    released = await task("Wants a go")
+    await MessageService(store, None).send_request(
+        DEV_ADMIN_ID, True, project.id, target="dev", payload={"topic": "Branch"},
+        parent_id=released.id,
+    )  # fmt: skip
+    await MessageService(store, None).send_request(
+        DEV_ADMIN_ID, True, project.id, target="dev", payload={"topic": "For the whole Akte"}
+    )
+
+    r = turns_of(client, project)
+    assert r.status_code == 200, r.text
+    told = {k: v["turn"] for k, v in r.json()["turns"].items()}
+    assert {
+        t: told[str(n.id)]
+        for t, n in [
+            ("idle", idle), ("look", look_at), ("stuck", stuck), ("running", running),
+            ("done", done), ("waits", waits), ("asked", asked),
+        ]
+    } == {
+        "idle": "idle", "look": "look", "stuck": "stuck", "running": "running",
+        "done": "done", "waits": "idle", "asked": "answer",
+    }  # fmt: skip
+    assert r.json()["turns"][str(waits.id)]["waits_for"] == idle.number
+    assert r.json()["elsewhere"] >= 1
+    _, member = make_user(TEST_DB_URL, f"m{uuid.uuid4().hex[:6]}")
+    assert turns_of(client, project, member).status_code == 404

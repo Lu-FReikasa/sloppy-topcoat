@@ -93,19 +93,17 @@ describe("the planning switch", () => {
     expect(screen.getByRole("list", { name: "Tree" })).toBeTruthy();
   });
 
-  it("uses no column limit of a saved board, and keeps it when the view is saved again", async () => {
+  it("opens a saved board, and saves it again without the old column limits", async () => {
     const api = await openProject(false);
     pickView();
-    expect(screen.getByRole("region", { name: "To do" })).toBeTruthy();
-    expect(screen.queryByText("over the limit")).toBeNull();
-    expect(screen.queryByLabelText("To do: Column limit")).toBeNull();
+    expect(screen.getByRole("region", { name: "Resting" })).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Name of the view"), {
       target: { value: "Again" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save this view" }));
     await waitFor(() =>
       expect(api.createProjectView).toHaveBeenCalledWith(
-        expect.objectContaining({ config: { wip: { todo: 0.5 } } }),
+        expect.objectContaining({ config: {} }),
       ),
     );
   });
@@ -163,9 +161,9 @@ describe("the views of an Akte", () => {
   it("opens every Akte as a list, also after a board", async () => {
     await openProject(false);
     fireEvent.click(screen.getByRole("button", { name: "Board" }));
-    expect(screen.getByRole("region", { name: "To do" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Resting" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /:\s*Topcoat$/ }));
-    expect(screen.queryByRole("region", { name: "To do" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Resting" })).toBeNull();
     expect(screen.getByRole("list", { name: "Tree" })).toBeTruthy();
   });
 
@@ -173,7 +171,7 @@ describe("the views of an Akte", () => {
     const api = fakeApi({ project: project(), nodes: [TASK] });
     const { rerender } = render(<ProjectPage api={as(api)} project="p1" />);
     fireEvent.click(await screen.findByRole("button", { name: "Board" }));
-    expect(screen.getByRole("region", { name: "To do" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Resting" })).toBeTruthy();
     rerender(<ProjectPage api={as(api)} project="p1" node="t1" />);
     expect(await screen.findByRole("list", { name: "Tree" })).toBeTruthy();
   });

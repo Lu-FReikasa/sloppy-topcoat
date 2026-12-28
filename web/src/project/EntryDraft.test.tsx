@@ -154,10 +154,9 @@ describe('the status "Done" of a repeating task', () => {
   });
 
   it("does it on the board too", async () => {
-    const { api } = await openEntry({ ...TASK, repeat_rule: RULE });
+    const { api } = await openEntry({ ...TASK, status: "in_review", repeat_rule: RULE });
     fireEvent.click(screen.getByRole("button", { name: "Board" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Move Topcoat 1 to" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Done" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Close: / }));
     await waitFor(() => expect(api.completeProjectNode).toHaveBeenCalledWith("t1", 1));
     expect(api.updateProjectNode).not.toHaveBeenCalled();
   });

@@ -661,14 +661,6 @@ label + .project-actions {
   background: color-mix(in srgb, currentColor 6%, transparent);
 }
 
-.project-column.is-over {
-  outline: 2px dashed currentColor;
-}
-
-.project-column.is-full {
-  background: color-mix(in srgb, #c0392b 12%, transparent);
-}
-
 .project-column header {
   display: flex;
   flex-wrap: wrap;
@@ -814,42 +806,6 @@ label + .project-actions {
   margin: 0;
 }
 
-/* A1: the card's "⋯" in its top right corner, small */
-.project-card {
-  position: relative;
-}
-
-.project-card > .project-menu {
-  position: absolute;
-  top: 0.15rem;
-  right: 0.15rem;
-}
-
-/* shown on hover and while the card holds the focus (Tab reaches it after the card's title):
-   ninety cards are not ninety buttons to the eye */
-.project-card > .project-menu > .project-menu-button {
-  min-width: 1.6rem;
-  padding: 0 0.25rem;
-  font-size: 0.95rem;
-  visibility: hidden;
-}
-
-.project-card:hover > .project-menu > .project-menu-button,
-.project-card:focus-within > .project-menu > .project-menu-button,
-.project-card > .project-menu > .project-menu-button[aria-expanded="true"] {
-  visibility: visible;
-}
-
-@media (hover: none) {
-  .project-card > .project-menu > .project-menu-button {
-    visibility: visible;
-  }
-}
-
-.project-card > .project-open {
-  padding-right: 1.8rem;
-}
-
 .project-card {
   display: grid;
   gap: 0.3rem;
@@ -857,16 +813,35 @@ label + .project-actions {
   border-radius: 6px;
   background: var(--surface, Canvas);
   border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
-  cursor: grab;
-  touch-action: pan-y;
 }
 
 .project-card.is-selected {
   border-color: currentColor;
 }
 
-.project-card.is-dragging {
-  opacity: 0.5;
+/* what is asked of the person, and the one button for it */
+.project-column.is-you {
+  border-top: 3px solid var(--warn, currentColor);
+}
+
+.project-turn {
+  font-size: 0.8rem;
+  padding: 0 0.35rem;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+}
+
+.project-turn.is-click,
+.project-turn.is-answer {
+  color: var(--warn, inherit);
+}
+
+.project-turn.is-stuck {
+  color: var(--bad);
+}
+
+.project-turn-action {
+  margin-left: auto;
 }
 
 .project-cardmeta {
@@ -1433,11 +1408,6 @@ label + .project-actions {
 
 .project-due {
   margin: 0.25rem 0 0.5rem;
-}
-
-.project-column-hint {
-  margin: 0;
-  font-size: 0.75rem;
 }
 
 /* what a message or an order says: names beside their values, long values wrap */

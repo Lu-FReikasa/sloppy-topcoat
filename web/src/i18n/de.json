@@ -3051,7 +3051,7 @@
       "blocked": "Blockiert",
       "in_review": "In Prüfung",
       "no_date": "Ohne Termin",
-      "waiting_for_an_answer": "Wartet auf eine Antwort"
+      "waiting_for_an_answer": "Wartet auf dich (Board)"
     },
     "quickAdd": "Schnell anlegen",
     "quickAddPlaceholder": "Aufgabe *Label !3 morgen 17:00 jede Woche",
@@ -3066,10 +3066,30 @@
       "progress": "Fortschritt",
       "labels": "Labels"
     },
-    "boardHint": "Zieh eine Karte in eine andere Spalte oder nimm das Menü an der Karte.",
+    "board": {
+      "columns": {
+        "you": "Du bist dran",
+        "running": "Läuft",
+        "resting": "Liegt",
+        "done": "Erledigt"
+      },
+      "tags": {
+        "click": "Klick",
+        "answer": "Antwort",
+        "stuck": "Klemmt",
+        "look": "Ansehen"
+      },
+      "actions": {
+        "click": "Zur Freigabe",
+        "answer": "Antworten",
+        "stuck": "Grund ansehen",
+        "look": "Abschließen"
+      },
+      "waitsFor": "wartet auf {{number}}",
+      "elsewhere_one": "{{count}} weitere Sache in dieser Akte wartet auf dich",
+      "elsewhere": "{{count}} weitere Sachen in dieser Akte warten auf dich"
+    },
     "boardEmpty": "Keine Aufgaben",
-    "wipLimit": "Höchstzahl je Spalte",
-    "wipOver": "über dem Limit",
     "moveToColumn": "{{ref}} verschieben nach",
     "moveCard": "Verschieben",
     "complete": "Als erledigt markieren",
@@ -3448,8 +3468,7 @@
     "addNew": "+ Neu",
     "viewMenu": "Ansicht ▾",
     "planningFold": "Planung",
-    "executionFold": "Ausführung",
-    "inReviewHint": "Agent fertig"
+    "executionFold": "Ausführung"
   },
   "incognito": {
     "title": "Inkognito",

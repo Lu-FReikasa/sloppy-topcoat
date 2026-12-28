@@ -570,6 +570,7 @@ export function ProjectPage({
             setMessage={setMessage}
             reasonFor={reasonFor}
             setReasonFor={setReasonFor}
+            onWaiting={() => select(WAITING)}
           />
         )}
       </section>
