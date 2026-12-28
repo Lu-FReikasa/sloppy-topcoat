@@ -156,3 +156,56 @@ func TestMaskJSONMasksTexts(t *testing.T) {
 		t.Error("no error for a document that is cut")
 	}
 }
+
+func TestMaskKnowsTheFormatsOfPrivateKeys(t *testing.T) {
+	body := strings.Repeat("KeyBody+AAAA\n", 20)
+	for name, key := range map[string]string{
+		"pgp":       "-----BEGIN PGP PRIVATE KEY BLOCK-----\n\n" + body + "=ab12\n-----END PGP PRIVATE KEY BLOCK-----",
+		"pgp old":   "-----BEGIN PGP SECRET KEY BLOCK-----\nVersion: 1\n\n" + body + "-----END PGP SECRET KEY BLOCK-----",
+		"openssh":   "-----BEGIN OPENSSH PRIVATE KEY-----\n" + body + "-----END OPENSSH PRIVATE KEY-----",
+		"ssh2":      "---- BEGIN SSH2 ENCRYPTED PRIVATE KEY ----\nComment: \"x\"\n" + body + "---- END SSH2 ENCRYPTED PRIVATE KEY ----",
+		"putty":     "Private-Lines: 20\n" + body + "Private-MAC: 0123456789abcdef",
+		"other end": "-----BEGIN PRIVATE KEY-----\nPrivate-MAC: 00\n" + body + "-----END PRIVATE KEY-----",
+		"no end":    "Private-Lines: 20\n" + strings.TrimSuffix(body, "\n"),
+	} {
+		for _, eol := range []string{"\n", "\r\n"} {
+			first := "PuTTY-User-Key-File-3: ssh-ed25519\nPublic-Lines: 1\nAAAAC3Nz\n"
+			last := "\nafter"
+			if name == "no end" {
+				last = ""
+			}
+			text := strings.ReplaceAll(first+key+last, "\n", eol)
+			lines := strings.Count(key, "\n") + 1
+			want := first + strings.TrimSuffix(strings.Repeat(PrivateKeyMarker+"\n", lines), "\n") + last
+			if got, n := MaskLines(text); strings.ReplaceAll(got, "\r", "") != want || n != 1 {
+				t.Errorf("%s: %q (%d)", name, got, n)
+			}
+			if got, _ := Mask(text); strings.Contains(got, "KeyBody") || strings.HasSuffix(got, "after") != (last != "") {
+				t.Errorf("%s: %q", name, got)
+			}
+			var m lineMasker
+			var got []string
+			for _, l := range strings.Split(strings.ReplaceAll(text, "\r", ""), "\n") {
+				m.read(l)
+				got = append(got, m.mask(l))
+				m.done(l)
+			}
+			if strings.Join(got, "\n") != want {
+				t.Errorf("%s, line by line: %q", name, got)
+			}
+		}
+	}
+	var m lineMasker // two keys that share a line
+	for _, l := range []string{"-----BEGIN PRIVATE KEY-----", "KeyBody", "-----END PRIVATE KEY----- Private-Lines: 1", "KeyBody", "Private-MAC: 00 end"} {
+		m.read(l)
+		if got := m.mask(l); strings.Contains(got, "KeyBody") {
+			t.Errorf("%q", got)
+		}
+		m.done(l)
+	}
+	for _, public := range []string{"-----BEGIN PGP PUBLIC KEY BLOCK-----\nabc", "---- BEGIN SSH2 PUBLIC KEY ----\nabc", "-----BEGIN CERTIFICATE-----\nabc"} {
+		if got, n := MaskLines(public); got != public || n != 0 {
+			t.Errorf("%q", got)
+		}
+	}
+}

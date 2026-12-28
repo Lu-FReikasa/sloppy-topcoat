@@ -146,8 +146,6 @@ func maskedLine(path string, lines []string, line int) (string, int) {
 
 // --- diff -----------------------------------------------------------------------------------
 
-const keyPattern = "-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----"
-
 var (
 	diffIndexRe = regexp.MustCompile(`^index ([0-9a-f]+)\.\.([0-9a-f]+)`)
 	diffHunkRe  = regexp.MustCompile(`^(@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@)`)
@@ -200,7 +198,7 @@ func (k keyFiles) byAbbrev(id string) []string {
 func (w *Workshop) changedKeyFiles(ctx context.Context, dir string) (keyFiles, error) {
 	found := map[string]bool{}
 	for _, at := range []struct{ arg, prefix string }{{"--cached", ""}, {"HEAD", "HEAD:"}} {
-		out, err := w.git(ctx, dir, nil, "", "grep", "-l", "-z", "-E", "-e", keyPattern, at.arg)
+		out, err := w.git(ctx, dir, nil, "", "grep", "-l", "-z", "-E", "-e", tools.KeyStart, at.arg)
 		var ge *gitError
 		if err != nil && (!errors.As(err, &ge) || ge.exit != 1) { // 1: no such file
 			return nil, err

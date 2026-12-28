@@ -115,10 +115,13 @@ func cutMasked(raw, masked string, from, to int) string {
 	return b.String()
 }
 
-var (
-	keyStart = regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----`)
-	keyEnd   = regexp.MustCompile(`-----END [A-Z0-9 ]*PRIVATE KEY-----`)
-)
+// keyLines are keyKinds for a file that is read line by line.
+var keyLines = func() (kinds [len(keyKinds)]struct{ start, stop *regexp.Regexp }) {
+	for i, k := range keyKinds {
+		kinds[i].start, kinds[i].stop = regexp.MustCompile(k.start), regexp.MustCompile(k.stop)
+	}
+	return kinds
+}()
 
 // valueOpen says that the value of a secret in line can stand in the next one.
 func valueOpen(line string) bool {
@@ -129,27 +132,38 @@ func valueOpen(line string) bool {
 
 // lineMasker masks the lines of a file one by one, each as it stands in the file.
 type lineMasker struct {
-	before  []string // the lines a value can go on from
-	open    int      // how many more lines are kept in before
-	key     int      // how many more lines a private key can have
-	keyLine bool     // the line that was read last belongs to a private key
-	keyEnds bool     // … as its last one
+	before  []string       // the lines a value can go on from
+	open    int            // how many more lines are kept in before
+	key     int            // how many more lines a private key can have
+	stop    *regexp.Regexp // the last line of that key
+	keyLine bool           // the line that was read last belongs to a private key
+	keyNew  bool           // a key starts in it
+	keyEnds bool           // … as its last one
+	endAt   int            // where the key ends in that line
 }
 
 // read takes the next line. mask then masks it.
 func (m *lineMasker) read(line string) {
-	if m.keyEnds {
+	if m.keyEnds && !m.keyNew {
 		m.key = 0
 	}
-	m.keyLine, m.keyEnds = m.key > 0, false
+	m.keyLine, m.keyEnds, m.keyNew = m.key > 0, false, false
 	if m.key > 0 {
 		m.key--
 	}
-	if strings.Contains(line, "-----") {
-		if at := keyStart.FindStringIndex(line); at != nil && !keyEnd.MatchString(line[at[1]:]) {
-			m.key = maxKeyLines // this line is masked from there on by itself
-		} else if m.keyLine && keyEnd.MatchString(line) {
-			m.keyEnds = true
+	if strings.Contains(line, "---- ") || strings.Contains(line, "-----") || strings.Contains(line, "Private-") {
+		rest := line
+		if m.keyLine {
+			at := m.stop.FindStringIndex(line)
+			if at == nil {
+				return
+			}
+			m.keyEnds, m.endAt, rest = true, at[1], line[at[1]:]
+		}
+		for _, k := range keyLines { // the line is masked from there on by itself
+			if at := k.start.FindStringIndex(rest); at != nil && !k.stop.MatchString(rest[at[1]:]) {
+				m.key, m.stop, m.keyNew = maxKeyLines, k.stop, true
+			}
 		}
 	}
 }
@@ -178,7 +192,7 @@ func (m *lineMasker) mask(line string) string {
 		return PrivateKeyMarker
 	}
 	if m.keyEnds { // text can follow the key
-		return PrivateKeyMarker + m.mask1(line[keyEnd.FindStringIndex(line)[1]:])
+		return PrivateKeyMarker + m.mask1(line[m.endAt:])
 	}
 	return m.mask1(line)
 }

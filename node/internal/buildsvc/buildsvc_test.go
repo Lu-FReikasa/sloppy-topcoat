@@ -344,6 +344,18 @@ func TestMaskCleansWhatLooksLikeASecret(t *testing.T) {
 	}
 }
 
+func TestMaskKnowsTheFormatsOfPrivateKeys(t *testing.T) {
+	for _, key := range []string{
+		"-----BEGIN PGP PRIVATE KEY BLOCK-----\nAAAA\n-----END PGP PRIVATE KEY BLOCK-----",
+		"---- BEGIN SSH2 ENCRYPTED PRIVATE KEY ----\nAAAA\n---- END SSH2 ENCRYPTED PRIVATE KEY ----",
+		"Private-Lines: 1\nAAAA\nPrivate-MAC: 00ff",
+	} {
+		if out := Mask("a\n" + key + "\nb"); out != "a\n[masked]\nb" {
+			t.Errorf("%q", out)
+		}
+	}
+}
+
 func TestTheExecRunnerRunsAFixedCommandAndReportsAFailure(t *testing.T) {
 	out, err := ExecRunner{}.Run(context.Background(), t.TempDir(), nil, "echo", "hello")
 	if err != nil || strings.TrimSpace(out) != "hello" {
