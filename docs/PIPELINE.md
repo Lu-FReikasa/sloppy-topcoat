@@ -123,6 +123,8 @@ A red draft that was whole is not planned anew but **repaired round by round** (
 up to `REPAIR_ROUNDS` (5) red whole drafts in a row (refused plans before them do not count), stopping when the same
 failure comes three times, or when the last two drafts are the same or were refused before a test for the same reason
 (`failure_print.no_headway`). A round whose two answers did not fit leaves the draft as it was, so it ends the repair.
+A round no model answered (its node was away) is no draft: it is not counted and the next round repairs the same draft;
+a second one right after it ends the repair.
 What a machine can mend it mends without a round: spaces at line ends, unused imports and
 unpacked names, a `raise` in `except` without its cause, and a missing import of a name from a module the draft
 itself writes new (`draft_checks.py`).

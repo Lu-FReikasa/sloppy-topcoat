@@ -2241,7 +2241,7 @@ class RunService:
         the error names. The repaired draft goes on like any other; a repair that does not fit
         ends in a refused draft with the reason, the draft as it was, and FixService.next_draft
         decides after the run whether there is another round."""
-        from topcoat_hub import fix_repair, fix_steps, issue_fixes
+        from topcoat_hub import failure_print, fix_repair, fix_steps, issue_fixes
 
         async with self._sessionmaker() as db:
             node = await db.scalar(select(ProjectNode).where(ProjectNode.task_id == task_id))
@@ -2249,8 +2249,8 @@ class RunService:
             return "**Reparatur ohne Werkstatt-Dienst**", ["the repair could not run"]
         base = None
         for older in reversed(await self.fixes.of_issue(user_id, node.id)):
-            if older.state == "discarded":
-                continue
+            if older.state == "discarded" or failure_print.unanswered(older):
+                continue  # an unanswered round holds the draft before it, without its error
             if older.state == "failed" and (older.edits or older.files):
                 base = older
             break

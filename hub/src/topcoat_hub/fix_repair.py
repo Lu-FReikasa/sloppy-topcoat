@@ -22,7 +22,8 @@ result without running anything (draft_checks) and asks once more with the reaso
 fit. The repaired draft then goes through the workshop like any other; red again, the next round
 starts with the new error. The rounds stop when the same failure comes three times, when the last
 two drafts are the same or were refused for the same reason (failure_print), or after
-:data:`issue_fixes.REPAIR_ROUNDS` red drafts in a row; then the person decides.
+:data:`issue_fixes.REPAIR_ROUNDS` red drafts in a row; then the person decides. A round no model
+answered is no draft: it is not counted, and only a second one right after it ends the repair.
 
 Nothing here writes code anywhere: the result is a draft, applying it stays the person's click
 (issue_fixes.py, D103)."""
@@ -34,6 +35,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from topcoat_hub import code_symbols, draft_checks, interfaces
+from topcoat_hub.failure_print import NO_ANSWER
 from topcoat_hub.fix_steps import (
     SAME_BLOCK,
     SAME_SYMBOL,
@@ -474,6 +476,12 @@ async def _apply(
     return all_edits, files, problems, notes
 
 
+def _no_answer(answer: str, model: str) -> bool:
+    """Whether no model wrote ``answer``: it is empty or says why the run failed
+    (project_runs._asker), and names no model."""
+    return not model and (not answer.strip() or answer.startswith(f"(the run of {PROGRAM} failed"))
+
+
 async def run_repair(
     ask: Ask,
     read: Read,
@@ -523,8 +531,13 @@ async def run_repair(
         "hint": "",
     }
     problems: list[str] = []
+    silent: list[str] = []
     for attempt in (1, 2):
         answer, model = await ask(PROGRAM, inputs)
+        if _no_answer(answer, model):
+            silent.append(answer.strip() or "no free place for the run")
+            out.log.append(f"Reparatur: keine Antwort: {silent[-1][:300]}")
+            continue
         new_edits, new_files, problems, notes = await _apply(
             answer, edits, files, live, state, read, tests
         )
@@ -543,5 +556,9 @@ async def run_repair(
             + "\nWrite it again: copy OLD texts verbatim from the draft above, one '### <path>' "
             "line above the blocks of each file.\n"
         )
+    if len(silent) == 2:
+        out.failed = NO_ANSWER + silent[-1][:1500]
+        return out
+    # one answer that did not fit is a judged round, also when the other one never came
     out.failed = "die Reparatur passte zweimal nicht: " + "; ".join(problems)[:1500]
     return out
