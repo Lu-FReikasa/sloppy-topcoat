@@ -1690,7 +1690,7 @@ class RunService:
         # every program of the issue run reads the project's results: a marked project starts
         # each of them marked, like the task run itself (D131, #456)
         marked = await self._project_marked(user_id, node.project_id)
-        from topcoat_hub.issue_investigation import NO_PLACE, PROBES
+        from topcoat_hub.issue_investigation import NO_PLACE, PROBES, RUN_FAILED
 
         async def ask(name: str, inputs: dict[str, Any]) -> tuple[str, str]:
             program, note = await self._program(name)
@@ -1716,7 +1716,7 @@ class RunService:
                 log.info("program run %s crashed", name, exc_info=True)
             res = run.result
             if res.status != "ok":
-                return f"(the run of {name} failed: {res.error or res.status})", ""
+                return f"{RUN_FAILED}{name} failed: {res.error or res.status})", ""
             draft = str(res.vars.get("draft") or "")
             if (
                 not draft.strip()
@@ -2239,7 +2239,8 @@ class RunService:
         """A run of ``issue_repair``: one round of the repair of the issue's newest red draft
         (fix_repair.py), a fresh run of ``fix_repair`` with the draft, its error and the definitions
         the error names. The repaired draft goes on like any other; a repair that does not fit
-        ends in a refused draft with the reason, and the next round starts after the run."""
+        ends in a refused draft with the reason, the draft as it was, and FixService.next_draft
+        decides after the run whether there is another round."""
         from topcoat_hub import fix_repair, fix_steps, issue_fixes
 
         async with self._sessionmaker() as db:
@@ -2277,12 +2278,12 @@ class RunService:
             fix = await self.fixes.create(
                 user_id, node.id, task_id, out.summary, out.edits, out.files
             )
-            # the draft is the old one: the next round gets its test output again
+            # the draft is the old one: a later round gets its test output again
             await self.fixes.refuse_draft(fix.id, out.failed, base.tests)
             fix = await self.fixes.get(user_id, fix.id)
             self._refused_fixes[task_id] = (fix, out.failed)
             return (
-                f"{steps}\n\n_Fix {fix.id}: {out.failed}; die nächste Runde folgt._",
+                f"{steps}\n\n_Fix {fix.id}: {out.failed}._",
                 [out.failed.split("\n", 1)[0][:300]],
             )
         text, problems = await self._fix_draft(user_id, task_id, fix_steps.as_draft(out))

@@ -14,6 +14,8 @@ from fastapi.testclient import TestClient
 from tests.test_issue_fixes import settled
 from topcoat_hub import fix_steps as fs
 from topcoat_hub import issue_fixes as fx
+from topcoat_hub.blocks import prompt_budget
+from topcoat_hub.blocks.builtin import FIX_STEP
 from topcoat_hub.blocks.engine import RunResult
 from topcoat_hub.models import DEV_ADMIN_ID as USER
 from topcoat_hub.project_store import ProjectStore
@@ -1028,3 +1030,126 @@ def test_many_edits_become_one_per_file_with_the_same_result() -> None:
     assert one["old"] and live[PATH].count(one["old"]) == 1
     assert fx.check_edits([one], dict(live))[2] == fx.check_edits(ins, dict(live))[2]
     assert fx.compact_edits([{"path": PATH, "old": "zzz", "new": "y"}], dict(live)) is None
+
+
+WEB = "web/src/talk/scenes.ts"
+WEB_TEST = "web/src/talk/Art.test.tsx"
+WEB_LIVE: dict[str, str | None] = {
+    WEB: "export function cube() {\n  return 1;\n}\n",
+    WEB_TEST: 'import { SCENES } from "./scenes";\n// every scene stays inside the picture\n',
+}
+
+
+def covered_plan(test_path: str = WEB_TEST) -> str:
+    return json.dumps(
+        {
+            "summary": "Eine Szene mehr",
+            "steps": [{"path": WEB, "symbol": "cube", "where": "after", "do": "add tesseract"}],
+            "test": {"path": test_path, "do": "the scene list test covers it", "covered": True},
+        }
+    )
+
+
+async def read_web(paths: list[str]) -> dict[str, str | None]:
+    return {p: WEB_LIVE.get(p) for p in paths}
+
+
+@pytest.mark.asyncio
+async def test_an_existing_test_that_covers_the_change_needs_no_test_step() -> None:
+    """Live 2026-12-28: "no new test needed" became a second, broken copy of the test file."""
+    made = {
+        "path": WEB,
+        "old": "  return 1;\n}\n",
+        "new": "  return 1;\n}\n\nexport function t() {}\n",
+    }
+    asker = Asker([json.dumps({"edits": [made], "files": []})])
+    out = await fs.run_steps(asker, read_web, "Mehr Szenen", covered_plan(), "p")
+    assert out.failed == "" and out.files == [] and len(asker.calls) == 1
+    assert "every scene stays inside the picture" in asker.calls[0][1]["task"]
+
+
+def test_a_covering_test_must_exist_and_be_a_test_file() -> None:
+    p, problems = fs.parse_plan(covered_plan("web/src/talk/Missing.test.tsx"))
+    assert p is not None, problems
+    found = fs.plan_problems(p, {**WEB_LIVE, "web/src/talk/Missing.test.tsx": None})
+    assert any("does not exist" in x for x in found)
+    assert fs.parse_plan(covered_plan(WEB))[0] is None
+
+
+def test_a_web_test_the_issue_names_is_recognised() -> None:
+    assert fs.named_tests(f"Dateien: {WEB}, {WEB_TEST}") == [WEB_TEST]
+
+
+def test_typescript_types_are_shown_with_their_fields() -> None:
+    code = (
+        "export interface IdleScene {\n  name: string;\n  draw: () => { a: number };\n}\n\n"
+        "type Pair = {\n  x: number;\n};\n\nexport function f() {}\n"
+    )
+    shapes = fs.data_shapes("web/src/talk/scenes.ts", code)
+    assert shapes[0].endswith("draw: () => { a: number };\n}")
+    assert shapes[1] == "type Pair = {\n  x: number;\n};"
+
+
+def test_a_type_that_is_cut_says_that_it_goes_on() -> None:
+    rows = "".join(f"  f{n}: number;\n" for n in range(40))
+    (shape,) = fs.data_shapes("web/src/talk/scenes.ts", f"export interface Big {{\n{rows}}}\n")
+    assert "f39" not in shape and shape.endswith("not shown]")
+
+
+def test_a_file_that_is_no_test_covers_nothing() -> None:
+    plan, problems = fs.parse_plan(covered_plan("hub/tests/conftest.py"))
+    assert plan is None and "is no test file" in problems[0]
+
+
+def test_a_plan_that_changes_a_test_file_gets_a_test_written() -> None:
+    """The step on a test file leaves the steps; with "covered" kept, its change would be lost."""
+    doc = json.loads(covered_plan())
+    doc["steps"].append({"path": WEB_TEST, "symbol": "x", "where": "end", "do": "check the hue"})
+    plan, problems = fs.parse_plan(json.dumps(doc))
+    assert plan is not None, problems
+    assert [s.path for s in plan.steps] == [WEB]
+    assert not plan.test_covered and plan.test_do == "check the hue"
+
+
+@pytest.mark.asyncio
+async def test_the_covering_test_goes_before_the_order_and_the_code_of_a_step() -> None:
+    """At a 12k context a long existing test must not push the step's own order out."""
+    lines = [f"  // case {n}: the scene stays inside" for n in range(600)]
+    lines[3:3] = [">>>", "## Another part"]
+    live = {**WEB_LIVE, WEB_TEST: "\n".join(lines)}
+
+    async def read(paths: list[str]) -> dict[str, str | None]:
+        return {p: live.get(p) for p in paths}
+
+    asker = Asker(["NOTHING"])
+    await fs.run_steps(asker, read, "Mehr Szenen " * 900, covered_plan(), "p")
+    (_, inputs) = asker.calls[0]
+    assert "the rest of the file is not shown" in inputs["task"]
+    ask = FIX_STEP["stack"][0]
+    prompt = ask["prompt"]
+    for key, value in inputs.items():
+        prompt = prompt.replace("{{" + key + "}}", value)
+    chars = prompt_budget.budget_chars(12288, ask["max_tokens"])
+    assert len(prompt) > chars
+    (sent,), left_out = prompt_budget.fit([{"role": "user", "content": prompt}], chars)
+    assert left_out and "// case 0:" in sent["content"]
+    assert inputs["step"] in sent["content"] and inputs["code"] in sent["content"]
+    assert inputs["task"].split("## The task itself")[1] in sent["content"]
+
+
+def test_an_existing_test_does_not_cover_a_change_of_existing_code() -> None:
+    """Live 2026-12-28 (issue 2.86): a test that never clicked twice was taken as covering a
+    change of behaviour. It covers only a new entry of a list it walks, plus new code."""
+    changed = json.loads(covered_plan())
+    changed["steps"] = [{"path": WEB, "symbol": "cube", "where": "in", "do": "return 2"}]
+    listed = json.loads(covered_plan())
+    listed["steps"].append({"path": WEB, "symbol": "SCENES", "where": "in", "do": "add it"})
+    code = {
+        WEB: "export function cube() {\n  return 1;\n}\n\nexport const SCENES = [cube];\n",
+        WEB_TEST: 'import { SCENES } from "./scenes";\n',
+    }
+    for doc, refused in ((changed, True), (listed, False)):
+        p, problems = fs.parse_plan(json.dumps(doc))
+        assert p is not None, problems
+        found = fs.plan_problems(p, code)
+        assert any("new test" in x for x in found) is refused, found

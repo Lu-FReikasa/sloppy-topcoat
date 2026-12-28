@@ -59,6 +59,9 @@
         },
         "do": {
           "type": "string"
+        },
+        "covered": {
+          "type": "boolean"
         }
       },
       "required": [

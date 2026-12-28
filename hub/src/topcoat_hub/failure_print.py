@@ -16,6 +16,8 @@ import re
 from collections.abc import Iterable, Sequence
 from typing import Any
 
+from topcoat_hub import work_repo
+
 # pytest's short summary: "FAILED hub/tests/test_a.py::test_b[1] - AssertionError: assert 1 == 2"
 # (a test's id names a .py file; "ERROR [topcoat_hub.x] ..." is a captured log record)
 _SUMMARY = re.compile(r"^(?:FAILED|ERROR)\s+([^\s\[]+\.py\S*)(?:\s+-\s+(.*))?$")
@@ -39,6 +41,7 @@ _PATH = re.compile(r"(?:[\w.-]*[/\\])+[\w.-]+|\b[\w-]+\.(?:py|tsx?|jsx?|json|css
 _NUMBER = re.compile(r"\d+(?:\.\d+)?")
 _ADDRESS = re.compile(r"\bat 0x[0-9a-f]+\b", re.I)
 MAX_PART = 160
+MAX_REASON = 400  # of a refusal, in the inbox item that says why the drafts stopped
 
 
 def normalize(line: str) -> str:
@@ -67,8 +70,10 @@ def _error_class(text: str) -> str:
 def fingerprint(why: str, output: str = "") -> str:
     """``class | test | line`` of a failure. ``output`` is the test log (empty for a draft that was
     refused before any test: then ``why`` is what failed)."""
+    # gofmt's diff (run-tests.sh marks its lines) is code of the draft, not an error
+    output = "\n".join(ln for ln in (output or "").splitlines() if not ln.startswith("gofmt| "))
     test = line = cls = ""
-    for raw in (output or "").splitlines():
+    for raw in output.splitlines():
         s = raw.rstrip()
         m = _SUMMARY.match(s)
         if m and not test:
@@ -99,11 +104,11 @@ def fingerprint(why: str, output: str = "") -> str:
             cls, line = cls or m.group(2) or "eslint", m.group(1)
     if not test and not line:
         # a log in no known form: its first line that says error
-        line = next((ln.strip() for ln in (output or "").splitlines() if _ANY_ERROR.search(ln)), "")
+        line = next((ln.strip() for ln in output.splitlines() if _ANY_ERROR.search(ln)), "")
     if not test and not line:
         # no test named it: what the hub said (a refused draft, a workshop step that failed)
         line = next((ln for ln in (why or "").splitlines() if ln.strip()), "")
-    cls = cls or _error_class(line) or _error_class(output or "")
+    cls = cls or _error_class(line) or _error_class(output)
     return " | ".join([cls, test, normalize(line)])
 
 
@@ -132,6 +137,33 @@ def repeats(prints: Sequence[str]) -> int:
     while n < len(prints) and prints[n] == prints[0]:
         n += 1
     return n
+
+
+# where a finding stands moves with every line a draft adds, also a second place it names
+# ("x.py:9: f is defined 2 times, also at x.py:4; ..."); what is kept is the file's extension
+_LINE = re.compile(r"(\.\w+)(?::\d+)+\b|:\d+(?=:)|\blines? \d+(?:-\d+)?", re.I)
+
+
+def no_headway(drafts: Sequence[Any]) -> str | None:
+    """Why the repair of a red draft ends early (``drafts``: its row of ``IssueFix``, newest
+    first), or None while it moves: the last two drafts are the same, or both were refused before
+    a test for the same reason. A round whose answer did not fit leaves the draft as it was, so it
+    is the same as the one before it. The whole reason is compared, only line numbers left out:
+    one finding of three fewer is headway, and red tests are left to :func:`repeats`."""
+    if len(drafts) < 2:
+        return None
+    new, old = drafts[0], drafts[1]
+    why = " ".join(str(new.error or "").split())
+    paths = [x.get("path") for d in (new, old) for x in [*(d.edits or []), *(d.files or [])]]
+    if (new.edits or new.files) and at_spot(new.edits or [], new.files or [], paths) == at_spot(
+        old.edits or [], old.files or [], paths
+    ):
+        return f"the last two drafts are the same: {why[:MAX_REASON]}"
+    before = " ".join(str(old.error or "").split())
+    refused = not (work_repo.tested(new.tests) or work_repo.tested(old.tests))
+    if refused and why and _LINE.sub(r"\1", why) == _LINE.sub(r"\1", before):
+        return f"the last two drafts were refused for the same reason: {why[:MAX_REASON]}"
+    return None
 
 
 def spot_paths(paths: Iterable[str], why: str, output: str = "") -> list[str]:

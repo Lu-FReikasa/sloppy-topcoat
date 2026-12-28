@@ -713,6 +713,7 @@ class GivenTest(BaseModel):
 
     path: str = Field(min_length=1, max_length=300)
     do: str = Field(min_length=1, max_length=4000)
+    covered: bool = False  # ``path`` exists and checks the change: no test is written
 
 
 class GivenPlanBody(BaseModel):

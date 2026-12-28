@@ -35,6 +35,12 @@ gives (`POST /api/project/nodes/{id}/plan`): each step names its place by `symbo
 builds on in `needs`. The older fields `anchor` and `after` are refused with the field to use instead. Stored plans with
 `after` are read as `needs`; a stored plan that has only an anchor line has to be drafted again.
 
+The plan's test is a new file, which the last step writes. When an existing test already checks the change (one more
+entry of a list it loops over), the plan names that file with `"covered": true`: no test is written, and every step is
+shown the file. The hub refuses that for a step that changes existing code, unless it changes a list in capitals that
+the test names, or a style, text or Markdown file. A plan that also changes a test file in one of its steps gets a new
+test all the same; only a test step that another step builds on stays, and changes the file in place.
+
 ## A brief for Claude (`claude_brief.py`)
 
 Work too large for the local agents goes to a Claude Code session as one Markdown brief (local-first
@@ -66,8 +72,10 @@ goes to Claude.
 
 - A **lead** model reads the issue, the wiki paragraphs that name what the issue names, and everything found so far.
   Each round it either asks up to three questions or writes the report.
-- Each question is answered by a fresh **probe** run (`probe_dev` reads the code, `probe_admin` the machines), with its
-  own few tool calls. A question close to one asked before is not sent again. The lead may also ask for a **try**: a
+- Each question is answered by a fresh **probe** run (`probe_dev` reads the code, `probe_admin` the machines,
+  `probe_research` looks up on the web how a technique is done), with its own few tool calls. The research run gets the
+  question alone, not the issue, and files no report; its answer (3000 characters for all of them) goes with the plan to
+  the steps, marked as data. A question close to one asked before is not sent again. The lead may also ask for a **try**: a
   small test under the probe mandate that shows the bug.
 - At most `MAX_ROUNDS` (6) rounds. The report says either **already solved** (with the places in the live code), a
   **plan** (`plan_v2`: per step a symbol, where, what is near and which steps it needs), a **diagnosis** or a
@@ -96,7 +104,8 @@ edits applied to the live text), the plan and their diffs. Beside its place it s
 whole (not one with `## ` lines); when the prompt does not fit the model's context, that whole file is shortened or
 left out first. Its edits are checked on that state; a refused step runs once more with the reason and the real lines.
 All edits together (at most 30, 300 000 characters) are the **draft**, which the hub checks against the live code like
-any other.
+any other. A name the draft defines twice in one file (Python, TypeScript, Go) refuses a step's answer, a repair's
+answer and the draft itself before any test run, and the reason names both places (`doubled_definitions.py`).
 
 With the issue's **self-test scope** (one click on its card, three days, revocable) the hub applies and tests the drafts of
 its runs itself; the roll-out stays a click ([D144](decisions/D144.md)).
@@ -112,7 +121,9 @@ issue is closed, a newer draft exists or the person discarded the failed one (`i
 
 A red draft that was whole is not planned anew but **repaired round by round** (`issue_repair`, `fix_repair.py`):
 up to `REPAIR_ROUNDS` (5) red whole drafts in a row (refused plans before them do not count), stopping when the same
-failure comes three times. What a machine can mend it mends without a round: spaces at line ends, unused imports and
+failure comes three times, or when the last two drafts are the same or were refused before a test for the same reason
+(`failure_print.no_headway`). A round whose two answers did not fit leaves the draft as it was, so it ends the repair.
+What a machine can mend it mends without a round: spaces at line ends, unused imports and
 unpacked names, a `raise` in `except` without its cause, and a missing import of a name from a module the draft
 itself writes new (`draft_checks.py`).
 

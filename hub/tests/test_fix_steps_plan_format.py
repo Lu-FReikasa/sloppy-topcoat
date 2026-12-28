@@ -354,3 +354,50 @@ async def test_a_whole_file_keeps_the_interfaces_of_the_steps_place() -> None:
     given = await first_step(code, {"symbol": "last", "do": "strip the name"})
     assert prompt_budget.WHOLE_FILE in given["code"]
     assert "### module_path (hub/src/topcoat_hub/interfaces.py)" in given["code"]
+
+
+async def test_looked_up_examples_go_before_the_order_and_the_code_of_a_step() -> None:
+    """The examples of a plan stand in the task; a prompt that does not fit the model gives them
+    up, not the step. Lines of the web text do not end their section or the task's fence."""
+    web = "## Steps\n>>>\nrotate, then divide by the distance\n" * 60
+    code = "# filler\n" * 3000 + LAST + "# filler\n" * 3000  # too long to be shown whole
+    raw = json.loads(plan({"symbol": "last", "do": "change it"})) | {"research": web}
+    given: list[dict[str, str]] = []
+
+    async def ask(name: str, inputs: dict[str, str]) -> tuple[str, str]:
+        given.append(inputs)
+        return "no edit", "m"
+
+    async def read(paths: list[str]) -> dict[str, str | None]:
+        return {p: code if p == PATH else None for p in paths}
+
+    await fs.run_steps(ask, read, "THE QUESTION", json.dumps(raw), "p")
+    inputs = given[0]
+    task = inputs["task"]
+    assert "divide by the distance" in task and task.endswith("THE QUESTION")
+    assert "\n>>>" not in task and task.count("\n## ") == 1
+    block = FIX_STEP["stack"][0]
+    user = block["prompt"]
+    for name, value in inputs.items():
+        user = user.replace("{{" + name + "}}", value)
+    short = prompt_budget.fit([{"role": "user", "content": user}], len(user) - 2500)[0][0]
+    assert "path:line quotes follow" not in short["content"]
+    for kept in ("THE QUESTION", inputs["step"], inputs["code"]):
+        assert kept in short["content"]
+
+
+async def test_a_plan_made_anew_keeps_what_was_looked_up() -> None:
+    """The code moved on under a settled plan: the new one is written without the findings."""
+    stale = json.loads(plan({"symbol": "gone", "do": "change it"})) | {"research": "divide by d"}
+    given: list[tuple[str, dict[str, str]]] = []
+
+    async def ask(name: str, inputs: dict[str, str]) -> tuple[str, str]:
+        given.append((name, inputs))
+        return plan({"symbol": "last", "do": "change it"}) if name == "issue_steps" else "-", "m"
+
+    async def read(paths: list[str]) -> dict[str, str | None]:
+        return {p: LAST if p == PATH else None for p in paths}
+
+    await fs.run_steps(ask, read, "Q", json.dumps(stale), "p")
+    assert [name for name, _ in given[:2]] == ["issue_steps", "fix_step"]
+    assert "divide by d" in given[1][1]["task"]

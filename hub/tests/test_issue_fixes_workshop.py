@@ -8,7 +8,18 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.test_issue_fixes import ADMIN, GOOD, USER, FakeTools, _issue, _service, settled
+from tests.test_issue_fixes import (
+    ADMIN,
+    GOOD,
+    RED_LOG,
+    USER,
+    FakeTools,
+    _blocked_items,
+    _issue,
+    _service,
+    edit_no,
+    settled,
+)
 from topcoat_hub import issue_fixes as fx
 from topcoat_hub.models import AgentTask, Node
 from topcoat_hub.tools import Caller, ToolError
@@ -393,3 +404,44 @@ def test_a_fault_a_reader_found_in_the_draft_is_still_repaired() -> None:
 
     why = "die Edits passen nicht zum Code: hub/tests/test_x.py:3: os is imported but never used"
     assert fx.repairable(SimpleNamespace(edits=GOOD["edits"], files=[], error=why))
+
+
+@pytest.mark.asyncio
+async def test_a_repair_round_that_leaves_the_draft_as_it_was_ends_the_repair(
+    client: TestClient,
+) -> None:
+    issue = await _issue(client)
+    service = _service(client, FakeTools(test_state="failed", log=RED_LOG))
+    before = len(await _blocked_items(client))
+    red = await service.create(USER, issue.id, None, "x", GOOD["edits"], [])
+    await service.apply(ADMIN, red.id)
+    await settled(service)
+    assert len(service.runs.started) == 1  # its first round
+    # the round's two answers did not fit: project_runs files the old draft with its old test run
+    red = await service.get(USER, red.id)
+    why = "die Reparatur passte zweimal nicht: REPLACE SYMBOL 'f' is several symbols"
+    run = await _run_of(client, fx.REPAIR_PROGRAM)
+    same = await service.create(USER, issue.id, run, "x", red.edits, [])
+    await service.refuse_draft(same.id, why, red.tests)
+    await service.next_draft(await service.get(USER, same.id), why)
+    assert len(service.runs.started) == 1
+    items = await _blocked_items(client)
+    assert len(items) == before + 1
+    assert items[-1].summary == f"the last two drafts are the same: {why}"
+
+
+@pytest.mark.asyncio
+async def test_two_repaired_drafts_refused_for_one_reason_end_the_repair(
+    client: TestClient,
+) -> None:
+    issue = await _issue(client)
+    service = _service(client, FakeTools())
+    for n, found in enumerate(("1: io", "9: os", "9: re", "4: re")):
+        why = f"die Edits passen nicht zum Code: hub/x.py:{found} is imported but never used"
+        run = await _run_of(client, fx.REPAIR_PROGRAM)
+        fix = await service.create(USER, issue.id, run, "x", edit_no(n), [])
+        await service.refuse_draft(fix.id, why)
+        await service.next_draft(await service.get(USER, fix.id), why)
+    assert len(service.runs.started) == 3  # another name each time; then the same one again
+    [item] = [i for i in await _blocked_items(client) if i.ref["node_id"] == str(issue.id)]
+    assert item.summary.startswith("the last two drafts were refused for the same reason: ")

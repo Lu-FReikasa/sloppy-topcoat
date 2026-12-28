@@ -27,6 +27,12 @@ GOOD = {
     "files": [{"path": "hub/tests/test_x.py", "content": "def test_x():\n    assert True\n"}],
 }
 
+
+def edit_no(n: int) -> list[dict[str, str]]:
+    """The edits of the ``n``th draft of an issue: a repair writes something new each round."""
+    return [{**GOOD["edits"][0], "new": f"a = {n + 2}\n"}]
+
+
 DIFF = (
     "diff --git a/hub/src/topcoat_hub/x.py b/hub/src/topcoat_hub/x.py\n"
     "--- a/hub/src/topcoat_hub/x.py\n+++ b/hub/src/topcoat_hub/x.py\n@@ -1 +1 @@\n-a = 1\n+a = 2\n"
@@ -560,7 +566,7 @@ async def test_the_repair_goes_on_through_more_failures_than_a_new_plan(client: 
     service = _service(client, tools)
     for n in range(3):
         tools.log = f"E   KeyError: 'k{n}x'\nFAILED hub/tests/test_x.py::test_{'abc'[n]}\n"
-        fix = await service.create(USER, issue.id, None, f"r{n}", GOOD["edits"], [])
+        fix = await service.create(USER, issue.id, None, f"r{n}", edit_no(n), [])
         await service.apply(ADMIN, fix.id)
         await settled(service)
     assert [s["program"] for s in service.runs.started] == ["issue_repair"] * 3
@@ -595,7 +601,7 @@ async def test_a_repair_round_that_did_not_fit_is_a_round_not_a_plan(client: Tes
     service = _service(client, tools)
     for n in range(2):
         tools.log = f"E   KeyError: 'k{n}x'\nFAILED hub/tests/test_x.py::test_{'ab'[n]}\n"
-        fix = await service.create(USER, issue.id, None, f"r{n}", GOOD["edits"], [])
+        fix = await service.create(USER, issue.id, None, f"r{n}", edit_no(n), [])
         await service.apply(ADMIN, fix.id)
         await settled(service)
     first, run = uuid.uuid4(), uuid.uuid4()
@@ -1130,7 +1136,7 @@ async def test_a_repeated_failure_stops_the_drafts_and_tells_the_inbox(
     await service.apply(ADMIN, second.id)
     await settled(service)
     assert len(service.runs.started) == 2  # a repair gets one more look at the same print
-    third = await service.create(USER, issue.id, None, "z", GOOD["edits"], [])
+    third = await service.create(USER, issue.id, None, "z", edit_no(2), [])
     await service.apply(ADMIN, third.id)
     await settled(service)
     assert len(service.runs.started) == 2  # the same failure a third time: no further draft
@@ -1179,8 +1185,8 @@ async def test_a_run_started_anew_starts_the_count_again(client: TestClient) -> 
                 parent_run_id=ids[i - 1] if i in (1, 2) else None,
             ))  # fmt: skip
         await db.commit()
-    for run_id, summary in zip(ids[:3], ("x", "y", "w"), strict=True):
-        fix = await service.create(USER, issue.id, run_id, summary, GOOD["edits"], [])
+    for n, run_id in enumerate(ids[:3]):
+        fix = await service.create(USER, issue.id, run_id, f"r{n}", edit_no(n), [])
         await service.apply(ADMIN, fix.id)
         await settled(service)
     assert len(service.runs.started) == 2  # the same failure 3 times in one row: stopped
@@ -1207,8 +1213,8 @@ async def test_a_blocked_sub_task_of_a_large_task_still_tells_the_inbox(
     )  # fmt: skip
     service = _service(client, FakeTools(test_state="failed", log=RED_LOG))
     before = len(await _blocked_items(client))
-    for summary in ("x", "y", "z"):
-        fix = await service.create(USER, issue.id, None, summary, GOOD["edits"], [])
+    for n in range(3):
+        fix = await service.create(USER, issue.id, None, f"r{n}", edit_no(n), [])
         await service.apply(ADMIN, fix.id)
         await settled(service)
     assert len(service.runs.started) == 2  # the drafts stopped as for any issue
@@ -1224,7 +1230,7 @@ async def test_another_failure_gets_its_next_draft(client: TestClient) -> None:
     await service.apply(ADMIN, first.id)
     await settled(service)
     tools.log = "E   KeyError: 'family'\nFAILED hub/tests/test_x.py::test_x - KeyError: 'family'\n"
-    second = await service.create(USER, issue.id, None, "y", GOOD["edits"], [])
+    second = await service.create(USER, issue.id, None, "y", edit_no(1), [])
     await service.apply(ADMIN, second.id)
     await settled(service)
     assert len(service.runs.started) == 2
