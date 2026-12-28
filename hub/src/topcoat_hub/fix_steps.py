@@ -22,7 +22,6 @@ import ast
 import difflib
 import json
 import re
-from collections import Counter
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -38,6 +37,7 @@ from topcoat_hub import (
 )
 from topcoat_hub.blocks import prompt_budget
 from topcoat_hub.blocks.builtin import MAX_FIX_STEPS
+from topcoat_hub.doubled_definitions import doubled_definitions
 from topcoat_hub.issue_fixes import (
     MAX_EDITS,
     PLACES,
@@ -1223,49 +1223,6 @@ def check_step_answer(
     return (fitted, after), misfit
 
 
-# the words that define a name a web file may hold only once (interfaces and enums merge)
-_DEFINES_ONCE = ("function", "function*", "class", "const", "let", "var", "type")
-
-
-def doubled_definitions(before: dict[str, Any], after: dict[str, Any], path: str) -> list[str]:
-    """The top-level definitions of a web file that stand there more than once after a step and
-    did not before. Live 2026-12-27: one answer held two edit blocks, each with its own whole
-    ``tesseract()``; both fitted, and no repair could name one of the two any more. Python is
-    ruff's to find (F811). What TypeScript allows twice is not counted: the signatures of an
-    overload, a type beside a value of the same name, and interfaces, which merge."""
-    if not path.endswith((".ts", ".tsx", ".js", ".jsx", ".mjs")):
-        return []
-
-    def count(text: str | None) -> Counter[tuple[bool, str]]:
-        lines = (text or "").splitlines()
-        found: Counter[tuple[bool, str]] = Counter()
-        for s in code_symbols.symbols(path, text or ""):
-            # a symbol starts at its doc comment: its definition is the first line that is one,
-            # whatever that line defines (a misread end may take in the definitions below)
-            head = next(
-                (m for ln in lines[s.start : s.end] if (m := code_symbols.TS_DECL.match(ln))), None
-            )
-            if s.kind == code_symbols.IMPORTS or "." in s.name or head is None:
-                continue
-            # what stands further in is local to its block (two tests of one file may each have
-            # their own ``view``), or a name of an import list
-            indent, word = head[1], head[2]
-            if indent or word not in _DEFINES_ONCE or s.name == "enum":  # "const enum X"
-                continue
-            last = lines[s.end - 1].split("//", 1)[0].rstrip()
-            if word.startswith("function") and last.endswith(";"):
-                continue  # an overload's signature: no body
-            found[(word == "type", s.name)] += 1
-        return found
-
-    had, has = count(before.get(path)), count(after.get(path))
-    return [
-        f"{key[1]} is defined {n} times after your edits: give one edit with one definition of it"
-        for key, n in has.items()
-        if n > max(had[key], 1)
-    ]
-
-
 def _edit_step_check(
     path: str, now: dict[str, Any], first: int, read: Read, unclear: list[str]
 ) -> Callable[[str], Awaitable[tuple[Any, list[str]]]]:
@@ -1279,7 +1236,7 @@ def _edit_step_check(
         answers.append(answer)
         result, bad = check_step_answer(answer, path, now, first)
         if not bad:
-            bad = doubled_definitions(now, result[1], path)
+            bad = doubled_definitions(path, result[1].get(path) or "", now.get(path))
         found = [] if bad else await unknown_names(path, now, result[1], read)
         if len(answers) == 1:
             if found:
