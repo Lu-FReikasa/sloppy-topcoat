@@ -305,6 +305,12 @@ _ASSIGNED = re.compile(rf"=[ \t]{{0,8}}(?:[rbufRBUF]{{1,2}}(?=[\\\"']))?(?P<valu
 _ADDRESS = re.compile(_SCHEME + r":(?!\{\w*\}@)(?P<value>[^\s@/]{3,400})(?=@)")
 _Q = r"\\{0,4}[\"']"  # a quote, also escaped
 _SPACE = r"(?:\s|\\{1,4}[rnt]|\\(?=\r?\n)){0,80}"  # also a line break in JSON
+_SKIP = _SPACE + "+"  # all of it, so that it is never read as a value
+_NOTE = rf"{_SPACE}(?:<!--[^<>]{{0,200}}-->{_SPACE})?"
+# where the value of an element stands whose name is an attribute or another element
+_IN_TAG = re.compile(
+    rf"[>\]]{_SKIP}{_CDATA}(?P<value>[^<>\s][^<>\n]{{0,399}}?)(?={_SPACE}{_CDATA_END})"
+)
 _NAMED = r"\b(?:name|key|property)\s{0,8}=\s{0,8}" + _Q
 _AS_VALUE = rf"\bvalue\s{{0,8}}=\s{{0,8}}{_Q}(?P<value>[^\"'<>\n]{{3,400}}?)(?={_Q})"
 # the value of a key: as long as in an element, and no address ("TokenLifetime": "3600")
@@ -322,24 +328,25 @@ def _pair(name: str, value: str = _AS_VALUE) -> str:
 def _named_element(name: str, value: str) -> str:
     """``<string name="name">VALUE</string>``."""
     return (
-        rf"<(?P<tag>[\w:.\-]{{1,60}})\s[^<>]{{0,200}}?{_NAMED}{name}{_Q}[^<>]{{0,200}}>\s{{0,20}}"
-        rf"{_CDATA}(?P<value>{value})(?={_CDATA_END}(?P=tag)\s{{0,20}}>)"
+        rf"<(?P<tag>[\w:.\-]{{1,60}})\s[^<>]{{0,200}}?{_NAMED}{name}{_Q}[^<>]{{0,200}}>{_SKIP}"
+        rf"{_CDATA}(?P<value>{value})(?={_SPACE}{_CDATA_END}(?P=tag)\s{{0,20}}>)"
     )
 
 
 def _child(tag: str, name: str, value: str) -> str:
     """``<setting name="name"><value>VALUE</value></setting>``."""
     return (
-        rf"<{tag}\s[^<>]{{0,200}}?{_NAMED}{name}{_Q}[^<>]{{0,200}}>{_SPACE}"
-        rf"<value(?:\s[^<>]{{0,200}})?>{_SPACE}{_CDATA}(?P<value>{value})(?={_CDATA_END}value\s{{0,20}}>)"
+        rf"<{tag}\s[^<>]{{0,200}}?{_NAMED}{name}{_Q}[^<>]{{0,200}}>{_NOTE}<value(?:\s[^<>]{{0,200}})?>"
+        rf"{_SKIP}{_CDATA}(?!\{{[\w .]{{1,80}}\}}\s{{0,20}}<)"  # {Binding Name}
+        rf"(?P<value>{value})(?={_SPACE}{_CDATA_END}value\s{{0,20}}>)"
     )
 
 
 def _next_element(name: str, value: str) -> str:
     """``<key>name</key><string>VALUE</string>``, a property list."""
     return (
-        rf"<key>\s{{0,20}}{name}\s{{0,20}}</key>\s{{0,40}}<(?P<tag>string|data)>\s{{0,20}}"
-        rf"(?P<value>{value})(?=\s{{0,20}}</(?P=tag)>)"
+        rf"<key>\s{{0,20}}{name}\s{{0,20}}</key>\s{{0,40}}<(?P<tag>string|data)>{_SKIP}"
+        rf"(?P<value>{value})(?={_SPACE}</(?P=tag)>)"
     )
 
 
@@ -365,34 +372,37 @@ _PAIRS: tuple[tuple[re.Pattern[str], int, re.Pattern[str]], ...] = tuple(
         (_pair(_LOGIN_NAME), _COMMAND, _ATTRIBUTE),
         (_pair(_KEY_NAME, _AS_KEY), _LOOK, _ATTRIBUTE),
         # the same shape holds the texts of a GUI ("Passwort"): only what looks like a value
-        (_named_element(_LOGIN_NAME, r"[^<>\s]{3,400}?"), _LOOK, _IN_ELEMENT),
-        (_named_element(_KEY_NAME, _NO_PLACE + r"[^<>\s]{8,400}?"), _LOOK, _IN_ELEMENT),
-        (_child("setting", _LOGIN_NAME, r"[^<>\n]{3,400}?"), _COMMAND, _IN_ELEMENT),
+        (_named_element(_LOGIN_NAME, r"[^<>\s]{3,400}?"), _LOOK, _IN_TAG),
+        (_named_element(_KEY_NAME, _NO_PLACE + r"[^<>\s]{8,400}?"), _LOOK, _IN_TAG),
+        (_child("setting", _LOGIN_NAME, r"[^<>\n]{3,400}?"), _COMMAND, _IN_TAG),
         # other elements with a child of that name are often texts of a GUI
-        (_child(r"[\w:.\-]{1,60}", _LOGIN_NAME, r"[^<>\s]{3,400}?"), _LOOK, _IN_ELEMENT),
+        (_child(r"[\w:.\-]{1,60}", _LOGIN_NAME, r"[^<>\s]{3,400}?"), _LOOK, _IN_TAG),
         (
             _child(r"[\w:.\-]{1,60}", _KEY_NAME, _NO_PLACE + r"[^<>\s]{8,400}?"),
             _LOOK,
-            _IN_ELEMENT,
+            _IN_TAG,
         ),
-        (_next_element(_LOGIN_NAME, r"[^<>\n]{3,400}?"), _COMMAND, _IN_ELEMENT),
-        (_next_element(_KEY_NAME, _NO_PLACE + r"[^<>\s]{8,400}?"), _LOOK, _IN_ELEMENT),
+        (_next_element(_LOGIN_NAME, r"[^<>\n]{3,400}?"), _COMMAND, _IN_TAG),
+        (_next_element(_KEY_NAME, _NO_PLACE + r"[^<>\s]{8,400}?"), _LOOK, _IN_TAG),
     )
 )
 # A name whose value stands in a call, a container, a longer string, on the next line or behind
 # another one: ``password: str = Field(default="…")``, ``password = getenv("A") or "…"``. A type
 # may hold brackets with anything in them
-_OPENS = r"[\w.]{0,80}[(\[{]|(?:[rbuf]{1,2})?\\{0,4}[\"'`]"
+_OPENS = r"\$?[\w.]{0,80}[(\[{]|(?:[rbuf]{1,2})?\\{0,4}[\"'`]"
 _JOINS = (
-    rf"{_SPACE}(?:\bor\b|\band\b|\|\||&&|\?\??|\+|\bif\b[^\n]{{1,80}}?\belse\b){_SPACE}"
+    rf"{_SPACE}(?:\bor\b|\band\b|\|\||&&|\?[?:]?|\?[^\n?]{{1,80}}?:|\+|\bif\b[^\n]{{1,80}}?\belse\b)"
+    rf"{_SPACE}"
     r"(?:[rbuf]{0,2}(?=[\"'`\\]))?"
 )
-_VARIABLE = r"[\w.]{1,80}"
+_VARIABLE = r"\$?[\w.]{1,80}"
 _LEAD = rf"(?:{_VARIABLE}{_JOINS}){{0,4}}"  # what is no string: "settings.a or"
 _DECLARED = re.compile(
-    rf"(?i)(?<![\w\-])(?:(?P<login>{_LOGIN_NAME})|{_KEY_NAME})(?:(?P<typed>{_BLANK}{{0,8}}\??:{_BLANK}{{0,8}}"
+    rf"(?i)(?<![\w\-])(?!\.)(?:(?P<login>{_LOGIN_NAME})|{_KEY_NAME})(?:(?P<typed>{_BLANK}{{0,8}}\??:{_BLANK}{{0,8}}"
     r"[a-z_&*](?:[\w.\[\]|<>, \t\"'?&*]{0,80}?|[\w.]{0,40}\[[^\n]{0,200}?\][\w.\[\]|, \t]{0,40}?)"
-    rf"=(?!=))|{_BLANK}{{0,8}}:?=(?!=)|\\{{0,4}}[\"']{_BLANK}{{0,8}}:(?![ \t]{{0,8}}[\[{{(]))"
+    rf"=(?!=))|{_BLANK}{{0,8}}:?=(?!=)|\\{{0,4}}[\"']{_BLANK}{{0,8}}(?::|=>)(?![ \t]{{0,8}}[\[{{(])"
+    # password: env.DB || "…"
+    rf"|{_BLANK}{{0,8}}:(?![ \t]{{0,8}}(?:[\[{{(\r\n]|\\)))"
     r"[ \t]{0,8}(?:(?:\\?\r?\n|\\{3}(?:r\\)?n)[ \t]{0,80})?"
     rf"(?P<value>(?={_LEAD}(?:{_OPENS})))"
 )
@@ -412,13 +422,16 @@ _IS_VALUE = re.compile(
 _IN_A_DICT = re.compile(r"(?i):\s*[rbuf]{0,2}$")
 # the second argument of a lookup, ``getenv("NAME", "…")``, or a part joined to another
 _FALLBACK = re.compile(
-    r"(?i)(?:(?:env|get|getattr|lookup)\([^()\n]{1,80},|\bor\b|\|\||\?\?|\+)\s*[rbuf]{0,2}$"
+    r"(?i)(?:(?:env|get|getattr|getproperty|lookup|fetch|pop|config)(?:\.\w{1,20})?\([^()]{1,80},"
+    rf"|\bor\b|\|\||\?\?|\+){_SPACE}[rbuf]{{0,2}}$"
 )
 # an argument that says something about the field, and the name of a key ("apiKey", "X-Auth-Token")
 _ABOUT_FIELD = re.compile(
     r"(?i)\b(?:(?:\w{1,20}_)?alias|title|description|pattern|regex|env|name|help|label|placeholder)"
     r"[ \t]*=\s*[rbuf]{0,2}$"
 )
+# the name is the secret itself; "password_error" says something about one
+_IS_LOGIN = re.compile(r"(?i)(?:passw(?:or[dt]|d)|passphrase|kennwort|pwd)\d{0,4}$")
 _NAME_OF_KEY = re.compile(r"(?i)(?=[a-z._\-]*?(?:key|token|secret))[a-z._\-]{3,40}")
 _PLACE = re.compile("(?i)(?!" + _NO_PLACE + ")")
 _QUOTE = re.compile("[\"'`]")
@@ -452,11 +465,14 @@ def _is_declared(m: re.Match[str], t: re.Match[str], nested: bool) -> bool:
     spaced = any(c.isspace() for c in t.group())
     if not itself and (_ABOUT_FIELD.search(before) or spaced):
         return False
+    if m.group("login") and not typed and not _IS_LOGIN.search(m.group("login")):
+        return not spaced and _is_shown(t, _LOOK, "string")
     if m.group("login"):
         return _is_shown(t, _COMMAND if itself else _LOOK, "string")
-    if _PLACE.match(t.group()) or (not typed and spaced):
+    bare = t.group().strip("\\\"'`")
+    if _PLACE.match(t.group()) or (not typed and (spaced or len(bare) < 8)):
         return False
-    named = _NAME_OF_KEY.fullmatch(t.group().strip("\\\"'`"))
+    named = _NAME_OF_KEY.fullmatch(bare)
     return not (named and not (itself and typed)) and _is_shown(t, _LOOK, "string")
 
 
@@ -530,7 +546,7 @@ def _names_a_user(value: str) -> bool:
 
 # what a guide writes where the reader puts the password: $DB_PASS, ${PASS}, <password>, {{ pw }}
 _PLACEHOLDER = re.compile(
-    r"\$\{?[A-Z_][A-Z0-9_]*\}?|\$\{\w+\}|\$(?:\w*_)?(?:pass(?:word|wd)?|pwd?|secret|key|token)"
+    r"\$\{?[A-Z_][A-Z0-9_]*\}?|\$\{[\w.]+\}|\$(?:\w*_)?(?:pass(?:word|wd)?|pwd?|secret|key|token)"
     r"|\$\(.*|<[^<>]*>?|\{\{.*|%\w+%"
 )
 # a method, a type, a version, a date, an address or the name of a variable: no password

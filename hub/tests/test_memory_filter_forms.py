@@ -82,6 +82,18 @@ VALUE = "Zx9mQ2wLr7Tk"
         (json.dumps({"c": f'password = (\n    "{VALUE}"\n)'}), VALUE),
         (f'password = """\n{VALUE}"""', VALUE),
         (f"const password = process.env.DB ?? '{VALUE}';", VALUE),
+        (f'<setting name="Password"><!-- a --><value>{{{VALUE}</value></setting>', VALUE),
+        (f'<property name="password"><value>{{{VALUE}</value></property>', VALUE),
+        (json.dumps({"c": f'<setting name="Password"><value>\n{VALUE}\n</value>'}), VALUE),
+        (f'password = os.getenv(\n    "DB",\n    "{VALUE}",\n)', VALUE),
+        (f'password = props.getProperty("db", "{VALUE}")', VALUE),
+        (f'password = env.str("DB", "{VALUE}")', VALUE),
+        (f"$password = $_ENV['DB'] ?: '{VALUE}';", VALUE),
+        (f"$password = $given ?? '{VALUE}';", VALUE),
+        (f"'password' => env('DB', '{VALUE}'),", VALUE),
+        (f'password = env.DB ? env.DB : "{VALUE}"', VALUE),
+        (f'{{ password: process.env.DB || "{VALUE}" }}', VALUE),
+        (f'{{ apiKey: process.env.KEY ?? "{VALUE}" }}', VALUE),
     ],
 )
 def test_the_value_goes_wherever_it_stands(text: str, gone: str) -> None:
@@ -110,6 +122,8 @@ def test_the_value_goes_wherever_it_stands(text: str, gone: str) -> None:
         '<data name="Password" xml:space="preserve"><value>Passwort</value></data>',
         '<setting name="Lamp"><value>Zimmer42Lampe</value></setting>',
         '<setting name="TokenUrl"><value>https://hub.example.lan/x1Y</value></setting>',
+        '<setting name="Password"><value>${db.Password}</value></setting>',
+        '<setting name="Password"><value>{DynamicResource Lamp}</value></setting>',
     ],
 )
 def test_what_only_looks_alike_stays(text: str) -> None:
@@ -172,6 +186,25 @@ def test_strings_near_a_plain_name_stay(rest: str) -> None:
     assert out.endswith(rest) and memory_filter.check_scrubbed(out) is None
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        'token = kind or "Word1"',
+        'token = cls or "[MASK]"',
+        'token = special.get("Eos1", "Bos1")',
+        'token = {"type": "Identifier", "value": "fooBar"}',
+        'token = request.headers.get("X-Auth-Token") or abort(401, "Missing Token1")',
+        'token := scanner.Token{Kind: "Ident", Text: "fooBar12"}',
+        "const token = getCookie('XSRF-TOKEN') || getCookie('csrfToken');",
+        'let token: Token = lexer.next().expect("Expected Token1");',
+        'password_error = t("errors.passwordTooShort") + " (min 8 Zeichen)"',
+        'if [ "$PASSWORD" = "" ]; then echo "Missing Value1"; fi',
+    ],
+)
+def test_ordinary_code_is_not_refused(text: str) -> None:
+    assert memory_filter.check(text, prose=True) is None
+
+
 @pytest.mark.parametrize("first", ['"none"', '"/run/key"', '""', "f(alias='x')"])
 def test_a_declaration_ends_where_its_value_ends(first: str) -> None:
     rest = f'\nlamp = "{VALUE}"'
@@ -207,6 +240,7 @@ def test_basic_and_elements_are_refused_as_well_as_removed() -> None:
         *("pass_", "a-", "password", "a.", "cookie: a=", "<password>", "://:"),
         *('<a name="password" ', 'password: a = f("ab", ', "password: a[", "password: a = (\n"),
         *('password: a = "bcd, token=e" ', 'password = f("a")["b"] or ', 'password = "abc" + '),
+        *("password = a ? b : ", "password: $a ?? ", '<setting name="password"><value>\\n '),
         *("password = a or ", "password = a.b.c.", '<setting name="password"><value>'),
     ],
 )
