@@ -885,6 +885,15 @@ export class ApiClient {
     );
   }
 
+  /** Of the sheet's verses only these stay (indices of `verse_choice`), as a new version. */
+  sheetKeepVerses(id: string, keep: number[], base_version: number): Promise<SheetDetail> {
+    return this.request<SheetDetail>(
+      "POST",
+      `/api/sheets/${encodeURIComponent(id)}/verses`,
+      { keep, base_version },
+    );
+  }
+
   /** The sheet against one of its sources (by index) or another sheet of the person (an older or
    *  newer version of the song): what differs from `id` to the other. */
   sheetCompare(

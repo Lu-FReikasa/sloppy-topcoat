@@ -312,6 +312,8 @@ def test_every_part_an_approval_card_draws_is_core() -> None:
         "web/src/shell/SheetChangeCard.tsx",
         "web/src/shell/changeWords.ts",
         "web/src/shell/directionMarks.ts",
+        "web/src/home/fixDiff.ts",
+        "web/src/project/fixHistory.ts",
         "web/src/releases/ReleasesPage.tsx",
         "web/src/releases/sign.ts",
     ],

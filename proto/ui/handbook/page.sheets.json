@@ -318,6 +318,33 @@
           "de": "Der Song mit den Akkorden über dem Text."
         },
         {
+          "key": "sheets.check.sung",
+          "label": {
+            "en": "in {{n}} of {{of}} recordings",
+            "de": "in {{n}} von {{of}} Aufnahmen"
+          },
+          "en": "Ticks a verse to stay when a song has more verses than are usually sung. Where it is known, it says how many recordings sing it.",
+          "de": "Hakt eine Strophe an, die bleiben soll, wenn ein Song mehr Strophen hat als üblich gesungen werden. Wo es bekannt ist, steht dabei, wie viele Aufnahmen sie singen."
+        },
+        {
+          "key": "sheets.check.keepTicked",
+          "label": {
+            "en": "Keep the ticked ones",
+            "de": "Nur angehakte behalten"
+          },
+          "en": "Shortens the sheet to the ticked verses. The full text stays in the history.",
+          "de": "Kürzt das Sheet auf die angehakten Strophen. Die volle Fassung bleibt im Verlauf."
+        },
+        {
+          "key": "sheets.check.keepAll",
+          "label": {
+            "en": "Keep all",
+            "de": "Alle behalten"
+          },
+          "en": "Keeps every verse. The question is not asked again for this sheet.",
+          "de": "Behält alle Strophen. Für dieses Sheet wird nicht noch einmal gefragt."
+        },
+        {
           "key": "sheets.tab.sources",
           "label": {
             "en": "Sources ({{n}})",

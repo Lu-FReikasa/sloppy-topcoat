@@ -1065,6 +1065,12 @@ no title); a body that breaks the field limits is FastAPI's plain 422.
   `covers: 2` for `sheets:2`); `POST /api/sheet-scope/revoke` → `scope: null`.
 - **Trash.** `GET /api/sheets/trash` → `{sheets: [summary + deleted_at]}`; `POST /api/sheets/trash/{id}/restore` →
   the sheet, back with its history; `DELETE /api/sheets/trash/{id}` → `204`, gone for good with its history.
+- **Doubts and verses.** A sheet's answer carries `checks [{code, detail}]` (what is doubtful,
+  `sheets/checks.py`), `verse_choice` (`{recordings, verses [{index, label, line, sung, keep}]}` while
+  more than four verses are undecided, else `null`) and in `source_list` each source's whole `text`
+  (`complete`: as its page printed it) with the `reference` lyrics on the chosen one.
+  `POST /api/sheets/{id}/verses` `{keep: [index], base_version}` keeps those verses as a new version
+  (`422` for an index that is no verse, `409 sheet_changed` when the sheet moved on).
 - **Compare.** `GET /api/sheets/{id}/compare?source=n` (index into `source_list`) or `?other={sheet id}`
   (exactly one of them, else `422`; an unknown source is `404`) → `{against, key_a, key_b, shift, capo_a,
   capo_b, lyrics_similarity, chords_similarity, differences [{kind, where, a, b, note}], counts}`, compared

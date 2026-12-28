@@ -80,6 +80,14 @@ const DETAIL = {
     ],
     chordpro: "{title: x}\n",
   },
+  checks: [
+    { code: "lyrics_differ", detail: ["tonight → today"] },
+    { code: "many_verses", detail: ["6"] },
+  ],
+  verse_choice: {
+    recordings: 2,
+    verses: [1, 2, 3, 4, 5, 6].map((n) => ({ index: n - 1, label: `Verse ${n}`, line: "Walking down the road tonight and every night again", sung: n < 4 ? 2 : 0, keep: n < 4 })),
+  },
   // the text of a page as it came: a chord line, and a line without a break
   source_list: [
     {
