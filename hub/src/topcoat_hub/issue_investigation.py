@@ -271,7 +271,13 @@ def report_text(report: dict[str, Any], plan: dict[str, Any] | None, problems: l
 REFUSED_PLAN = "Der Hub hat den Plan abgelehnt: "  # the line the task's summary quotes
 _FILE = re.compile(r"\b([\w-]+)\.(?:tsx?|py|go|css)\b")
 _CODE = re.compile(r"`([A-Za-z_][A-Za-z0-9_]{3,40})")
-_GENERIC = frozenset({"const", "return", "import", "export", "function", "useState", "useEffect"})
+# words that name nothing: keywords, and everyday names that pulled unrelated wiki pages into the
+# prompt (live 2026-12-28: `sheet().put`, `name()` and "test.tsx" of a task about an animation)
+_GENERIC = frozenset(
+    {"const", "return", "import", "export", "function", "useState", "useEffect", "name", "sheet",
+     "test", "test.ts", "test.tsx", "text", "data", "type", "path", "value", "start", "index",
+     "types"}
+)  # fmt: skip
 
 
 # The window an issue was filed from ("Fenster: project" in the hub's context of the issue) and the
@@ -365,12 +371,13 @@ def wiki_excerpt(pages: list[tuple[str, str]], text: str, limit: int = WIKI_CHAR
     window = window_page(text)
     if not terms and not window:
         return ""
+    words = [re.compile(rf"(?<![A-Za-z0-9_]){re.escape(t)}(?![A-Za-z0-9_])") for t in terms]
     scored: list[tuple[int, int, str, str]] = []
     for order, (path, body) in enumerate(pages):
         # every paragraph of the window's own page counts, the more it names the more
         own = 1 if window and window in path else 0
         for para in re.split(r"\n\s*\n", body or ""):
-            hits = sum(1 for t in terms if t in para) + own
+            hits = sum(1 for w in words if w.search(para)) + own
             if hits:
                 scored.append((hits, -order, path, para.strip()))
     if not scored:
