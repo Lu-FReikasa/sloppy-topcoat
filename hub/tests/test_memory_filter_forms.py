@@ -62,6 +62,26 @@ VALUE = "Zx9mQ2wLr7Tk"
         (f'password: Annotated[str, Field(max_length=3)] = "{VALUE}"', VALUE),
         (json.dumps({"code": f'password: str = Field(default="{VALUE}")\n'}), VALUE),
         (f"Authorization: Basic {VALUE}|redis://:abcdef@", VALUE),
+        (f'<setting name="Password" a="b">\r\n  <value>my {VALUE}</value>\r\n</setting>', VALUE),
+        ('<setting name="DbPassword"><value>geheim</value></setting>', "geheim"),
+        (f'<property name="password"><value>{VALUE}</value></property>', VALUE),
+        (f'<setting name="ApiKey"><value><![CDATA[{VALUE}]]></value></setting>', VALUE),
+        (json.dumps({"c": f'<setting name="Password">\n<value>{VALUE}</value></setting>'}), VALUE),
+        (f'password: str = os.getenv("DB") or "{VALUE}"', VALUE),
+        (f'password: str = settings.pw or os.getenv("X").strip() or "{VALUE}"', VALUE),
+        (f'password: str = conf["db"]["{VALUE}"]', VALUE),
+        (f'password: str = "abc" "{VALUE}"', VALUE),
+        (f'password: str = "abc" \\\n  "{VALUE}"', VALUE),
+        (f'password: string = "abc" +\n  name + "{VALUE}"', VALUE),
+        (f'password: string = dev ? "abc" : "{VALUE}"', VALUE),
+        (f'password: str = "abc" if dev else "{VALUE}"', VALUE),
+        (f'password = os.getenv("DB") or "{VALUE}"', VALUE),
+        (f'api_key = os.getenv("KEY", "{VALUE}")', VALUE),
+        (f'"password": getenv("DB") + "{VALUE}"', VALUE),
+        (f'password = (\n    "{VALUE}"\n)', VALUE),
+        (json.dumps({"c": f'password = (\n    "{VALUE}"\n)'}), VALUE),
+        (f'password = """\n{VALUE}"""', VALUE),
+        (f"const password = process.env.DB ?? '{VALUE}';", VALUE),
     ],
 )
 def test_the_value_goes_wherever_it_stands(text: str, gone: str) -> None:
@@ -87,6 +107,9 @@ def test_the_value_goes_wherever_it_stands(text: str, gone: str) -> None:
         '<input type="password" name="password" value="">',
         '<add key="theme" value="Zimmer42Lampe"/>',
         "<key>name</key><string>Zimmer42Lampe</string>",
+        '<data name="Password" xml:space="preserve"><value>Passwort</value></data>',
+        '<setting name="Lamp"><value>Zimmer42Lampe</value></setting>',
+        '<setting name="TokenUrl"><value>https://hub.example.lan/x1Y</value></setting>',
     ],
 )
 def test_what_only_looks_alike_stays(text: str) -> None:
@@ -130,6 +153,25 @@ def test_words_about_a_key_are_no_value(text: str, stays: str) -> None:
     assert memory_filter.check(text, prose=True) is None
 
 
+@pytest.mark.parametrize("name", ["password: str", "password", "api_key"])
+@pytest.mark.parametrize("value", ['os.getenv("DB")', 'os.getenv("DB") or None', "a or b"])
+def test_the_next_line_is_no_part_of_the_value(name: str, value: str) -> None:
+    rest = f'\nlamp = "{VALUE}"'
+    assert memory_filter.scrub(f"{name} = {value}{rest}")[0].endswith(rest)
+
+
+@pytest.mark.parametrize(
+    "rest",
+    [
+        ' "Zimmer42Lampe"',  # beside a value that is gone
+        ' client.get(headers={"Accept": f"Lamp {ZIMMER_1}"})',
+    ],
+)
+def test_strings_near_a_plain_name_stay(rest: str) -> None:
+    out, _ = memory_filter.scrub(f"token = abc{rest}")
+    assert out.endswith(rest) and memory_filter.check_scrubbed(out) is None
+
+
 @pytest.mark.parametrize("first", ['"none"', '"/run/key"', '""', "f(alias='x')"])
 def test_a_declaration_ends_where_its_value_ends(first: str) -> None:
     rest = f'\nlamp = "{VALUE}"'
@@ -164,7 +206,8 @@ def test_basic_and_elements_are_refused_as_well_as_removed() -> None:
     [
         *("pass_", "a-", "password", "a.", "cookie: a=", "<password>", "://:"),
         *('<a name="password" ', 'password: a = f("ab", ', "password: a[", "password: a = (\n"),
-        'password: a = "bcd, token=e" ',
+        *('password: a = "bcd, token=e" ', 'password = f("a")["b"] or ', 'password = "abc" + '),
+        *("password = a or ", "password = a.b.c.", '<setting name="password"><value>'),
     ],
 )
 def test_a_long_text_is_read_in_a_moment(part: str) -> None:
