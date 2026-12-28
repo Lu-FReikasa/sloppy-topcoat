@@ -19,9 +19,7 @@ const (
 	partBefore = 32 << 10
 	partAfter  = 4 << 10
 	keyBefore  = 1 << 20
-	// linesBefore is how many lines before a line can belong to it.
-	linesBefore = 20
-	lineBefore  = 4 << 10 // looked at of each, its end
+	lineBefore = 4 << 10 // looked at of each of the MaskReach lines before a line, its end
 	// maxKeyLines ends a private key that has no last line. Lines that look like its body do not count.
 	maxKeyLines = 400
 )
@@ -172,13 +170,24 @@ func openKey(line string) (int, *regexp.Regexp) {
 // canGoOn says that the value of a secret in line may go on in the lines after it. It says so too
 // often rather than too seldom: the rules decide. Every line that it names costs a search time.
 func canGoOn(line string) bool {
-	line = strings.Map(func(r rune) rune { // the name of a secret has no other letters
+	line = asciiOf(line)
+	return schemeEnd.MatchString(line) || (endsOpen(line) || openBracket(line)) && secretKey(line)
+}
+
+// asciiOf is line with a space for every other letter: the name of a secret has none.
+func asciiOf(line string) string {
+	return strings.Map(func(r rune) rune {
 		if r > unicode.MaxASCII {
 			return ' '
 		}
 		return r
 	}, line)
-	return schemeEnd.MatchString(line) || (endsOpen(line) || openBracket(line)) && secretKey(line)
+}
+
+// canLead says that line can go on a value that could have ended before it: it starts with an
+// operator, or it stands between the two and is empty or a comment.
+func canLead(line string) bool {
+	return carry{}.skips(line) || leading.MatchString(line) || answers.MatchString(line)
 }
 
 // endsOpen says that line, or its part before a comment, ends with an operator or a name.
@@ -228,17 +237,19 @@ func openBracket(line string) bool {
 
 // lineMasker masks the lines of a file one by one, each as it stands in the file.
 type lineMasker struct {
-	before [linesBefore]lineSeen // the lines before the one that was read last, at n % linesBefore
-	n      int                   // how many lines are done
-	key    int                   // how many more lines a private key can have
-	keyNew bool                  // it starts in the line that was read last
-	stop   *regexp.Regexp        // its last line
-	line   string                // the line that was read last, with a marker for a key over several lines
+	before [MaskReach]lineSeen // the lines before the one that was read last, at n % MaskReach
+	n      int                 // how many lines are done
+	key    int                 // how many more lines a private key can have
+	keyNew bool                // it starts in the line that was read last
+	stop   *regexp.Regexp      // its last line
+	line   string              // the line that was read last, with a marker for a key over several lines
 }
 
 type lineSeen struct {
 	text            string
 	checked, goesOn bool // canGoOn, asked only when a line after it is masked
+	named           bool // it holds the name of a secret
+	leads           bool // it can go on the value of the line before, whatever that ends with
 }
 
 // read takes the next line. mask then masks it.
@@ -274,20 +285,25 @@ func (m *lineMasker) done() {
 	if len(line) > lineBefore {
 		line = strings.Clone(line[len(line)-lineBefore:])
 	}
-	m.before[m.n%linesBefore] = lineSeen{text: line}
+	m.before[m.n%MaskReach] = lineSeen{text: line, leads: canLead(m.line)}
 	m.n++
 }
 
 // linesOf returns the lines that a value in the next line can go on from, each with its line end.
 func (m *lineMasker) linesOf() string {
 	var b strings.Builder
-	for i := max(0, m.n-linesBefore); i < m.n; i++ {
-		l := &m.before[i%linesBefore]
+	leads := canLead(m.line)
+	for i := max(0, m.n-MaskReach); i < m.n; i++ {
+		l := &m.before[i%MaskReach]
 		if b.Len() == 0 {
 			if !l.checked {
-				l.checked, l.goesOn = true, canGoOn(l.text)
+				l.checked, l.goesOn, l.named = true, canGoOn(l.text), secretKey(asciiOf(l.text))
 			}
-			if !l.goesOn {
+			after := leads
+			if i+1 < m.n {
+				after = m.before[(i+1)%MaskReach].leads
+			}
+			if !l.goesOn && (!l.named || !after) {
 				continue
 			}
 		}
@@ -393,6 +409,25 @@ func MaskJSON(raw []byte) (json.RawMessage, int, error) {
 	return bytes.TrimSpace(b.Bytes()), n, nil
 }
 
+var (
+	// nameOnly is a text of a page that ends with the name of what follows: "Password:".
+	nameOnly = regexp.MustCompile(`^.{0,60}[:=]\s*$`)
+	// fieldName is the name of an input field.
+	fieldName = regexp.MustCompile(`^.{1,60}$`)
+)
+
+// shownText is what an element of a page shows.
+func shownText(v any) string {
+	switch t := v.(type) {
+	case string:
+		return t
+	case map[string]any:
+		name, _ := t["name"].(string)
+		return name
+	}
+	return ""
+}
+
 func maskValue(v any, secret bool, n *int) any {
 	switch t := v.(type) {
 	case string:
@@ -410,11 +445,21 @@ func maskValue(v any, secret bool, n *int) any {
 		}
 	case []any:
 		for i := range t {
-			t[i] = maskValue(t[i], secret, n)
+			named := i > 0 && nameOnly.MatchString(shownText(t[i-1])) && secretKey(shownText(t[i-1]))
+			if element, ok := t[i].(map[string]any); named && ok { // a page: the value stands in the next element
+				if named = false; shownText(element) != "" {
+					element["name"] = maskValue(element["name"], true, n)
+				}
+			}
+			t[i] = maskValue(t[i], secret || named, n)
 		}
 	case map[string]any:
+		field := fieldName.MatchString(shownText(t)) && secretKey(shownText(t))
 		for k := range t {
-			t[k] = maskValue(t[k], secretKey(k), n)
+			t[k] = maskValue(t[k], secretKey(k) || field && k == "value", n)
+			if state, ok := t[k].(map[string]any); ok && field && k == "state" && state["value"] != nil {
+				state["value"] = maskValue(state["value"], true, n)
+			}
 		}
 	}
 	return v
