@@ -7,6 +7,7 @@ costs much more. The model check that complements this filter is part of the ext
 consolidation prompts (:mod:`topcoat_hub.memory`).
 """
 
+import base64
 import re
 from collections.abc import Callable
 
@@ -41,7 +42,7 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
         ("api_key", r"\btc_[A-Za-z0-9_\-]{20,}"),  # this hub's own API keys
         ("token", r"\beyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}"),  # JWT
         ("token", r"(?i)\bbearer\s+[A-Za-z0-9._~+/\-]{16,}=*"),
-        ("url_credentials", r"\b[a-zA-Z][a-zA-Z0-9+.\-]*://[^\s:/@]+:[^\s@/]+@"),
+        ("url_credentials", r"(?<=[a-zA-Z0-9+.\-])://[^\s:/@]+:[^\s@/]+@"),
     )
 )
 _IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?\b")
@@ -249,6 +250,62 @@ _SHOWN: tuple[tuple[re.Pattern[str], int, bool], ...] = tuple(
         ),
     )
 )
+# The whole name of an element or a variable that holds a secret; the look ahead finds the word
+_LOGIN_NAME = r"(?=[\w.\-]{0,60}?(?:passw(?:or[dt]|d)|passphrase|kennwort|pwd))[\w.\-]{1,80}"
+_KEY_NAME = (
+    r"(?=[\w.\-]{0,60}?(?:secret|token(?!s|i)|(?:api|access|private)[_\-]?key))[\w.\-]{1,80}"
+)
+_NO_PLACE = r"(?![\"']?(?:https?:|/))"  # an address or a path is where something is, no key
+
+
+def _element(name: str, value: str) -> str:
+    """``<name>VALUE</name>``, with or without attributes."""
+    return (
+        rf"<(?P<tag>(?:[\w\-]{{1,40}}:)?{name})(?:\s[^<>]{{0,200}})?>\s{{0,20}}{value}"
+        r"(?=\s{0,20}</(?P=tag)\s{0,20}>)"
+    )
+
+
+def _typed(name: str) -> str:
+    """``name: type = "VALUE"``, a declaration in code."""
+    return (
+        rf"(?<![\w.\-]){name}{_BLANK}{{0,8}}\??:{_BLANK}{{0,8}}[a-z_][\w.\[\]|<>, \t\"']{{0,80}}?"
+        rf"=(?!=){_BLANK}{{0,8}}(?:[rbuf]{{1,2}}(?=[\"']))?(?P<value>{_NO_PLACE}(?:{_QUOTED}))"
+    )
+
+
+# Forms that hold the secret apart from its name: as :data:`_SHOWN`, but looked for first, because
+# the rules for "name: value" take what stands between the two for the value
+_APART: tuple[tuple[re.Pattern[str], int, bool], ...] = tuple(
+    (re.compile("(?i)" + pattern), counts, True)
+    for pattern, counts in (
+        (_element(_LOGIN_NAME, r"(?P<value>[^<>{}\s][^<>{}\n]{2,199}?)"), _COMMAND),
+        (_element(_KEY_NAME, rf"(?P<value>{_NO_PLACE}[^<>{{}}\s]{{8,400}}?)"), _LOOK),
+        (_typed(_LOGIN_NAME), _COMMAND),
+        (_typed(_KEY_NAME), _LOOK),
+    )
+)
+# "Basic <base64 of user:password>", and whatever follows the scheme in an authorization header
+_BASIC = re.compile(
+    r"(?ia)(?P<header>\bauthorization[\\\"']{0,4}[ \t]{0,8}[:=][ \t]{0,8}[\\\"']{0,4})?"
+    r"\b(?P<scheme>basic[ \t]{1,8})(?P<value>[a-z0-9+/_\-]{4,}={0,2})"
+)
+# every value of a cookie header, not only the first
+_COOKIES = re.compile(
+    r"(?i)(?P<head>\b(?:set-)?cookie[\\\"']{0,4}[ \t]{0,8}[:=][ \t]{0,8}[\\\"']{0,4})"
+    r"[^\s=;,\"'\\]{1,100}=[^\s;\"'\\]*(?:;[ \t]{0,8}[^\s=;\"'\\]{1,100}(?:=[^\s;\"'\\]*)?)*"
+)
+
+
+def _names_a_user(value: str) -> bool:
+    """Is ``value`` the base64 of ``user:password``, and not the word after "basic"?"""
+    bare = value.rstrip("=").replace("-", "+").replace("_", "/")
+    if len(bare) % 4 == 1:
+        return False
+    said = base64.b64decode(bare + "=" * (-len(bare) % 4)).decode("utf-8", "replace")
+    return ":" in said and said.isprintable() and "\ufffd" not in said
+
+
 # what a guide writes where the reader puts the password: $DB_PASS, ${PASS}, <password>, {{ pw }}
 _PLACEHOLDER = re.compile(
     r"\$\{?[A-Z_][A-Z0-9_]*\}?|\$\{\w+\}|\$(?:\w*_)?(?:pass(?:word|wd)?|pwd?|secret|key|token)"
@@ -275,7 +332,7 @@ def _is_shown(m: re.Match[str], counts: int) -> bool:
 _COMMIT = re.compile(r"\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b")
 # The assistant's own acts and words are not what the user said or confirmed.
 _ABOUT_ASSISTANT = re.compile(
-    r"^\W*(?:der|die|das)?\s*(?:ki|assistent(?:in)?|assistant|ai)\b", re.I
+    r"^\W*(?:(?:der|die|das)\s*)?(?:ki|assistent(?:in)?|assistant|ai)\b", re.I
 )
 # A state of the moment: something is running, failing or unstable right now.
 _NOW = r"(?:aktuell\w*|gerade|derzeit|momentan|currently|right now|at the moment|already|bereits)"
@@ -374,8 +431,10 @@ def check(text: str, prose: bool = False) -> str | None:
             return name
     if not prose and _password_adjacent(text):
         return "password"
-    if any(_is_shown(m, counts) for p, counts, _ in _SHOWN for m in p.finditer(text)):
+    if any(_is_shown(m, counts) for p, counts, _ in _APART + _SHOWN for m in p.finditer(text)):
         return "password"
+    if any(_names_a_user(m.group("value")) for m in _BASIC.finditer(text)):
+        return "token"
     for m in _IBAN.finditer(text):
         if _iban_ok(m.group()):
             return "iban"
@@ -395,14 +454,15 @@ REDACTED = "[REDACTED]"
 _PEM_BLOCK = re.compile(
     r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|\Z)"
 )
-_URL_CREDENTIALS = re.compile(r"\b([a-zA-Z][a-zA-Z0-9+.\-]*://)[^\s:/@]+:[^\s@/]+@")
+_URL_CREDENTIALS = re.compile(r"(?<=[a-zA-Z0-9+.\-])(://)[^\s:/@]+:[^\s@/]+@")
 # `NAME=value`, `name: value`, `"name": "value"` where the name says the value is a secret
 _NAME_HINTS = (
     r"pass(?:word|wd|phrase)?|pwd|secret|token|api[_-]?key|private[_-]?key|credential|"
     r"auth(?:orization)?|access[_-]?key|session[_-]?id|cookie"
 )
 _KEY_VALUE = re.compile(
-    r"(?i)(?<![A-Za-z0-9_.\-])(?P<key>[A-Za-z0-9_.\-]*(?:" + _NAME_HINTS + r")[A-Za-z0-9_.\-]*)"
+    r"(?i)(?<![A-Za-z0-9_.\-])(?=[A-Za-z0-9_.\-]*?(?:" + _NAME_HINTS + r"))"
+    r"(?P<key>[A-Za-z0-9_.\-]++)"  # the whole name, read once
     r"(?P<sep>[\"']?[ \t]*[=:][ \t]*)"
     r"(?P<value>\"[^\"\r\n]*\"|'[^'\r\n]*'|[^\s,;}\]]+)"
 )
@@ -440,10 +500,13 @@ def without_paths(text: str) -> str:
     return _LONG_TOKEN.sub(lambda m: " " if is_path(m.group()) else m.group(), text)
 
 
-def _without_shown(text: str) -> tuple[str, int]:
-    """``text`` without the values of :data:`_SHOWN`, and how many there were."""
+def _without_shown(
+    text: str, forms: tuple[tuple[re.Pattern[str], int, bool], ...]
+) -> tuple[str, int]:
+    """``text`` without the values of ``forms`` (:data:`_SHOWN`, :data:`_APART`), and how many
+    there were."""
     count = 0
-    for pattern, counts, keep in _SHOWN:
+    for pattern, counts, keep in forms:
 
         def shown(m: re.Match[str], counts: int = counts, keep: bool = keep) -> str:
             nonlocal count
@@ -455,6 +518,23 @@ def _without_shown(text: str) -> tuple[str, int]:
 
         text = pattern.sub(shown, text)
     return text, count
+
+
+def _without_apart(text: str) -> tuple[str, list[str]]:
+    """``text`` without the secrets of elements, declarations and headers, and the rules that
+    fired."""
+    text, count = _without_shown(text, _APART)
+    fired = ["password"] if count else []
+
+    def basic(m: re.Match[str]) -> str:
+        if not m.group("header") and not _names_a_user(m.group("value")):
+            return m.group()
+        fired.append("token")
+        return f"{m.group('header') or ''}{m.group('scheme')}[REDACTED:token]"
+
+    text = _BASIC.sub(basic, text)
+    text, count = _COOKIES.subn(rf"\g<head>{REDACTED}", text)
+    return text, [*fired, "secret_value"] if count else fired
 
 
 def scrub(text: str, keep_paths: bool = False) -> tuple[str, list[str]]:
@@ -476,6 +556,9 @@ def scrub(text: str, keep_paths: bool = False) -> tuple[str, list[str]]:
 
     sub(_PEM_BLOCK, "private_key", "[REDACTED:private_key]")
     sub(_URL_CREDENTIALS, "url_credentials", rf"\1{REDACTED}@")
+    text, apart = _without_apart(text)
+    for name in apart:
+        hit(name)
     for name, pattern in _PATTERNS:
         if name not in ("private_key", "url_credentials"):
             sub(pattern, name, f"[REDACTED:{name}]")
@@ -486,7 +569,7 @@ def scrub(text: str, keep_paths: bool = False) -> tuple[str, list[str]]:
         hit("secret_value")
         return f"{m.group('key')}{m.group('sep')}{REDACTED}"
 
-    text, shown = _without_shown(text)
+    text, shown = _without_shown(text, _SHOWN)
     if shown:
         hit("password")
     text = _KEY_VALUE.sub(key_value, text)
