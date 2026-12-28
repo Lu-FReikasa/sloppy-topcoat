@@ -214,7 +214,10 @@ func TestFilesSearchShowsALineAsInTheFile(t *testing.T) {
 }
 
 func TestFilesSearchReadsTheEndOfALargeFile(t *testing.T) {
-	root := t.TempDir()
+	root, err := filepath.EvalSymlinks(t.TempDir()) // on Windows a short name can stand in it
+	if err != nil {
+		t.Fatal(err)
+	}
 	path := filepath.Join(root, "app.log")
 	key := partFile("\n")
 	text := key + strings.Repeat("e", FilesSearchFileBytes-len(key)/2) + "\n"
