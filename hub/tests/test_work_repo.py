@@ -81,11 +81,12 @@ async def test_two_measuring_cases_go_on_beside_the_live_code(
     second = await service.create(
         USER, (await issue_in(client, A)).id, None, "y", GOOD["edits"], GOOD["files"]
     )
-    with pytest.raises(fx.FixError, match="another fix"):  # one repository, one fix at a time
-        await service.apply(ADMIN, second.id)
+    # one repository, one fix at a time: the second click stands in line
+    assert (await service.apply(ADMIN, second.id)).state == "waiting"
     tools.closed = set()
     await settled(service)
     assert (await service.get(USER, fixes[A].id)).state == "passed"
+    assert (await service.get(USER, second.id)).state == "passed"
     assert set(tools.repos) == {A, B, LIVE_REPO}
 
 

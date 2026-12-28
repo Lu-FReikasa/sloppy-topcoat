@@ -73,6 +73,7 @@ function setup(
     applyFix: vi.fn().mockResolvedValue(fixes[0]),
     rolloutFix: vi.fn().mockResolvedValue(fixes[0]),
     discardFix: vi.fn(),
+    withdrawFix: vi.fn().mockResolvedValue(fixes[0]),
     confirmIssue: vi.fn().mockResolvedValue({ task, run: null }),
     giveIssuePlan: vi.fn().mockResolvedValue({ plan }),
   };
@@ -553,5 +554,16 @@ describe("the issue programs are an administrator's", () => {
     expect(screen.getByText(/nur Admins/)).toBeTruthy();
     expect(screen.getByTestId("fix-draft")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Geht" })).toBeTruthy();
+  });
+});
+
+describe("a click that waits for the workshop", () => {
+  it("shows its place in line and is taken back with one click, not applied or discarded", async () => {
+    const api = setup([fix("waiting", { place: 2 })]);
+    const row = await screen.findByTestId("fix-waiting");
+    expect(within(row).getByTestId("fix-place").textContent).toContain("2");
+    expect(within(row).getAllByRole("button")).toHaveLength(1);
+    fireEvent.click(within(row).getByRole("button", { name: "Zurückziehen" }));
+    await waitFor(() => expect(api.withdrawFix).toHaveBeenCalledWith("f-waiting"));
   });
 });

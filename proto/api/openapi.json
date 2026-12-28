@@ -6307,6 +6307,17 @@
       "title": "Issue Id",
       "type": "string"
      },
+     "place": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Place"
+     },
      "pr_only": {
       "title": "Pr Only",
       "type": "boolean"
@@ -28243,6 +28254,17 @@
       "title": "Issue Id",
       "type": "string"
      },
+     "place": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Place"
+     },
      "pr_only": {
       "title": "Pr Only",
       "type": "boolean"
@@ -41635,6 +41657,47 @@
      }
     },
     "summary": "Rollout Fix"
+   }
+  },
+  "/api/project/fixes/{fix_id}/withdraw": {
+   "post": {
+    "description": "A click that waits for the workshop is taken back; the draft waits for a new one.",
+    "operationId": "withdraw_fix_api_project_fixes__fix_id__withdraw_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "fix_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Fix Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FixOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Withdraw Fix"
    }
   },
   "/api/project/issues": {

@@ -1150,6 +1150,7 @@
         {"key":"issues.output","kind":"section","en":"Output","de":"Ausgabe"},
         {"key":"issues.testOutput","kind":"section","en":"Full test output","de":"Vollständige Testausgabe"},
         {"key":"issues.discard","kind":"button","en":"Discard","de":"Verwerfen","section":"issues.output"},
+        {"key":"issues.withdraw","kind":"button","en":"Withdraw","de":"Zurückziehen"},
         {"key":"issues.apply","kind":"button","en":"Apply and test","de":"Übernehmen und testen"},
         {"key":"issues.rolloutButton","kind":"button","en":"Roll out to the hub","de":"Auf den Hub einspielen"},
         {"key":"issues.works","kind":"button","en":"It works","de":"Geht","section":"issues.panel"},
