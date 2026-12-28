@@ -65,7 +65,9 @@ def _python(text: str) -> Places:
             if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
                 continue
             if node.name in unused:
-                places = out.setdefault(("", prefix + node.name), [unused[node.name]])
+                places = out.setdefault(("", prefix + node.name), [])
+                if unused[node.name] not in places:  # a third one names the second again
+                    places.append(unused[node.name])
                 places.append(node.lineno)
             again = node.name == "_" or any(
                 _last_name(d) == "overload" for d in node.decorator_list

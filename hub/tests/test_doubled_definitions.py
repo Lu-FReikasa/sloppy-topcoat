@@ -78,6 +78,14 @@ def test_a_python_name_defined_again_before_its_use_is_doubled(again: str) -> No
     assert "a is defined 2 times, also at x.py:" in found
 
 
+def test_every_place_of_a_python_name_is_named_also_after_a_use_in_between() -> None:
+    one = "def a(): ...\n"
+    [found] = doubled_definitions("hub/src/topcoat_hub/x.py", one * 3)
+    assert ":3: a is defined 3 times, also at x.py:1 and x.py:2;" in found
+    [found] = doubled_definitions("hub/src/topcoat_hub/x.py", one * 2 + "a()\n" + one * 2)
+    assert ":5: a is defined 4 times, also at x.py:1 and x.py:2 and x.py:4;" in found
+
+
 @pytest.mark.parametrize(
     "fine",
     [
