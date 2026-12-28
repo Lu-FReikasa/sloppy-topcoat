@@ -55,7 +55,7 @@ class Image:
             'test) echo "web tests ran" ;; esac',
         )
 
-    def go(self, *, unformatted: str = "", tests: int = 0) -> None:
+    def go(self, *, unformatted: str = "", tests: int = 0, diff: str = "+\treturn error") -> None:
         """A node/ folder, and stand-ins for ``go`` and ``gofmt``."""
         (self.root / "work/node").mkdir(parents=True, exist_ok=True)
         (self.root / "work/node/go.mod").write_text("module x", encoding="utf-8")
@@ -66,7 +66,7 @@ class Image:
         )
         _program(
             self.root / "go/bin/gofmt",
-            f'case "$1" in -l) printf "%s" "{unformatted}" ;; -d) echo "+\treturn error"; '
+            f'case "$1" in -l) printf "%s" "{unformatted}" ;; -d) echo "{diff}"; '
             # like the real one when there is something to change
             "exit 1 ;; esac",
         )
@@ -185,6 +185,16 @@ def test_an_unformatted_go_file_is_named_and_hides_no_test(image: Image) -> None
     told = fix_repair.failure_text("red", out)
     assert "gofmt: internal/x/p_test.go is not formatted" in told
     assert "p_test.go:3: boom" in told and "gofmt| +\treturn error" in told
+
+
+def test_a_long_gofmt_diff_does_not_push_out_what_the_tests_said(image: Image) -> None:
+    long = "\n".join(f"+\tcase{n} := {'x' * 150}" for n in range(60))
+    image.go(unformatted="internal/x/p_test.go", tests=1, diff=long)
+    _, out = image.run()
+    again = out[out.index("=== node failures (again)") :]
+    assert "gofmt| +\tcase0 " in again and len(again) < 3000
+    # last, because of a long text the end is what is kept
+    assert again.index("gofmt| ") < again.index("p_test.go:3: boom")
 
 
 def test_an_unformatted_go_file_alone_still_fails_the_node(image: Image) -> None:

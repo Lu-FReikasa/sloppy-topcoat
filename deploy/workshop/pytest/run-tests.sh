@@ -197,12 +197,14 @@ if [ -f "$WORK/node/go.mod" ] && [ -x /usr/local/go/bin/go ]; then
     # again and short, after the logs of the tests: the lines a repair needs
     echo "=== node failures (again)"
     grep '^gofmt: ' /tmp/node.log | head -n 6 | cut -c1-200
+    # what gofmt would change: here, because the packages' lines would push it out of what is kept;
+    # above the tests and short (2000 bytes), because of a long text only the end is kept. Marked, so
+    # that a line of Go in it is not read as an error of the run (fix_repair, failure_print)
+    [ ! -s /tmp/gofmt.diff ] || cut -c1-200 /tmp/gofmt.diff \
+      | awk '(n += length($0) + 8) > 2000 { exit } { print "gofmt| " $0 }'
     # which tests first, all of them, then the lines that say why
     grep -E '^ *--- FAIL|^FAIL|^panic:' /tmp/node.log | head -n 12 | cut -c1-200
     grep -E '_test\.go:[0-9]+:|\.go:[0-9]+:[0-9]+:' /tmp/node.log | head -n 12 | cut -c1-200
-    # what gofmt would change. Marked, so that a line of Go in it is not read as an error of the run
-    # (fix_repair.failure_text), and here, because the packages' lines would push it out of what is kept
-    [ ! -s /tmp/gofmt.diff ] || sed 's/^/gofmt| /' /tmp/gofmt.diff | cut -c1-200
   fi
 fi
 [ "$rc" -eq 0 ] || say_again

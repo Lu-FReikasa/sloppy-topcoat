@@ -68,6 +68,15 @@ def test_eslint_and_unknown_logs_are_printed_by_their_error_line() -> None:
     assert "module not found" in fp.fingerprint("the tests ended failed", odd)
 
 
+def test_the_diff_of_gofmt_is_not_the_error() -> None:
+    """The workshop prints it under a red node part; Go code says "error" often."""
+    why = "the node's checks failed"
+    head = "gofmt: internal/x/p.go is not formatted (its layout, not its code)\n"
+    one = fp.fingerprint(why, head + "gofmt| +\treturn error(nil)\n=== node: failed\n")
+    assert one == fp.fingerprint(why, head + "gofmt| +\tvar e *net.OpError\n=== node: failed\n")
+    assert "return" not in one and why in one
+
+
 def test_repeats_counts_the_newest_equal_prints() -> None:
     assert fp.repeats([]) == 0
     assert fp.repeats(["a"]) == 1
