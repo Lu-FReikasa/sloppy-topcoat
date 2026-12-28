@@ -398,6 +398,9 @@ class HubBlockPorts:
         except GatewayError as exc:
             error = f"{exc.code}: {exc.message}"
             raise
+        except Exception as exc:  # a bug, not a stop
+            error = f"{type(exc).__name__}: {exc}"
+            raise
         finally:
             await block_steps.record(
                 self.sessionmaker,

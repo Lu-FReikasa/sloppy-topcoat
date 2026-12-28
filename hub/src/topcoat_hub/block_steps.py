@@ -4,6 +4,7 @@ it was, and leaves after ``retention_block_steps_days``. Everything that looks l
 removed before a text is kept."""
 
 import logging
+import re
 import uuid
 from typing import Any
 
@@ -15,8 +16,18 @@ from topcoat_hub.models import BlockStep
 log = logging.getLogger(__name__)
 
 
+# a run this long without a space or a slash is data, not a word: its length says enough
+_LONG_RUN = re.compile(r"[\w.+\-]{500,}")
+
+
 def _clean(text: Any) -> str:
-    return scrub(text, keep_paths=True)[0].replace("\x00", "") if isinstance(text, str) else ""
+    """``text`` as it is kept. What the database refuses (NUL, half a character) goes first, so
+    that the filter reads the very text that is stored."""
+    if not isinstance(text, str):
+        return ""
+    text = text.replace("\x00", "").encode("utf-8", "replace").decode("utf-8")
+    text = _LONG_RUN.sub(lambda m: f"[{len(m.group())} characters without a break]", text)
+    return scrub(text, keep_paths=True)[0]
 
 
 async def record(
@@ -63,5 +74,6 @@ async def record(
                 )
             )
             await db.commit()
-    except Exception:  # a record is help, never a reason to stop
-        log.exception("block steps: a call was not recorded")
+    except Exception as exc:  # a record is help, never a reason to stop
+        # the kind only: a database error repeats the row's texts, and the log has no retention
+        log.warning("block steps: a call was not recorded (%s)", type(exc).__name__)

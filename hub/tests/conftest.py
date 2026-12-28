@@ -80,7 +80,7 @@ def clean_db(migrated_db: str) -> Iterator[str]:
                 "memory_blocks, memory_runs, "
                 "memory_questions, messages, conversations, user_settings, hub_settings, "
                 "agent_proposals, agent_evidence, agent_steps, agent_tasks, tool_calls, "
-                "capability_grants, lab_digests, "
+                "capability_grants, lab_digests, block_steps, "
                 "knowledge_chunks, knowledge_files, "
                 "knowledge_sources, memory_proposals, prompt_snapshots, personas, api_keys, "
                 "dev_repos, dev_worktrees, setting_changes, "
