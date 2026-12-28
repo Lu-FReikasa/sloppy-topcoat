@@ -16,6 +16,8 @@ import re
 from collections.abc import Iterable, Sequence
 from typing import Any
 
+from topcoat_hub import work_repo
+
 # pytest's short summary: "FAILED hub/tests/test_a.py::test_b[1] - AssertionError: assert 1 == 2"
 # (a test's id names a .py file; "ERROR [topcoat_hub.x] ..." is a captured log record)
 _SUMMARY = re.compile(r"^(?:FAILED|ERROR)\s+([^\s\[]+\.py\S*)(?:\s+-\s+(.*))?$")
@@ -39,6 +41,7 @@ _PATH = re.compile(r"(?:[\w.-]*[/\\])+[\w.-]+|\b[\w-]+\.(?:py|tsx?|jsx?|json|css
 _NUMBER = re.compile(r"\d+(?:\.\d+)?")
 _ADDRESS = re.compile(r"\bat 0x[0-9a-f]+\b", re.I)
 MAX_PART = 160
+MAX_REASON = 400  # of a refusal, in the inbox item that says why the drafts stopped
 
 
 def normalize(line: str) -> str:
@@ -132,6 +135,32 @@ def repeats(prints: Sequence[str]) -> int:
     while n < len(prints) and prints[n] == prints[0]:
         n += 1
     return n
+
+
+# where a finding stands moves with every line a draft adds
+_LINE = re.compile(r":\d+(?=:)|\blines? \d+(?:-\d+)?", re.I)
+
+
+def no_headway(drafts: Sequence[Any]) -> str | None:
+    """Why the repair of a red draft ends early (``drafts``: its row of ``IssueFix``, newest
+    first), or None while it moves: the last two drafts are the same, or both were refused before
+    a test for the same reason. A round whose answer did not fit leaves the draft as it was, so it
+    is the same as the one before it. The whole reason is compared, only line numbers left out:
+    one finding of three fewer is headway, and red tests are left to :func:`repeats`."""
+    if len(drafts) < 2:
+        return None
+    new, old = drafts[0], drafts[1]
+    why = " ".join(str(new.error or "").split())
+    paths = [x.get("path") for d in (new, old) for x in [*(d.edits or []), *(d.files or [])]]
+    if (new.edits or new.files) and at_spot(new.edits or [], new.files or [], paths) == at_spot(
+        old.edits or [], old.files or [], paths
+    ):
+        return f"the last two drafts are the same: {why[:MAX_REASON]}"
+    before = " ".join(str(old.error or "").split())
+    refused = not (work_repo.tested(new.tests) or work_repo.tested(old.tests))
+    if refused and why and _LINE.sub("", why) == _LINE.sub("", before):
+        return f"the last two drafts were refused for the same reason: {why[:MAX_REASON]}"
+    return None
 
 
 def spot_paths(paths: Iterable[str], why: str, output: str = "") -> list[str]:

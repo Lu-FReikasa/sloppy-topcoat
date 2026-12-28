@@ -20,9 +20,9 @@ So a red draft is repaired in rounds. Each round is one fresh run of ``fix_repai
 Its answer is edit blocks on the draft's files. The hub applies them to the draft, checks the
 result without running anything (draft_checks) and asks once more with the reason when it does not
 fit. The repaired draft then goes through the workshop like any other; red again, the next round
-starts with the new error. The rounds stop when the same failure comes three times
-(failure_print) or after :data:`issue_fixes.REPAIR_ROUNDS` red drafts in a row; then the person
-decides.
+starts with the new error. The rounds stop when the same failure comes three times, when the last
+two drafts are the same or were refused for the same reason (failure_print), or after
+:data:`issue_fixes.REPAIR_ROUNDS` red drafts in a row; then the person decides.
 
 Nothing here writes code anywhere: the result is a draft, applying it stays the person's click
 (issue_fixes.py, D103)."""

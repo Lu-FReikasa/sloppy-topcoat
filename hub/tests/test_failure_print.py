@@ -1,6 +1,8 @@
 """The fingerprint of a failed fix (failure_print.py, plan step 1.13): the same failure in two
 runs gives the same print although numbers, ids and paths differ; another failure does not."""
 
+from types import SimpleNamespace
+
 from topcoat_hub import failure_print as fp
 
 RUN_A = """\
@@ -89,3 +91,27 @@ def test_a_captured_log_record_is_not_a_red_test() -> None:
         "FAILED tests/test_a.py::test_b - KeyError: 'x'\n"
     )
     assert "test_a.py::test_b" in fp.fingerprint("the tests ended failed", log)
+
+
+def _draft(new: str, why: str, output: str = "") -> SimpleNamespace:
+    edits = [{"path": "hub/x.py", "old": "a", "new": new}] if new else []
+    tests = {"output": output} if output else None
+    return SimpleNamespace(edits=edits, files=[], error=why, tests=tests)
+
+
+def test_a_repair_makes_no_headway_with_the_same_draft_or_the_same_refusal() -> None:
+    red = _draft("b", "the tests ended failed", "E   KeyError: 'k'\n")
+    assert fp.no_headway([red]) is None
+    unchanged = _draft("b", "die Reparatur passte zweimal nicht: x", "E   KeyError: 'k'\n")
+    assert "are the same" in str(fp.no_headway([unchanged, red]))
+    # red tests all end with one sentence: whether they are the same failure is for repeats
+    assert fp.no_headway([_draft("c", red.error, "E   KeyError: 'k'\n"), red]) is None
+
+    refused = _draft("b", "passt nicht: hub/x.py:3: f() misses a; hub/x.py:9: f is defined 3 times")
+    moved = _draft("c", "passt nicht: hub/x.py:5: f() misses a; hub/x.py:12: f is defined 3 times")
+    assert "the same reason: passt nicht" in str(fp.no_headway([moved, refused]))
+    fewer = _draft("d", "passt nicht: hub/x.py:5: f() misses a; hub/x.py:12: f is defined 2 times")
+    assert fp.no_headway([fewer, moved]) is None
+    # answers in the wrong form hold no draft: they are compared by their reason
+    assert fp.no_headway([_draft("", "form: cut"), _draft("", "form: no path")]) is None
+    assert fp.no_headway([_draft("", "form: cut"), _draft("", "form: cut")])

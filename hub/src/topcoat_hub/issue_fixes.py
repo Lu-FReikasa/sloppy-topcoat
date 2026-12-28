@@ -242,7 +242,8 @@ SAME_FAILURE_STOP = 2
 # (live 2026-12-12, 2.53: "assert 3 == 2", then "assert 2 == 1", one round short of green)
 REPAIR_SAME_FAILURE_STOP = 3
 # red drafts in a row a repair goes on through (fix_repair.py): each round is one small fresh run on
-# the draft and its error, and the same failure twice stops it anyway (SAME_FAILURE_STOP)
+# the draft and its error; it ends sooner when the same failure comes REPAIR_SAME_FAILURE_STOP times
+# or the last two drafts show no headway (failure_print.no_headway)
 REPAIR_ROUNDS = 5
 REPAIR_PROGRAM = "issue_repair"
 HANDBOOK_PROGRAM = "issue_handbook"  # texts of the handbook (handbook_describe.py)
@@ -2335,7 +2336,8 @@ class FixService:
 
     async def next_draft(self, fix: IssueFix, why: str) -> None:
         """The next draft of a failed fix, with what went wrong and the last version at the place
-        that failed. None when the same failure came twice in a row (failure_print.py) or the
+        that failed. None when the same failure came twice in a row (failure_print.py), when a
+        repair made no headway (two drafts the same, or refused for the same reason) or when the
         issue's drafts already failed AUTO_RETRIES times in a row (a failed draft the person
         discarded ends the row): then the person decides, told by an inbox item."""
         if self.runs is None:
@@ -2371,6 +2373,9 @@ class FixService:
         repair, tried = await self._repair_row(fix, failed)
         if same >= (REPAIR_SAME_FAILURE_STOP if repair else SAME_FAILURE_STOP):
             await self._blocked(fix, f"the same failure {same} times in a row: {prints[0]}")
+            return
+        if repair and (stuck := failure_print.no_headway(tried)):
+            await self._blocked(fix, stuck)
             return
         if len(tried) > (REPAIR_ROUNDS if repair else AUTO_RETRIES):
             await self._blocked(fix, f"{len(tried)} drafts failed in a row")
