@@ -70,8 +70,10 @@ def _error_class(text: str) -> str:
 def fingerprint(why: str, output: str = "") -> str:
     """``class | test | line`` of a failure. ``output`` is the test log (empty for a draft that was
     refused before any test: then ``why`` is what failed)."""
+    # gofmt's diff (run-tests.sh marks its lines) is code of the draft, not an error
+    output = "\n".join(ln for ln in (output or "").splitlines() if not ln.startswith("gofmt| "))
     test = line = cls = ""
-    for raw in (output or "").splitlines():
+    for raw in output.splitlines():
         s = raw.rstrip()
         m = _SUMMARY.match(s)
         if m and not test:
@@ -102,11 +104,11 @@ def fingerprint(why: str, output: str = "") -> str:
             cls, line = cls or m.group(2) or "eslint", m.group(1)
     if not test and not line:
         # a log in no known form: its first line that says error
-        line = next((ln.strip() for ln in (output or "").splitlines() if _ANY_ERROR.search(ln)), "")
+        line = next((ln.strip() for ln in output.splitlines() if _ANY_ERROR.search(ln)), "")
     if not test and not line:
         # no test named it: what the hub said (a refused draft, a workshop step that failed)
         line = next((ln for ln in (why or "").splitlines() if ln.strip()), "")
-    cls = cls or _error_class(line) or _error_class(output or "")
+    cls = cls or _error_class(line) or _error_class(output)
     return " | ".join([cls, test, normalize(line)])
 
 

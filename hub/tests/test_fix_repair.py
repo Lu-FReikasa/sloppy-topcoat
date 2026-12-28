@@ -244,3 +244,31 @@ async def test_a_block_that_changes_nothing_does_not_throw_away_the_others() -> 
     )
     assert out.failed == ""
     assert "Shape(1, 2).a == 1" in out.files[0]["content"]
+
+
+def test_the_repair_of_a_go_draft_hears_what_go_said() -> None:
+    """The lines of the workshop's node part (run-tests.sh): the file gofmt means with its diff
+    whole, the test and its message, without the packages that passed."""
+    output = (
+        "gofmt: internal/x/p_test.go is not formatted (its layout, not its code)\n"
+        "go vet (linux)\ngo test\nok  \texample/node/internal/a\t0.01s\n"
+        "--- FAIL: TestParse (0.00s)\n    p_test.go:12: got 3, want 4\n"
+        "FAIL\texample/node/internal/x\t0.003s\n=== node failures (again)\n"
+        "gofmt: internal/x/p_test.go is not formatted (its layout, not its code)\n"
+        "--- FAIL: TestParse (0.00s)\n    p_test.go:12: got 3, want 4\n"
+        'gofmt| +\t\tt.Fatalf("unexpected error: %v", err)\ngofmt| \ngofmt| +\t}\ngofmt| +\t}\n'
+        "=== node: failed\n"
+    )
+    told = fix_repair.failure_text("red", output)
+    assert told.splitlines()[2:] == [
+        "gofmt: internal/x/p_test.go is not formatted (its layout, not its code)",
+        "--- FAIL: TestParse (0.00s)",
+        "    p_test.go:12: got 3, want 4",
+        "FAIL\texample/node/internal/x\t0.003s",
+        'gofmt| +\t\tt.Fatalf("unexpected error: %v", err)',
+        "gofmt|",
+        "gofmt| +\t}",
+        "gofmt| +\t}",
+    ]
+    built = fix_repair.failure_text("red", "vet: internal/x/a.go:3:5: undefined: y\nerror: other")
+    assert "undefined: y" in built

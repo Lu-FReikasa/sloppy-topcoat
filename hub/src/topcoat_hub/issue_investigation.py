@@ -8,11 +8,12 @@ person's click "Plan umsetzen"), it is carried out step by step (fix_steps.py).
 A round: the lead (``investigate_round``, one model call that reads no code itself) sees the
 problem and everything found so far and either asks up to three questions - each answered by a
 fresh agent run in Development (``probe_dev``, reads the live code) or Verwaltung
-(``probe_admin``, the running system) - or writes the report with its plan. The hub holds the
-plan against the live code (fix_steps.plan_problems); a plan that does not fit goes back to the
-lead as the next round, not to the person. The rounds end at :data:`MAX_ROUNDS`; the last one is
-told to write the report. The lead's context stays free of the reading: it gets answers, not the
-runs' tool calls."""
+(``probe_admin``, the running system) or Research (``probe_research``, how a technique is done; it
+gets the question alone and its answer goes with the plan to the steps) - or writes the report with
+its plan. The hub holds the plan against the live code (fix_steps.plan_problems); a plan that does
+not fit goes back to the lead as the next round, not to the person. The rounds end at
+:data:`MAX_ROUNDS`; the last one is told to write the report. The lead's context stays free of the
+reading: it gets answers, not the runs' tool calls."""
 
 import asyncio
 import difflib
@@ -33,6 +34,7 @@ from topcoat_hub.fix_steps import (
     settle_test,
     settled_into,
     tests_out_of_steps,
+    web_text,
 )
 from topcoat_hub.issue_fixes import _json_object
 
@@ -81,11 +83,13 @@ SAME_QUESTION = 0.8  # a question this close to one asked before is not sent aga
 ANSWER_CHARS = 4000  # of one probe's answer, in the findings
 ANSWER_SHOWN = 1500  # of one probe's answer, in the report
 FINDINGS_CHARS = 40_000  # the findings the lead reads in one round (the newest are kept)
-PROBES = {"dev": "probe_dev", "admin": "probe_admin"}
+PROBES = {"dev": "probe_dev", "admin": "probe_admin", "research": "probe_research"}
+RESEARCH_CHARS = 3000  # of the looked-up examples, carried with the plan to its steps
 # what an ask answers when it found no free place for the program (A2-03): not an answer, the
 # question waits for the next round instead of standing in the findings as "(keine Antwort)"
 NO_PLACE = "\x00no_place"
-WHO = {"dev": "Dev", "admin": "Verwaltung", "try": "Versuch"}
+RUN_FAILED = "(the run of "  # how the answer of a program run that failed begins
+WHO = {"dev": "Dev", "admin": "Verwaltung", "research": "Recherche", "try": "Versuch"}
 TRY_HINT = (
     '\nTRIES ARE ALLOWED (the person\'s probe mandate): a question with "to": "try" names a '
     "guess; a small test of the real code is written for it and run in the workshop, and its "
@@ -245,8 +249,9 @@ def report_text(report: dict[str, Any], plan: dict[str, Any] | None, problems: l
         for i, st in enumerate(steps, 1)
         if isinstance(st, dict)
     ]
-    test = report.get("test") if isinstance(report.get("test"), dict) else {}
-    rows.append(f"{len(rows) + 1}. Test, neue Datei `{test.get('path')}`: {test.get('do')}")
+    test: dict[str, Any] = report["test"] if isinstance(report.get("test"), dict) else {}
+    kind = "vorhandene Datei" if test.get("covered") is True else "neue Datei"
+    rows.append(f"{len(rows) + 1}. Test, {kind} `{test.get('path')}`: {test.get('do')}")
     head = "## Lösungsplan" + ("" if plan else " (passt nicht zum Code)")
     parts.append(head + "\n" + "\n".join(rows))
     notes = (plan or {}).get("review_notes") or []
@@ -265,8 +270,14 @@ def report_text(report: dict[str, Any], plan: dict[str, Any] | None, problems: l
 
 REFUSED_PLAN = "Der Hub hat den Plan abgelehnt: "  # the line the task's summary quotes
 _FILE = re.compile(r"\b([\w-]+)\.(?:tsx?|py|go|css)\b")
-_CODE = re.compile(r"`([A-Za-z_][A-Za-z0-9_]{3,40})")
-_GENERIC = frozenset({"const", "return", "import", "export", "function", "useState", "useEffect"})
+_CODE = re.compile(r"`([A-Za-z_][A-Za-z0-9_]{3,})")  # whole: a cut name matches no word
+# words that name nothing: keywords, and everyday names that pulled unrelated wiki pages into the
+# prompt (live 2026-12-28: `sheet().put`, `name()` and "test.tsx" of a task about an animation)
+_GENERIC = frozenset(
+    {"const", "return", "import", "export", "function", "useState", "useEffect", "name", "sheet",
+     "test", "test.ts", "test.tsx", "text", "data", "type", "path", "value", "start", "index",
+     "types"}
+)  # fmt: skip
 
 
 # The window an issue was filed from ("Fenster: project" in the hub's context of the issue) and the
@@ -360,12 +371,13 @@ def wiki_excerpt(pages: list[tuple[str, str]], text: str, limit: int = WIKI_CHAR
     window = window_page(text)
     if not terms and not window:
         return ""
+    words = [re.compile(rf"(?<![A-Za-z0-9_]){re.escape(t)}(?![A-Za-z0-9_])") for t in terms]
     scored: list[tuple[int, int, str, str]] = []
     for order, (path, body) in enumerate(pages):
         # every paragraph of the window's own page counts, the more it names the more
         own = 1 if window and window in path else 0
         for para in re.split(r"\n\s*\n", body or ""):
-            hits = sum(1 for t in terms if t in para) + own
+            hits = sum(1 for w in words if w.search(para)) + own
             if hits:
                 scored.append((hits, -order, path, para.strip()))
     if not scored:
@@ -395,8 +407,9 @@ def plan_text(raw: dict[str, Any]) -> str:
         for i, st in enumerate(raw.get("steps") or [], 1)
         if isinstance(st, dict)
     ]
-    test = raw.get("test") if isinstance(raw.get("test"), dict) else {}
-    rows.append(f"Test (new file {test.get('path')}): {test.get('do')}")
+    test: dict[str, Any] = raw["test"] if isinstance(raw.get("test"), dict) else {}
+    kind = "existing file, covers it" if test.get("covered") is True else "new file"
+    rows.append(f"Test ({kind} {test.get('path')}): {test.get('do')}")
     return "\n".join(rows)
 
 
@@ -756,9 +769,13 @@ def keep_true(report: dict[str, Any], raw: dict[str, Any]) -> None:
     """The report's check points that say what must stay true, into the order of the plan's test
     (#980): a draft that breaks one then fails on behaviour in the workshop. Live (DF8): the
     report said "a running task still gets 409", its draft took exactly that away, and only a lint
-    error stopped it."""
+    error stopped it. A test that exists already is not written, so it gets no order."""
     test = raw.get("test")
-    if not isinstance(test, dict) or not str(test.get("do") or "").strip():
+    if (
+        not isinstance(test, dict)
+        or test.get("covered") is True
+        or not str(test.get("do") or "").strip()
+    ):
         return
     do = str(test["do"])
     checks = [c for c in report.get("checks") or [] if isinstance(c, str) and _STAYS.search(c)]
@@ -767,6 +784,19 @@ def keep_true(report: dict[str, Any], raw: dict[str, Any]) -> None:
     if new:
         head = "; " if STAYS_HEAD in do else f"\n{STAYS_HEAD}"
         test["do"] = do.rstrip() + head + "; ".join(new)
+
+
+def research_text(answers: list[str]) -> str:
+    """What Research answered, for the steps: every answer gets the same share of the room, so a
+    long first one does not push out the others; what a short one leaves goes to the longer."""
+    room, share = RESEARCH_CHARS, 0
+    for i, length in enumerate(sorted(map(len, answers))):
+        share = room // (len(answers) - i)
+        if length > share:
+            break
+        room -= length
+    cut = "\n[...]"
+    return "\n\n".join(a if len(a) <= share else a[: share - len(cut)] + cut for a in answers)
 
 
 async def investigate(
@@ -798,6 +828,7 @@ async def investigate(
     hint = ""
     seen: set[str] = set()
     tries = 0
+    researched: list[str] = []  # what Research answered, for the plan
     checked = False
     report: dict[str, Any] | None = None
     problems: list[str] = []
@@ -1032,6 +1063,8 @@ async def investigate(
         async def answer_one(to: str, text: str, n: int) -> tuple[str, str]:
             if to == "try" and try_run is not None:
                 return await _try(ask, try_run, question, findings, text, n, read)
+            if to == "research":  # the question alone: the problem stays here
+                return await ask(PROBES[to], {"question": text})
             return await ask(PROBES[to], {"task": question[-6000:], "question": text})
 
         # the questions of a round do not build on each other: they are answered at the same time,
@@ -1043,8 +1076,12 @@ async def investigate(
                 waiting.append((to, text, n))  # not asked: no place; the next round asks it
                 out.log.append(f"Runde {rnd}, {WHO[to]}: nicht gefragt, kein freier Platz")
                 continue
+            if to == "research":  # it stands in the planner's prompt too
+                reply = web_text(reply)
             reply = reply.strip() or "(keine Antwort)"
             findings.append(f"## Runde {rnd}, {WHO[to]}: {text}\n{reply[:ANSWER_CHARS]}")
+            if to == "research" and reply != "(keine Antwort)" and not reply.startswith(RUN_FAILED):
+                researched.append(f"{text}\n{reply}")
             out.log.append(f"Runde {rnd}, {WHO[to]} ({who or '?'}): {text[:200]}")
             out.answers.append(
                 f"**Runde {rnd}, {WHO[to]}:** {text}\n\n{reply[:ANSWER_SHOWN]}"
@@ -1068,6 +1105,8 @@ async def investigate(
         return out
     if out.plan is None:
         out.outcome = "plan_refused"
+    elif researched:  # the steps are written by a model that never saw the findings
+        out.plan = {**out.plan, "research": research_text(researched)}
     out.text = report_text(report, out.plan, [] if out.plan else problems)
     out.title = " ".join(str(report.get("title") or "").split())
     out.checks = [str(c) for c in report.get("checks") or [] if isinstance(c, str) and c.strip()]
