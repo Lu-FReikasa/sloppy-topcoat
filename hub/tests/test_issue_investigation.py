@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 
 from topcoat_hub import fix_steps as fs
 from topcoat_hub import issue_investigation as ii
+from topcoat_hub.blocks.builtin import PROGRAMS
 from topcoat_hub.models import DEV_ADMIN_ID as USER
 from topcoat_hub.models import AgentTask
 from topcoat_hub.project_store import ProjectStore
@@ -926,3 +927,27 @@ async def test_a_looked_up_technique_reaches_the_plan_and_the_research_sees_the_
     assert asker.calls[1] == ("probe_research", {"question": ask["question"]})
     plan, problems = fs.parse_plan(json.dumps(inv.plan))
     assert plan is not None and not problems and "divide by the distance" in plan.research
+
+
+@pytest.mark.asyncio
+async def test_every_looked_up_answer_has_room_in_the_plan_and_a_failed_run_is_no_example() -> None:
+    names = ("cube projection", "zip central directory", "JPEG quantisation tables")
+    ask = {"questions": [{"to": "research", "question": n} for n in names]}
+    failed = f"{ii.RUN_FAILED}probe_research failed: crashed)"
+    asker = Asker(
+        {
+            "investigate_round": [json.dumps(ask), report()],
+            "probe_research": ["FIRST " + "x" * 5000, failed, "THIRD: start with luminance"],
+        }
+    )
+    inv = await ii.investigate(asker, read, "Q", "")
+    assert inv.plan is not None
+    research = inv.plan["research"]
+    assert "FIRST" in research and "THIRD: start with luminance" in research
+    assert "failed" not in research and len(research) <= ii.RESEARCH_CHARS + 10
+
+
+def test_a_lookup_of_an_investigation_files_no_report() -> None:
+    """Its answer is for the planner; the person's library gets no report per question."""
+    [block] = PROGRAMS["probe_research"]["stack"]
+    assert block["app"] == "research" and block["report"] is False

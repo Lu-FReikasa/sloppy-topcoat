@@ -1476,6 +1476,7 @@ PROBE_RESEARCH: dict[str, Any] = {
             "b": "agent",
             "app": "research",
             "role": "reader",
+            "report": False,  # an answer to the planner, not a report in the person's library
             "on_fail": "empty",
             "hooks": {"repeat_guard": 2, "stall_guard": 4, "max_calls": PROBE_CALLS},
             "prompt": (
