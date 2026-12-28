@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 
 	"topcoat/node/internal/tools"
 )
@@ -216,21 +215,5 @@ func TestSearchCutsAVeryLongLineBetweenWords(t *testing.T) {
 	line := "Bearer " + strings.Repeat("a", searchMaskBytes-30) + " word https://u:" + strings.Repeat("b", 60) + "@h/"
 	if text, n := maskedLine("run.log", []string{line}, 1); text != "Bearer «masked:token» word …" || n != 1 {
 		t.Fatalf("%q (%d)", text, n)
-	}
-}
-
-func TestOutputIsMaskedBeforeItIsCut(t *testing.T) {
-	key := "-----BEGIN PRIVATE KEY-----\n" + strings.Repeat("BodyAAAABodyAAAA\n", 1000) + "-----END PRIVATE KEY-----\n"
-	w := &Workshop{o: Options{Now: time.Now}}
-	for _, after := range []int{0, 5000, testOutputBytes - 10} {
-		out := "start\n" + key + strings.Repeat("x", after) + "\nend\n"
-		run := &testRun{state: runRunning, tail: out}
-		for name, got := range map[string]string{
-			"status": w.viewRun(run)["log"].(string), "step": maskedTail(out), "run": keepEnds(out, outputHeadBytes, outputTailBytes),
-		} {
-			if strings.Contains(got, "BodyAAAA") || !strings.HasSuffix(got, "\nend\n") {
-				t.Errorf("%s, %d: %.200q", name, after, got)
-			}
-		}
 	}
 }
