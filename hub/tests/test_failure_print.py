@@ -1,6 +1,8 @@
 """The fingerprint of a failed fix (failure_print.py, plan step 1.13): the same failure in two
 runs gives the same print although numbers, ids and paths differ; another failure does not."""
 
+from types import SimpleNamespace
+
 from topcoat_hub import failure_print as fp
 
 RUN_A = """\
@@ -98,3 +100,45 @@ def test_a_captured_log_record_is_not_a_red_test() -> None:
         "FAILED tests/test_a.py::test_b - KeyError: 'x'\n"
     )
     assert "test_a.py::test_b" in fp.fingerprint("the tests ended failed", log)
+
+
+def _draft(new: str, why: str, output: str = "") -> SimpleNamespace:
+    edits = [{"path": "hub/x.py", "old": "a", "new": new}] if new else []
+    tests = {"output": output} if output else None
+    return SimpleNamespace(edits=edits, files=[], error=why, tests=tests)
+
+
+def test_a_repair_makes_no_headway_with_the_same_draft_or_the_same_refusal() -> None:
+    red = _draft("b", "the tests ended failed", "E   KeyError: 'k'\n")
+    assert fp.no_headway([red]) is None
+    unchanged = _draft("b", "die Reparatur passte zweimal nicht: x", "E   KeyError: 'k'\n")
+    assert "are the same" in str(fp.no_headway([unchanged, red]))
+    # red tests all end with one sentence: whether they are the same failure is for repeats
+    assert fp.no_headway([_draft("c", red.error, "E   KeyError: 'k'\n"), red]) is None
+
+    refused = _draft("b", "passt nicht: hub/x.py:3: f() misses a; hub/x.py:9: f is defined 3 times")
+    moved = _draft("c", "passt nicht: hub/x.py:5: f() misses a; hub/x.py:12: f is defined 3 times")
+    assert "the same reason: passt nicht" in str(fp.no_headway([moved, refused]))
+    fewer = _draft("d", "passt nicht: hub/x.py:5: f() misses a; hub/x.py:12: f is defined 2 times")
+    assert fp.no_headway([fewer, moved]) is None
+    # answers in the wrong form hold no draft: they are compared by their reason
+    assert fp.no_headway([_draft("", "form: cut"), _draft("", "form: no path")]) is None
+    assert fp.no_headway([_draft("", "form: cut"), _draft("", "form: cut")])
+
+
+def test_a_second_place_named_in_a_refusal_may_move_too() -> None:
+    def refused(new: str, name: str, at: str, also: str) -> SimpleNamespace:
+        return _draft(new, f"passt nicht: hub/x.py:{at}: {name} is defined 2 times, also at {also}")
+
+    old = refused("b", "f", "9", "x.py:4; keep one")
+    assert fp.no_headway([refused("c", "f", "12:3", "x.py:7; keep one"), old])
+    assert fp.no_headway([refused("c", "g", "9", "x.py:4; keep one"), old]) is None
+    assert fp.no_headway([refused("c", "f", "9", "y.py:4; keep one"), old]) is None
+
+
+def test_a_round_no_model_answered_is_not_counted_until_a_second_one_follows() -> None:
+    red = _draft("b", "the tests ended failed", "E   KeyError: 'k'\n")
+    silent = _draft("b", fp.NO_ANSWER + "the node is away", "E   KeyError: 'k'\n")
+    assert fp.judged([silent, red]) == [red] == fp.judged([red, silent])
+    assert fp.judged([silent, silent, red]) == [silent, silent, red]
+    assert fp.judged([]) == []

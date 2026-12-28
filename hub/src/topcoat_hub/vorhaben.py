@@ -200,7 +200,7 @@ def state_of(status: str | None, deps_done: bool, fix_state: str | None) -> str:
         return "done"
     if status == "blocked":
         return "blocked"
-    if fix_state in ("applying", "testing"):
+    if fix_state in ("applying", "testing", "waiting"):
         return "running"
     if fix_state == "failed":  # before the node's status: a failed fix leaves it in_progress
         return "failed"
@@ -237,7 +237,7 @@ def items_of(
                 failed.append(f)
             elif getattr(f, "state", "") != "discarded":
                 break
-        prints = [failure_print.of_fix(f) for f in failed]
+        prints = [failure_print.of_fix(f) for f in failure_print.judged(failed)]
         deps = [d for d in (getattr(n, "depends_on", None) or [])]
         deps_done = all(d in done for d in deps)
         fix_view = None

@@ -64,9 +64,7 @@ LIVE_TOPIC = "live"
 PROBE_PREFIX = "topcoat/probe-"  # the branch of an investigation's tries (issue_probes.py)
 WAKE_WAITS = 40  # times 3 s: how long a woken dev node may take to offer the workshop
 REBUILD_DELAY = 30.0  # s after the first connect, so the other nodes are back too (A8)
-REBUILD_POLL = 30.0  # s between two tries while another fix holds the workshop
 REBUILD_MAX_AGE = timedelta(days=3)  # an older passed fix is not made again by itself
-REBUILD_WAITS = 240  # tries, two hours: a whole suite takes about fourteen minutes
 # web/src since 2026-11-20 (the maintainer: Topcoat fixes its own GUI too); the roll-out builds it
 # on the hub host (deploy/fix-overlay/hub-fix-overlay.sh), package files stay out of reach
 # node/ since 2026-12-26 (the maintainer, D155): drafted and tested like the rest, but the overlay
@@ -242,7 +240,8 @@ SAME_FAILURE_STOP = 2
 # (live 2026-12-12, 2.53: "assert 3 == 2", then "assert 2 == 1", one round short of green)
 REPAIR_SAME_FAILURE_STOP = 3
 # red drafts in a row a repair goes on through (fix_repair.py): each round is one small fresh run on
-# the draft and its error, and the same failure twice stops it anyway (SAME_FAILURE_STOP)
+# the draft and its error; it ends sooner when the same failure comes REPAIR_SAME_FAILURE_STOP times
+# or the last two drafts show no headway (failure_print.no_headway)
 REPAIR_ROUNDS = 5
 REPAIR_PROGRAM = "issue_repair"
 HANDBOOK_PROGRAM = "issue_handbook"  # texts of the handbook (handbook_describe.py)
@@ -327,7 +326,8 @@ RUN_BROKEN = {
     74: "the code could not be copied",
     75: "the tests left no exit code (is /tmp full?)",
 }
-STATES_OPEN = ("draft", "applying", "testing", "passed", "queued")
+STATES_OPEN = ("draft", "applying", "testing", "passed", "queued", "waiting")
+WAIT_HOURS = 24  # a click waits for the workshop this long at most
 
 
 class FixError(Exception):
@@ -1254,12 +1254,14 @@ class FixService:
         self.runs: Any = None  # RunService, for the next iteration after a red test (main.py)
         self.bus: Any = None  # EventBus, to tell the inbox (main.py)
         self._locks: dict[str, asyncio.Lock] = {}
+        self._line: dict[uuid.UUID, str] = {}  # clicks waiting for a workshop copy, in order
         self._tasks: set[asyncio.Future[Any]] = set()
         self._following: set[uuid.UUID] = set()  # fixes whose test run is followed now
         self.waker: Any = None  # async (node_id, model) -> number of packets
         self.sleep: Any = asyncio.sleep  # replaceable in tests
         self._rebuilt = False  # Akten A8: stale passed fixes are made again once per process
         self._selftest_lock = asyncio.Lock()
+        self._requeueing = asyncio.Lock()
         self._suite = asyncio.Lock()  # one whole test suite at a time (see _apply)
         self._lending = asyncio.Lock()  # the browser copies the live code (see lent)
 
@@ -1272,8 +1274,8 @@ class FixService:
     async def lent(self) -> AsyncIterator[bool]:
         """The live code in the workshop, for the hub's own reading (handbook_photos.py): ``False``
         when a draft is at work there. It is not ``_lock``: a person who clicks Apply meanwhile
-        would be told that another fix is being applied, and a self-test would be left out. Their
-        work starts and waits until the copy is made (:meth:`_given_back`)."""
+        would stand in line behind it, and a self-test would be left out. Their work starts and
+        waits until the copy is made (:meth:`_given_back`)."""
         if self.at_work():
             yield False
             return
@@ -1332,6 +1334,8 @@ class FixService:
                     not retry_infra or int((fix.tests or {}).get("broken") or 0) > AUTO_RETRIES
                 ):
                     continue
+                if (fix.tests or {}).get("withdrawn"):
+                    continue  # the person took the click back: only a new click starts it
                 try:
                     started = await self._self_apply(fix)
                 except Exception:  # one draft never stops the others
@@ -1375,13 +1379,20 @@ class FixService:
         if why is not None:
             log.info("fix %s: waits for the click: %s", fix.id, why)
             return None
+        if self._busy(LIVE_REPO):  # since the look at the start: waking the node takes minutes
+            return None
         await store.use_mandate(
             fix.user_id,
             mandate.id,
             what=f"applied and tested a draft of issue {issue.number}",
             payload={"fix": str(fix.id), "content_hash": fix.content_hash},
         )
-        return await self.apply(caller, fix.id)
+        try:
+            return await self.apply(caller, fix.id, wait=False)
+        except FixError as exc:
+            if exc.code == "busy":
+                return None  # the end of that work looks again, and asks the scope again
+            raise
 
     # -- rows --
 
@@ -1516,6 +1527,20 @@ class FixService:
             row = await db.get(IssueFix, fix_id)
             if row is None:
                 raise FixError(404, "not_found", "no such fix")
+            for k, v in fields.items():
+                setattr(row, k, v)
+            row.updated_at = _now()
+            await db.commit()
+            await db.refresh(row)
+            return row
+
+    async def _move(self, fix_id: uuid.UUID, before: str, **fields: Any) -> IssueFix | None:
+        """:meth:`_set`, only while the fix is still ``before`` (``None`` otherwise): a click, its
+        withdrawal and its turn may meet, and each has read the row before it writes."""
+        async with self.sessionmaker() as db:
+            row = await db.get(IssueFix, fix_id, with_for_update=True)
+            if row is None or row.state != before:
+                return None
             for k, v in fields.items():
                 setattr(row, k, v)
             row.updated_at = _now()
@@ -1833,9 +1858,16 @@ class FixService:
             raise FixError(502, _fault_of(cap, err), f"{cap}: {message or 'failed'}")
         return res.get("output")
 
-    async def apply(self, caller: Caller, fix_id: uuid.UUID) -> IssueFix:
+    def _busy(self, repo: str) -> bool:
+        """Whether a draft of ``repo`` would have to wait now. Call it inside
+        ``work_repo.working_on(repo)``."""
+        return self._lock.locked() or repo in self._line.values()
+
+    async def apply(self, caller: Caller, fix_id: uuid.UUID, *, wait: bool = True) -> IssueFix:
         """The one click on the whole fix (D103). Refused for an API key and for anyone but an
-        admin; the steps run in the background, the row shows where they are."""
+        admin; the steps run in the background, the row shows where they are. ``wait``: a click
+        stands in line while the workshop is busy. A self-test does not: its scope may be revoked
+        or run out meanwhile, so it is asked again when the workshop is free."""
         if caller.via != "gui" or not caller.admin:
             raise FixError(403, "gui_admin", "only the signed-in admin applies a fix")
         fix = await self.get(caller.user_id, fix_id)
@@ -1844,11 +1876,35 @@ class FixService:
         if content_hash(fix.edits, fix.files) != fix.content_hash:
             await self._set(fix.id, state="refused", error="the fix does not match its hash")
             raise FixError(409, "content_changed", "the fix does not match its hash: not applied")
-        with work_repo.working_on(await self._repo_of(fix)):
-            if self._lock.locked():
-                raise FixError(409, "busy", "another fix is being applied; try again in a minute")
-            fix = await self._set(fix.id, state="applying", decided_by=caller.user_id, error=None)
-            task = asyncio.ensure_future(self._apply(caller, fix))
+        repo = await self._repo_of(fix)
+        with work_repo.working_on(repo):
+            state = "applying"
+            tests = {k: v for k, v in (fix.tests or {}).items() if k != "withdrawn"}
+            if self._busy(repo):
+                if not wait:
+                    raise FixError(409, "busy", "another fix has the workshop")
+                state, tests = "waiting", {**tests, "queued_at": _now().isoformat()}
+            moved = await self._move(
+                fix.id,
+                "draft",
+                state=state,
+                decided_by=caller.user_id,
+                error=None,
+                tests=tests or None,
+            )
+            if moved is None:
+                raise FixError(409, "not_draft", "this fix is no longer a draft")
+            fix = moved
+            self._start(caller, fix, repo)
+        return fix
+
+    def _start(self, caller: Caller, fix: IssueFix, repo: str) -> None:
+        """Apply ``fix`` in the background; a waiting one first stands in line for the workshop
+        (an asyncio lock wakes its waiters first come, first served). Call inside
+        ``work_repo.working_on(repo)``."""
+        if fix.state == "waiting":
+            self._line[fix.id] = repo
+        task = asyncio.ensure_future(self._apply(caller, fix))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
         # another draft may wait for the workshop this one had; one the workshop kept waiting is
@@ -1860,7 +1916,82 @@ class FixService:
                 else self.schedule_self_test(retry_infra=t.exception() is None and t.result())
             )
         )
-        return fix
+
+    def place(self, fix_id: uuid.UUID) -> int | None:
+        """The place of a waiting click in the line of its workshop copy, from 1."""
+        repo = self._line.get(fix_id)
+        if repo is None:
+            return None
+        return [f for f, r in self._line.items() if r == repo].index(fix_id) + 1
+
+    async def withdraw(self, user_id: uuid.UUID, fix_id: uuid.UUID) -> IssueFix:
+        """Take a waiting click back: the draft waits for a new one, also under a self-test
+        scope."""
+        row = await self.get(user_id, fix_id)
+        tests = {**(row.tests or {}), "withdrawn": True}
+        taken = await self._move(fix_id, "waiting", state="draft", tests=tests)
+        if taken is None:
+            now = await self.get(user_id, fix_id)
+            raise FixError(409, "not_waiting", f"this fix is {now.state}")
+        self._line.pop(fix_id, None)
+        return taken
+
+    async def _take_turn(self, caller: Caller, waited: IssueFix) -> bool:
+        """The waiting click's turn has come: what the click covered is checked again, and the fix
+        is "applying" in the same transaction, so a withdrawal comes before it or is refused.
+        ``False`` when the click no longer holds (withdrawn, clicked anew, too old,
+        changed, no admin)."""
+        clicked = (waited.tests or {}).get("queued_at")
+        async with self.sessionmaker() as db:
+            fix = await db.get(IssueFix, waited.id, with_for_update=True)
+            if fix is None or fix.state != "waiting":
+                self._line.pop(waited.id, None)
+                return False
+            if (fix.tests or {}).get("queued_at") != clicked:
+                return False  # a newer click stands in line for it
+            user = await db.get(User, caller.user_id)
+            late = clicked and _now() - datetime.fromisoformat(clicked) > timedelta(
+                hours=WAIT_HOURS
+            )
+            if content_hash(fix.edits, fix.files) != fix.content_hash:
+                fix.state, fix.error = "refused", "the fix does not match its hash"
+            elif user is None or user.role != "admin":
+                fix.state, fix.error = "draft", "only the signed-in admin applies a fix"
+            elif late:
+                fix.state = "draft"
+                fix.error = f"waited more than {WAIT_HOURS} hours for the workshop: click again"
+            else:
+                fix.state = "applying"
+            fix.updated_at = _now()
+            turn = fix.state == "applying"
+            await db.commit()
+        self._line.pop(waited.id, None)  # after the commit: _requeue goes by the row and the line
+        return turn
+
+    async def _requeue(self) -> None:
+        """After a restart the clicks that waited stand in line again, in their order. One pass at
+        a time: each node that connects asks for one."""
+        async with self._requeueing:
+            await self._requeue_waiting()
+
+    async def _requeue_waiting(self) -> None:
+        async with self.sessionmaker() as db:
+            rows = list(await db.scalars(select(IssueFix).where(IssueFix.state == "waiting")))
+        for row in sorted(rows, key=lambda f: str((f.tests or {}).get("queued_at") or "")):
+            if row.id in self._line or row.decided_by is None:
+                continue
+            caller = Caller(row.decided_by, True, "gui")
+            try:
+                await self._dev_node(caller)  # no workshop yet: the next connect asks again
+                repo = await self._repo_of(row)
+                fix = await self.get(row.user_id, row.id)
+            except FixError:
+                continue
+            # as it is now: the person may have taken it back meanwhile
+            if fix.id in self._line or fix.state != "waiting":
+                continue
+            with work_repo.working_on(repo):
+                self._start(caller, fix, repo)
 
     async def _apply(self, caller: Caller, fix: IssueFix) -> bool:
         """Whether the workshop judged the draft (it does not wait for the workshop)."""
@@ -1870,6 +2001,15 @@ class FixService:
         # up to 17 minutes behind another issue's seven-minute suite). One suite at a time
         # (``_suite``): the test machine's memory holds the house model and one suite.
         async with self._lock:
+            if fix.state == "waiting":
+                try:
+                    turn = await self._take_turn(caller, fix)
+                except Exception:  # the database is away: the next connect queues the click again
+                    log.exception("fix %s: its turn could not be taken", fix.id)
+                    self._line.pop(fix.id, None)
+                    turn = False
+                if not turn:
+                    return False
             await self._given_back()
             started = await self._guarded(caller, fix.id, self._apply_steps(caller, fix))
         if not started:
@@ -2335,7 +2475,9 @@ class FixService:
 
     async def next_draft(self, fix: IssueFix, why: str) -> None:
         """The next draft of a failed fix, with what went wrong and the last version at the place
-        that failed. None when the same failure came twice in a row (failure_print.py) or the
+        that failed. None when the same failure came twice in a row (failure_print.py), when a
+        repair made no headway (two drafts the same, or refused for the same reason), when no model
+        answered two repair rounds in a row (one such round is not counted), or when the
         issue's drafts already failed AUTO_RETRIES times in a row (a failed draft the person
         discarded ends the row): then the person decides, told by an inbox item."""
         if self.runs is None:
@@ -2364,6 +2506,11 @@ class FixService:
                 # fresh run on another model from getting a single repair); a draft the hub set
                 # aside unapplied (a newer one came) stays transparent
                 break
+        if len(failed) > 1 and all(failure_print.unanswered(f) for f in failed[:2]):
+            await self._blocked(fix, f"no model answered two repair rounds in a row: {why[:400]}")
+            return
+        # a round no model answered is no draft: it gets another round and is not counted
+        failed = failure_print.judged(failed)
         prints = [failure_print.of_fix(f) for f in failed]
         same = failure_print.repeats(prints)
         # a whole red draft is repaired round by round from its code and its error, a fresh
@@ -2371,6 +2518,9 @@ class FixService:
         repair, tried = await self._repair_row(fix, failed)
         if same >= (REPAIR_SAME_FAILURE_STOP if repair else SAME_FAILURE_STOP):
             await self._blocked(fix, f"the same failure {same} times in a row: {prints[0]}")
+            return
+        if repair and (stuck := failure_print.no_headway(tried)):
+            await self._blocked(fix, stuck)
             return
         if len(tried) > (REPAIR_ROUNDS if repair else AUTO_RETRIES):
             await self._blocked(fix, f"{len(tried)} drafts failed in a row")
@@ -2562,6 +2712,7 @@ class FixService:
         await self._tidy_after_restart()  # may take a while: the rows are read after it
         async with self.sessionmaker() as db:
             rows = list(await db.scalars(select(IssueFix).where(IssueFix.state == "testing")))
+        await self._requeue()  # the clicks first, then what a scope covers
         self.schedule_self_test(retry_infra=True)  # a draft may have waited for the dev node
         for fix in rows:
             job = str((fix.tests or {}).get("job_id") or "")
@@ -2626,9 +2777,10 @@ class FixService:
             if copy is None:
                 continue
             made += 1
-            await self._apply_when_free(
-                Caller(copy.decided_by or copy.user_id, True, "gui"), copy.id
-            )
+            try:  # it stands in line when the workshop is busy
+                await self.apply(Caller(copy.decided_by or copy.user_id, True, "gui"), copy.id)
+            except FixError as exc:
+                log.info("fix %s: not applied: %s", copy.id, exc)
         return made
 
     async def _remake(self, fix: IssueFix) -> IssueFix | None:
@@ -2657,7 +2809,7 @@ class FixService:
         refusal = base_refusal(build_info.BUILD, fix.base_commit or "", f"fix-{issue.number}")
         if refusal is None or refusal[0] != "base_changed":
             return None
-        busy = ("draft", "applying", "testing", "queued", "live")
+        busy = ("draft", "applying", "testing", "queued", "waiting", "live")
         if any(o.state in busy or (o.state == "passed" and o.created_at > fix.created_at)
                for o in others):  # fmt: skip
             return None
@@ -2673,19 +2825,6 @@ class FixService:
         )
         log.info("fix %s: made again as %s on the running build", fix.id, copy.id)
         return copy
-
-    async def _apply_when_free(self, caller: Caller, fix_id: uuid.UUID) -> None:
-        """Apply a draft as soon as the workshop takes it (one apply at a time)."""
-        for _ in range(REBUILD_WAITS):
-            try:
-                await self.apply(caller, fix_id)
-                return
-            except FixError as exc:
-                if exc.code != "busy":
-                    log.info("fix %s: not applied: %s", fix_id, exc)
-                    return
-            await self.sleep(REBUILD_POLL)
-        log.info("fix %s: the workshop stayed busy; the draft waits for a click", fix_id)
 
     # -- roll-out (D104) --
 

@@ -8,7 +8,6 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI
-from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 
 from topcoat_hub import (
@@ -92,6 +91,7 @@ from topcoat_hub.devrepos import DevRepoStore
 from topcoat_hub.embedding import AutoEmbedder, make_embedder
 from topcoat_hub.gateway import Gateway, drain_background, spawn
 from topcoat_hub.github_access import GitHubService
+from topcoat_hub.gui_files import GuiFiles
 from topcoat_hub.handbook_photos import HandbookPhotos
 from topcoat_hub.handover import HandoverService
 from topcoat_hub.identity import IdentityService
@@ -766,7 +766,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(knowledge_api.router)
     app.include_router(v1.router)
     if settings.web_dist.is_dir():
-        app.mount("/", StaticFiles(directory=settings.web_dist, html=True), name="web")
+        app.mount("/", GuiFiles(directory=settings.web_dist, html=True), name="web")
     return app
 
 
