@@ -8,11 +8,12 @@ person's click "Plan umsetzen"), it is carried out step by step (fix_steps.py).
 A round: the lead (``investigate_round``, one model call that reads no code itself) sees the
 problem and everything found so far and either asks up to three questions - each answered by a
 fresh agent run in Development (``probe_dev``, reads the live code) or Verwaltung
-(``probe_admin``, the running system) - or writes the report with its plan. The hub holds the
-plan against the live code (fix_steps.plan_problems); a plan that does not fit goes back to the
-lead as the next round, not to the person. The rounds end at :data:`MAX_ROUNDS`; the last one is
-told to write the report. The lead's context stays free of the reading: it gets answers, not the
-runs' tool calls."""
+(``probe_admin``, the running system) or Research (``probe_research``, how a technique is done; it
+gets the question alone and its answer goes with the plan to the steps) - or writes the report with
+its plan. The hub holds the plan against the live code (fix_steps.plan_problems); a plan that does
+not fit goes back to the lead as the next round, not to the person. The rounds end at
+:data:`MAX_ROUNDS`; the last one is told to write the report. The lead's context stays free of the
+reading: it gets answers, not the runs' tool calls."""
 
 import asyncio
 import difflib
@@ -33,6 +34,7 @@ from topcoat_hub.fix_steps import (
     settle_test,
     settled_into,
     tests_out_of_steps,
+    web_text,
 )
 from topcoat_hub.issue_fixes import _json_object
 
@@ -86,6 +88,7 @@ RESEARCH_CHARS = 3000  # of the looked-up examples, carried with the plan to its
 # what an ask answers when it found no free place for the program (A2-03): not an answer, the
 # question waits for the next round instead of standing in the findings as "(keine Antwort)"
 NO_PLACE = "\x00no_place"
+RUN_FAILED = "(the run of "  # how the answer of a program run that failed begins
 WHO = {"dev": "Dev", "admin": "Verwaltung", "research": "Recherche", "try": "Versuch"}
 TRY_HINT = (
     '\nTRIES ARE ALLOWED (the person\'s probe mandate): a question with "to": "try" names a '
@@ -772,6 +775,19 @@ def keep_true(report: dict[str, Any], raw: dict[str, Any]) -> None:
         test["do"] = do.rstrip() + head + "; ".join(new)
 
 
+def research_text(answers: list[str]) -> str:
+    """What Research answered, for the steps: every answer gets the same share of the room, so a
+    long first one does not push out the others; what a short one leaves goes to the longer."""
+    room, share = RESEARCH_CHARS, 0
+    for i, length in enumerate(sorted(map(len, answers))):
+        share = room // (len(answers) - i)
+        if length > share:
+            break
+        room -= length
+    cut = "\n[...]"
+    return "\n\n".join(a if len(a) <= share else a[: share - len(cut)] + cut for a in answers)
+
+
 async def investigate(
     ask: Ask,
     read: Read,
@@ -1049,9 +1065,11 @@ async def investigate(
                 waiting.append((to, text, n))  # not asked: no place; the next round asks it
                 out.log.append(f"Runde {rnd}, {WHO[to]}: nicht gefragt, kein freier Platz")
                 continue
+            if to == "research":  # it stands in the planner's prompt too
+                reply = web_text(reply)
             reply = reply.strip() or "(keine Antwort)"
             findings.append(f"## Runde {rnd}, {WHO[to]}: {text}\n{reply[:ANSWER_CHARS]}")
-            if to == "research" and reply != "(keine Antwort)":
+            if to == "research" and reply != "(keine Antwort)" and not reply.startswith(RUN_FAILED):
                 researched.append(f"{text}\n{reply}")
             out.log.append(f"Runde {rnd}, {WHO[to]} ({who or '?'}): {text[:200]}")
             out.answers.append(
@@ -1077,7 +1095,7 @@ async def investigate(
     if out.plan is None:
         out.outcome = "plan_refused"
     elif researched:  # the steps are written by a model that never saw the findings
-        out.plan = {**out.plan, "research": "\n\n".join(researched)[:RESEARCH_CHARS]}
+        out.plan = {**out.plan, "research": research_text(researched)}
     out.text = report_text(report, out.plan, [] if out.plan else problems)
     out.title = " ".join(str(report.get("title") or "").split())
     out.checks = [str(c) for c in report.get("checks") or [] if isinstance(c, str) and c.strip()]

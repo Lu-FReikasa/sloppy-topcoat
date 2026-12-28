@@ -66,8 +66,10 @@ goes to Claude.
 
 - A **lead** model reads the issue, the wiki paragraphs that name what the issue names, and everything found so far.
   Each round it either asks up to three questions or writes the report.
-- Each question is answered by a fresh **probe** run (`probe_dev` reads the code, `probe_admin` the machines), with its
-  own few tool calls. A question close to one asked before is not sent again. The lead may also ask for a **try**: a
+- Each question is answered by a fresh **probe** run (`probe_dev` reads the code, `probe_admin` the machines,
+  `probe_research` looks up on the web how a technique is done), with its own few tool calls. The research run gets the
+  question alone, not the issue, and files no report; its answer (3000 characters for all of them) goes with the plan to
+  the steps, marked as data. A question close to one asked before is not sent again. The lead may also ask for a **try**: a
   small test under the probe mandate that shows the bug.
 - At most `MAX_ROUNDS` (6) rounds. The report says either **already solved** (with the places in the live code), a
   **plan** (`plan_v2`: per step a symbol, where, what is near and which steps it needs), a **diagnosis** or a
