@@ -1186,7 +1186,8 @@ ISSUE_STEPS: dict[str, Any] = {
                 "that failed before keeps its edits: plan only what repairs it. Paths lie under "
                 "hub/, proto/, docs/, web/src/ "
                 "(the GUI; its test is web/src/<dir>/<name>.test.tsx) or node/ (the Go agent; "
-                "its test is node/<dir>/<name>_test.go). The test file must be "
+                "its test is node/<dir>/<name>_test.go, and a change of node/ only is never "
+                "tested by a Python test). The test file must be "
                 "NEW (not one of the files read)."
             ),
             "out": "draft",
@@ -1371,7 +1372,8 @@ INVESTIGATE_ROUND: dict[str, Any] = {
                 'of the file, "new" names code that does not exist yet, placed after "near"). '
                 "Paths lie under hub/, proto/, docs/, web/src/ (the "
                 "GUI; then the test is web/src/<dir>/<name>.test.tsx) or node/ (the Go agent; "
-                "then the test is node/<dir>/<name>_test.go); the test file is new."
+                "then the test is node/<dir>/<name>_test.go, and a change of node/ only is "
+                "never tested by a Python test); the test file is new."
             ),
             "out": "draft",
         },

@@ -108,6 +108,24 @@ export function colours(c: Palette): string {
 .trusted .badge-guide-stopped {
   color: ${c.warn};
 }
+.trusted .fix-passed,
+.trusted .fix-live {
+  color: ${c.ok};
+}
+.trusted .fix-applying,
+.trusted .fix-testing {
+  color: ${c.accent};
+}
+.trusted .fix-failed,
+.trusted .fix-refused,
+.trusted .fix-rolled_back {
+  color: ${c.warn};
+}
+.trusted .fix-draft,
+.trusted .fix-queued,
+.trusted .fix-discarded {
+  color: ${c.muted};
+}
 .trusted .guide-step[aria-current="step"] {
   border-left: 3px solid ${c.accent};
 }
@@ -496,6 +514,29 @@ export const TRUSTED_CSS = `
     grid-template-columns: 1fr;
     gap: 0;
   }
+}
+/* the files a fix touches, one below the other */
+.trusted .fix-files {
+  margin: 0.4rem 0;
+  padding: 0;
+  list-style: none;
+}
+/* a row of a fix history: its buttons stand beside the folded output, below it once it is open */
+.trusted .fix-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+.trusted .fix-foot > details {
+  flex: 1 1 6rem;
+  min-width: 0;
+}
+.trusted .fix-foot > details[open] {
+  flex-basis: 100%;
+}
+.trusted .fix-foot > .dialog-actions {
+  margin: 0 0 0 auto;
 }
 /* the grants of a project agent: what, and how far */
 .trusted table.grants {

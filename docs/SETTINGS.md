@@ -112,6 +112,7 @@ says otherwise.
 | `TOPCOAT_RETENTION_TOOL_CALLS_DAYS` | `int` | `365` |  |
 | `TOPCOAT_RETENTION_NODE_BENCHMARKS_DAYS` | `int` | `365` | node benchmark history (pp/tg per run): the newest one with a speed per node and model always stays, it is what the gateway estimates with (#607) |
 | `TOPCOAT_RETENTION_LAB_DIGESTS_DAYS` | `int` | `30` | the person's lab digests (D133): their findings that led to a proposal live on in it |
+| `TOPCOAT_RETENTION_BLOCK_STEPS_DAYS` | `int` | `30` | what each step of a block program asked its model and got back (block_steps.py) |
 | `TOPCOAT_RETENTION_TICK_SECONDS` | `float` | `21600` |  |
 | `TOPCOAT_INVENTORY_INTERVAL_SECONDS` | `float` | `300` | The inventory of what runs on the nodes (E3-10): how often each connected node is read (0 = only on demand), how long a container or service that vanished stays listed as gone. A look older than three intervals is shown as stale, never as current. |
 | `TOPCOAT_INVENTORY_GONE_DAYS` | `int` | `14` |  |

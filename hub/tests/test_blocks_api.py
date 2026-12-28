@@ -6,8 +6,9 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, text
 
-from tests.conftest import AUTH
+from tests.conftest import AUTH, TEST_DB_URL
 from tests.fakenode import online_node
 
 PROGRAM: dict[str, Any] = {
@@ -83,6 +84,15 @@ def test_a_program_runs_on_the_pool_and_revises_until_the_check_is_satisfied(
     assert events[0] == "step" and events[-1] == "run"
     # a stranger cannot read the run
     assert client.get(f"/api/blocks/runs/{view['id']}").status_code in (401, 403)
+    # every model call left its record under the run's own id (block_steps.py)
+    with create_engine(TEST_DB_URL).connect() as db:
+        rows = db.execute(
+            text("SELECT program, answer FROM block_steps WHERE run_id = :r ORDER BY id"),
+            {"r": view["id"]},
+        ).all()
+    assert {r.program for r in rows} == {"write_and_check"}
+    # written, checked, revised, checked again
+    assert [r.answer for r in rows[::2]] == ["first version", "second version"] and len(rows) == 4
 
 
 def test_a_bad_program_or_name_is_refused(client: TestClient) -> None:

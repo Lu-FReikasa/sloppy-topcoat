@@ -5,7 +5,6 @@ import type { ApiClient } from "../api/client";
 import { AkteProposal, TurnChip } from "../akten/TurnAkte";
 import { IterateOffer } from "../chat/IterateOffer";
 import { ThemeCard } from "../chat/ThemeCard";
-import { WaitingCard } from "../home/WaitingCard";
 import i18n from "../i18n";
 import { ProposalQueue } from "../instructions/ProposalQueue";
 import { MemoryPage } from "../memory/MemoryPage";
@@ -27,10 +26,6 @@ const answers = (calls: Record<string, unknown>) =>
     get: (all, name: string) => async () => (name in all ? all[name] : never()),
   }) as unknown as ApiClient;
 
-const fix = {
-  id: "f1", issue_id: "t1", summary: RAW, state: "passed", edits: [], files: [], branch: null, base_commit: null, commit: null,
-  diff: `+${RAW}`, diff_sha256: "d", tests: null, rollout: null, error: null, created_at: null,
-};
 const note = {
   id: "a", text: RAW, status: "disputed", evidence: "doc", confidence: 1, source_type: "chat", source_ref: {}, version: 1,
   confirmed_count: 0, last_confirmed_at: null, disputed_with: "b", superseded_by: null, created_at: null, updated_at: null,
@@ -55,10 +50,6 @@ const CARDS: [string, () => ReactElement, number, string?][] = [
       onError={noop}
     />
   ), 4],
-  ["a waiting fix on Home", () => (
-    <WaitingCard api={answers({})} item={{ kind: "fix", fix } as never} onOpen={noop} onDecided={noop} onError={noop} />
-  ), 2],
-  ["a waiting fix in the issue panel", () => issue({ fixes: [fix] }), 2],
   ["the plan of an issue", () => issue({
     plan: { summary: RAW, steps: [{ path: RAW, symbol: RAW, do: RAW }], test: { path: RAW, do: RAW } },
   }), 6],

@@ -218,6 +218,8 @@ SECURITY_CORE = (
     "web/src/project/AktenScopeCard.tsx",
     "web/src/project/AppBadge.tsx",
     "web/src/project/ChangeSetCard.tsx",
+    "web/src/project/FixHistoryRow.tsx",
+    "web/src/project/fixHistory.ts",
     "web/src/project/IssueScopeCards.tsx",
     "web/src/project/MessageCards.tsx",
     "web/src/project/PurgeForm.tsx",
@@ -225,6 +227,8 @@ SECURITY_CORE = (
     "web/src/project/singleChange.ts",
     "web/src/project/WorkshopScopeCard.tsx",
     "web/src/chat/BatchCard.tsx",
+    "web/src/home/FixCard.tsx",
+    "web/src/home/fixDiff.ts",
     # a release is signed in the browser (D80)
     "web/src/releases/ReleasesPage.tsx",
     "web/src/releases/sign.ts",
