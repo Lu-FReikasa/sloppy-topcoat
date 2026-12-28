@@ -3398,8 +3398,9 @@
       "open": "Aktionen der Akte"
     },
     "side": {
-      "back": "← Zurück zum Baum",
-      "close": "Details schließen"
+      "back": "‹ {{name}}",
+      "previous": "Vorheriger Eintrag",
+      "next": "Nächster Eintrag"
     },
     "run": {
       "legend": "Ausführung",

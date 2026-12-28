@@ -137,6 +137,7 @@ export function NodeDetail({
 
   return (
     <div className="project-detail" aria-label={t("project.detail")}>
+      <div className="project-detail-main">
       <h3>
         <span className="project-number">{node.number}</span> {node.title}
         <AppBadge application={node.application} mode={node.mode} />
@@ -403,6 +404,8 @@ export function NodeDetail({
         />
       )}
 
+      </div>
+      <div className="project-detail-more">
       {iterTask && (
         <IterationPanel
           api={api}
@@ -497,6 +500,7 @@ export function NodeDetail({
         onChanged={onChanged}
         onError={onError}
       />
+      </div>
     </div>
   );
 }

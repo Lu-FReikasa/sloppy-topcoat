@@ -1,7 +1,7 @@
 // The person's switch for the planning functions of the Akten page, the list as the default view and
 // the system's project for what is not assigned yet.
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import type { ApiClient } from "../api/client";
 import i18n from "../i18n";
 import { fakeApi, node, project } from "../test/projectFixtures";
@@ -178,16 +178,13 @@ describe("the views of an Akte", () => {
     expect(await screen.findByRole("list", { name: "Tree" })).toBeTruthy();
   });
 
-  it("brings the clicked card into sight and gives it the focus back when its panel closes", async () => {
+  it("gives the clicked card the focus back when its entry closes", async () => {
     await openProject(false);
-    const seen = vi.fn();
-    Element.prototype.scrollIntoView = seen;
     fireEvent.click(screen.getByRole("button", { name: "Board" }));
     const card = screen.getByRole("button", { name: /Write plan/ });
     fireEvent.click(card);
     await titleField();
-    expect(seen.mock.contexts).toContain(card.closest(".project-card"));
-    fireEvent.click(screen.getByRole("button", { name: "Close the details" }));
+    fireEvent.click(screen.getByRole("button", { name: "‹ Topcoat" }));
     expect(document.activeElement).toBe(card);
   });
 });

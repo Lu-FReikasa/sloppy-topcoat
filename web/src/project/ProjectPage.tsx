@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, type ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
@@ -16,7 +16,8 @@ import { TodayView } from "./TodayView";
 import { browserZone, formatDue } from "./time";
 import type { ProjectNode, ProjectTaskStatus } from "./types";
 import "./project.css";
-import { useScrollportHeight } from "./scrollport";
+import { EntryHead } from "./EntryHead";
+import { scrollParent } from "./scrollport";
 import { useProjectDetail } from "./useProjectDetail";
 import {
   WAITING,
@@ -231,14 +232,17 @@ export function ProjectPage({
     </>
   );
 
-  // the open node shows beside the tree; in a narrow window (CSS container query) it covers the
-  // tree, so the focus moves into the panel; closing it gives the focus back to the node's row
+  // the open node takes the place of the list (lu, 2026-12-28): the tree and the Akten are hidden,
+  // the focus moves into the entry, and going back gives back the row and the scroll position
   const sideNode = current && tab === "tree" && !showScope ? node : null;
   const sideRef = useRef<HTMLElement>(null);
   const treeRef = useRef<HTMLElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const returnTo = useRef<string | null>(null);
-  useScrollportHeight(rootRef, "--project-view-h", !!sideNode);
+  const scrolled = useRef(0);
+  const rememberScroll = () => {
+    scrolled.current = scrollParent(rootRef.current)?.scrollTop ?? 0;
+  };
   const sideId = sideNode?.id;
   // a save's outcome belongs to the visit: another node, or this one opened again, starts clean
   const [noticeVisit, setNoticeVisit] = useState(nodeId);
@@ -254,21 +258,30 @@ export function ProjectPage({
       const row = [
         ...treeRef.current.querySelectorAll<HTMLElement>("[data-node-id]"),
       ].find((el) => el.dataset.nodeId === id);
-      (row ?? treeRef.current).focus();
+      (row ?? treeRef.current).focus({ preventScroll: true });
+      const port = scrollParent(rootRef.current);
+      if (port) port.scrollTop = scrolled.current;
       return;
     }
-    const side = sideRef.current;
-    if (!side || !treeRef.current) return;
-    if (getComputedStyle(treeRef.current).display === "none") {
-      // covering the tree: show the panel from its top (the back button), not from where the row was
-      side.scrollIntoView?.({ block: "start" });
-      side.focus({ preventScroll: true });
-    } else side.scrollIntoView?.({ block: "nearest" });
+    sideRef.current?.scrollIntoView?.({ block: "start" });
+    sideRef.current?.focus({ preventScroll: true });
   }, [sideId]);
   const closeSide = () => {
     returnTo.current = nodeId;
     setNodeId(null);
   };
+
+  // Escape goes back, unless a field or a menu has the key
+  const escape = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.key !== "Escape" || e.defaultPrevented) return;
+    if ((e.target as HTMLElement).closest("input,textarea,select,[role=dialog]")) return;
+    e.preventDefault();
+    closeSide();
+  };
+  // previous and next walk the entries in the order the person came from
+  const order = (
+    tree.layout === "list" ? tree.listRows.map((r) => r.node) : tree.tasks
+  ).map((n) => n.id);
 
   // A task's run (project_runs.py): start it, approve a batch of the open tasks; the tree keeps
   // the page current while a run is in progress.
@@ -418,6 +431,8 @@ export function ProjectPage({
         aria-label={t("project.tree")}
         tabIndex={-1}
         ref={treeRef}
+        onClickCapture={rememberScroll}
+        onKeyDownCapture={rememberScroll}
       >
         {selected === TEMPLATES && planning ? (
           <>
@@ -546,7 +561,7 @@ export function ProjectPage({
             planning={planning}
             isAdmin={isAdmin}
             zone={zone}
-            notices={notices}
+            notices={sideNode ? null : notices}
             write={write}
             complete={complete}
             setStatus={setStatus}
@@ -564,25 +579,17 @@ export function ProjectPage({
           aria-label={t("project.detail")}
           tabIndex={-1}
           ref={sideRef}
+          onKeyDown={escape}
         >
-          <div className="project-side-bar">
-            <button
-              type="button"
-              className="project-side-back"
-              onClick={closeSide}
-            >
-              {t("project.side.back")}
-            </button>
-            <button
-              type="button"
-              className="project-side-close"
-              aria-label={t("project.side.close")}
-              title={t("project.side.close")}
-              onClick={closeSide}
-            >
-              ×
-            </button>
-          </div>
+          <EntryHead
+            node={sideNode}
+            nodes={nodes}
+            akte={projectName(current!, t)}
+            order={order}
+            onBack={closeSide}
+            onOpen={setNodeId}
+          />
+          {notices}
           <NodeDetail
             key={sideNode.id}
             api={api}

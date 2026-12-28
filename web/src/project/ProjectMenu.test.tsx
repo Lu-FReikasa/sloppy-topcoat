@@ -122,9 +122,10 @@ describe("the open node as a side panel (#179)", () => {
     vi.restoreAllMocks();
   });
 
-  it("shows the node beside the tree, not inside it, and closes it again", async () => {
+  it("opens the node in place of the list, and Back or Escape bring the list again", async () => {
     const task = node({ id: "t1", title: "Plan", number: "1" });
-    const api = fakeApi({ project: project(), nodes: [task] });
+    const next = node({ id: "t2", title: "Check", number: "2" });
+    const api = fakeApi({ project: project(), nodes: [task, next] });
     render(<ProjectPage api={api as unknown as ApiClient} />);
     // the name patterns match a row's accessible name, which holds more than the title
     // ("1 ▸ Plan Task" matches /Plan/, "Topcoat Active" matches /Topcoat/)
@@ -134,18 +135,20 @@ describe("the open node as a side panel (#179)", () => {
     const tree = screen.getByRole("region", { name: "Tree" });
     expect(within(side).getByRole("heading", { name: /Plan/ })).toBeTruthy();
     expect(tree.contains(side)).toBe(false);
+    // the style sheet hides the tree and the Akten by this class
     expect(side.closest(".project")?.classList.contains("has-side")).toBe(true);
-    // the back button (narrow windows) and the close button (wide ones) both close it
-    fireEvent.click(
-      within(side).getByRole("button", { name: "← Back to the tree" }),
-    );
+    fireEvent.click(within(side).getByRole("button", { name: "Next entry" }));
+    expect(within(side).getByRole("heading", { name: /Check/ })).toBeTruthy();
+    fireEvent.click(within(side).getByRole("button", { name: "Previous entry" }));
+    // Escape in a field stays with the field
+    fireEvent.keyDown(within(side).getByLabelText("Title"), { key: "Escape" });
+    expect(screen.getByRole("complementary", { name: "Details" })).toBeTruthy();
+    fireEvent.keyDown(side, { key: "Escape" });
     expect(screen.queryByRole("complementary", { name: "Details" })).toBeNull();
     // the focus goes back to the node's row, not to the page
     expect((document.activeElement as HTMLElement).dataset.nodeId).toBe("t1");
     fireEvent.click(screen.getByRole("button", { name: /Plan/ }));
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Close the details" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "‹ Topcoat" }));
     expect(screen.queryByRole("complementary", { name: "Details" })).toBeNull();
   });
 

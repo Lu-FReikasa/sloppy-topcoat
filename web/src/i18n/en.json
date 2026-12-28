@@ -3398,8 +3398,9 @@
       "open": "Case actions"
     },
     "side": {
-      "back": "← Back to the tree",
-      "close": "Close the details"
+      "back": "‹ {{name}}",
+      "previous": "Previous entry",
+      "next": "Next entry"
     },
     "run": {
       "legend": "Run",
