@@ -87,6 +87,10 @@ SYMBOL_SHOWN = 160  # a longer symbol is shown around its head only
 # a step that added a function saw only the file's end, never the helpers and the sibling it was to
 # copy, and invented a type for them.
 WHOLE_FILE_CHARS = 14_000
+# What a step's texts may add up to with the whole file in them. The prompt of a longer one is cut
+# in its middle to fit a model loaded with 16k tokens (blocks/prompt_budget.py), and the step's own
+# order stands there. The room beside it: the program's fixed words and the reason of a refusal.
+STEP_CHARS = 26_500
 MAX_SYMBOL_LINES = 80  # a symbol written anew whole (REPLACE SYMBOL) is at most this long
 
 
@@ -815,12 +819,9 @@ def settled_into(raw_steps: Any, plan: Plan) -> None:
 
 
 def code_at(text: str, step: Step, written: list[str]) -> str:
-    """The code a step is shown: a small file whole, else a symbol's whole body and
-    :data:`SYMBOL_AROUND` lines (its head when it is long), the end of the file, or the lines
-    around the anchor."""
+    """The code at a step's place: a symbol's whole body and :data:`SYMBOL_AROUND` lines (its head
+    when it is long), the end of the file, else the lines around the anchor."""
     lines = text.splitlines()
-    if len(text) <= WHOLE_FILE_CHARS:
-        return f"(lines 1-{len(lines)}, the whole file)\n" + "\n".join(lines)
     if step.symbol:
         found, _ = code_symbols.find(step.path, text, step.symbol)
         if len(found) == 1:
@@ -832,6 +833,15 @@ def code_at(text: str, step: Step, written: list[str]) -> str:
     if step.where == "end" and not step.symbol:
         return excerpt(text, max(len(lines) - 1, 0), around=AROUND // 2)
     return excerpt(text, place_of(text, step, written))
+
+
+def whole_file(text: str, room: int) -> str | None:
+    """A small file whole, for the step that changes it; ``None`` when it is longer than
+    :data:`WHOLE_FILE_CHARS` or than ``room``, the characters the step's other texts leave."""
+    if len(text) > min(WHOLE_FILE_CHARS, room):
+        return None
+    lines = text.splitlines()
+    return f"(lines 1-{len(lines)}, the whole file)\n" + "\n".join(lines)
 
 
 def step_line(text: str, step: Step, written: list[str]) -> int | None:
@@ -1572,7 +1582,8 @@ async def run_steps(
             else code_at(text, step, written.get(step.path, []))
         )
         # what the code may use, as it stands (interfaces.py, live 2026-12-12: invented
-        # attributes and constructors were most of the red rounds)
+        # attributes and constructors were most of the red rounds). Its names are those of the
+        # step's own place: a whole file's imports would take all its room
         try:
             sheet = await interfaces.sheet(
                 step.path,
@@ -1589,13 +1600,18 @@ async def run_steps(
             rules = await interfaces.house_rules(step.path, read)
         except Exception:  # house rules are help, never a reason to stop
             rules = ""
+        order = f"Step {step.n} of {total}: {step.path}, {where_text(step)}\n{step.do}"
+        done = done_text()
+        if step.where != "file":
+            beside = sum(map(len, (task, overview, order, done, sheet, rules)))
+            code = whole_file(text, STEP_CHARS - beside) or code
         inputs = {
             "task": task,
             "plan": overview,
-            "step": f"Step {step.n} of {total}: {step.path}, {where_text(step)}\n{step.do}",
+            "step": order,
             "code": f"### {step.path} {code}"
             + "".join(f"\n\n{part}" for part in (sheet, rules) if part),
-            "done": done_text(),
+            "done": done,
             "hint": "",
         }
         first = len(out.edits) + 1

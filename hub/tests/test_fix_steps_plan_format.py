@@ -3,9 +3,12 @@
 that is the end of exactly one symbol's name (#239)."""
 
 import json
+from pathlib import Path
 from typing import Any
 
 from topcoat_hub import fix_steps as fs
+from topcoat_hub.blocks import prompt_budget
+from topcoat_hub.blocks.builtin import FIX_STEP
 
 PATH = "hub/src/topcoat_hub/x.py"
 CODE = (
@@ -268,10 +271,68 @@ def test_the_usual_ways_to_say_that_a_step_adds_a_name() -> None:
         assert (problems == []) is made, do
 
 
-def test_a_small_file_is_shown_whole_to_its_step() -> None:
+async def first_step(code: str, step: dict[str, Any], question: str = "Q") -> dict[str, str]:
+    """What the run of a plan's first step is given; the hub modules it names are the real ones."""
+    given: list[dict[str, str]] = []
+
+    async def ask(name: str, inputs: dict[str, str]) -> tuple[str, str]:
+        given.append(inputs)
+        return "no edit", "m"
+
+    async def read(paths: list[str]) -> dict[str, str | None]:
+        real = {p: Path(fs.__file__).parents[3] / p for p in paths if p != PATH}
+        return {PATH: code} | {
+            p: f.read_text(encoding="utf-8") if f.is_file() else None for p, f in real.items()
+        }
+
+    await fs.run_steps(ask, read, question, plan(step), "p")
+    return given[0]
+
+
+HELPER = "def helper():\n    return 1\n\n\n"
+LAST = "def last():\n    return 2\n"
+
+
+async def test_a_small_file_is_shown_whole_to_its_step() -> None:
     """Live 2026-12-27: a step that added a function saw only the end of the file."""
-    text = "def helper():\n    pass\n" + "\n" * 200 + "def last():\n    pass\n"
-    step = fs.Step(1, "web/src/a.ts", "", "add a scene", [], where="end")
-    assert "def helper" in fs.code_at(text, step, [])
-    long = text + "# x\n" * fs.WHOLE_FILE_CHARS
-    assert "def helper" not in fs.code_at(long, step, [])
+    small = HELPER + "# filler\n" * 200 + LAST
+    end = {"where": "end", "do": "add a scene"}
+    given = await first_step(small, end)
+    assert "the whole file" in given["code"] and "def helper" in given["code"]
+    long = await first_step(HELPER + "# filler\n" * fs.WHOLE_FILE_CHARS + LAST, end)
+    assert "def helper" not in long["code"] and "def last" in long["code"]
+
+
+async def test_a_whole_file_never_costs_the_step_its_order() -> None:
+    """The prompt of a step is cut in its middle, where the order stands, when it does not fit
+    a model loaded with 16k tokens: then the step sees its own place only."""
+    block = FIX_STEP["stack"][0]
+    fixed = len(block["system"]) + len(block["prompt"])
+    refusal = 3200  # the reason of a refused first answer, at most
+    room = prompt_budget.budget_chars(16384, block["max_tokens"])
+    assert fixed + refusal + fs.STEP_CHARS <= room
+    code = HELPER + "# filler\n" * 1500 + LAST
+    step = {"symbol": "last", "do": "change it"}
+    assert "the whole file" in (await first_step(code, step))["code"]
+    monster = {"symbol": "last", "do": "change it " * 1200}
+    given = await first_step(code, monster, "task " * 2000)
+    assert "def last" in given["code"] and "def helper" not in given["code"]
+
+
+async def test_a_whole_file_keeps_the_interfaces_of_the_steps_place() -> None:
+    """The sheet has room for twelve names: those the step's place uses, not the first twelve
+    imports of the file."""
+    names = [
+        "Artifact", "Conversation", "Device", "Message", "ProjectNode", "Project", "Run",
+        "Session", "Task", "ToolCall", "TraceEvent", "UiPref", "Watch",
+    ]  # fmt: skip
+    code = (
+        "".join(f"from topcoat_hub.models import {n}\n" for n in names)
+        + "from topcoat_hub.interfaces import module_path\n\n\n"
+        + HELPER
+        + "# filler\n" * 200
+        + "def last(name):\n    return module_path(name)\n"
+    )
+    given = await first_step(code, {"symbol": "last", "do": "strip the name"})
+    assert "the whole file" in given["code"]
+    assert "### module_path (hub/src/topcoat_hub/interfaces.py)" in given["code"]

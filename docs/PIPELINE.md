@@ -92,7 +92,8 @@ every draft. A red one is not repaired by itself: it goes to the person.
 ## Plan umsetzen (`fix_steps.py`)
 
 One fresh `fix_step` run per step of the plan. Each sees the code at its place as the steps before left it (their
-edits applied to the live text), the plan and their diffs. Its edits are checked on that state; a refused step runs
+edits applied to the live text; a file of up to 14 000 characters whole, when the step's other texts leave room for
+it on a model loaded with 16k tokens), the plan and their diffs. Its edits are checked on that state; a refused step runs
 once more with the reason and the real lines. All edits together (at most 30, 300 000 characters) are the **draft**,
 which the hub checks against the live code like any other.
 
