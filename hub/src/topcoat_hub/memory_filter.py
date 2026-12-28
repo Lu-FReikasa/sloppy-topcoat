@@ -820,6 +820,35 @@ def _without_pairs(
     return text, fired
 
 
+def _without_long_values(text: str, hit: Callable[[str], None], keep_paths: bool) -> str:
+    """``text`` without account and card numbers and long tokens; ``hit`` gets each rule."""
+
+    def only_if(ok: Callable[[str], bool], name: str) -> Callable[[re.Match[str]], str]:
+        def repl(m: re.Match[str]) -> str:
+            if not ok(m.group()):
+                return m.group()
+            hit(name)
+            return f"[REDACTED:{name}]"
+
+        return repl
+
+    text = _IBAN.sub(only_if(_iban_ok, "iban"), text)
+    text = _CARD.sub(only_if(_luhn_ok, "card_number"), text)
+    text = _LONG_TOKEN.sub(
+        only_if(
+            lambda t: bool(
+                re.search(r"[A-Za-z]", t)
+                and re.search(r"\d", t)
+                and not _UUID.match(t)
+                and not (keep_paths and is_path(t))
+            ),
+            "long_token",
+        ),
+        text,
+    )
+    return text
+
+
 def scrub(text: str, keep_paths: bool = False) -> tuple[str, list[str]]:
     """``text`` with everything that looks like a secret **removed** (not pseudonymised), and
     the names of the rules that fired (never the values). Used by the redaction layer and the
@@ -861,29 +890,7 @@ def scrub(text: str, keep_paths: bool = False) -> tuple[str, list[str]]:
     text = _KEY_VALUE.sub(key_value, text)
     sub(_CLI_FLAG, "secret_value", rf"\1{REDACTED}")
 
-    def only_if(ok: Callable[[str], bool], name: str) -> Callable[[re.Match[str]], str]:
-        def repl(m: re.Match[str]) -> str:
-            if not ok(m.group()):
-                return m.group()
-            hit(name)
-            return f"[REDACTED:{name}]"
-
-        return repl
-
-    text = _IBAN.sub(only_if(_iban_ok, "iban"), text)
-    text = _CARD.sub(only_if(_luhn_ok, "card_number"), text)
-    text = _LONG_TOKEN.sub(
-        only_if(
-            lambda t: bool(
-                re.search(r"[A-Za-z]", t)
-                and re.search(r"\d", t)
-                and not _UUID.match(t)
-                and not (keep_paths and is_path(t))
-            ),
-            "long_token",
-        ),
-        text,
-    )
+    text = _without_long_values(text, hit, keep_paths)
     text, more = _without_apart(text, apart)
     text, last = _without_pairs(text, pairs)
     text = _KEY_CUT.sub(_KEY_MARKER, text)
