@@ -1266,37 +1266,6 @@ def doubled_definitions(before: dict[str, Any], after: dict[str, Any], path: str
     ]
 
 
-def _stack_note(path: str) -> str:
-    if not path.startswith("web/src/"):
-        return ""
-    return (
-        "\n(The GUI is React with TypeScript: no other framework, and only packages that "
-        "web/package.json lists.)"
-    )
-
-
-def _over(read: Read, state: dict[str, Any]) -> Read:
-    """``read`` with the files as the steps left them. A file that could not be read stays left
-    out: ``None`` says that there is no such file."""
-
-    async def standing(paths: list[str]) -> dict[str, str | None]:
-        fresh = [p for p in paths if p not in state]
-        live = await read(fresh) if fresh else {}
-        return {p: state[p] if p in state else live[p] for p in paths if p in state or p in live}
-
-    return standing
-
-
-async def _new_packages(
-    path: str, before: dict[str, Any], after: dict[str, Any], read: Read
-) -> list[str]:
-    """The missing packages a step's edits bring into a GUI file."""
-    old = await draft_checks.package_problems(path, before.get(path) or "", read)
-    found = await draft_checks.package_problems(path, after.get(path) or "", read)
-    had = {_no_line(p) for p in old}
-    return [p for p in found if _no_line(p) not in had]
-
-
 def _edit_step_check(
     path: str, now: dict[str, Any], first: int, read: Read, unclear: list[str]
 ) -> Callable[[str], Awaitable[tuple[Any, list[str]]]]:
@@ -1333,6 +1302,37 @@ def _edit_step_check(
 def _no_line(problem: str) -> str:
     """A finding without its line number: a line added above moves an old one."""
     return re.sub(r":\d+: ", ": ", problem, count=1)
+
+
+def _stack_note(path: str) -> str:
+    if not path.startswith("web/src/"):
+        return ""
+    return (
+        "\n(The GUI is React with TypeScript: no other framework, and only packages that "
+        "web/package.json lists.)"
+    )
+
+
+def _over(read: Read, state: dict[str, Any]) -> Read:
+    """``read`` with the files as the steps left them. A file that could not be read stays left
+    out: ``None`` says that there is no such file."""
+
+    async def standing(paths: list[str]) -> dict[str, str | None]:
+        fresh = [p for p in paths if p not in state]
+        live = await read(fresh) if fresh else {}
+        return {p: state[p] if p in state else live[p] for p in paths if p in state or p in live}
+
+    return standing
+
+
+async def _new_packages(
+    path: str, before: dict[str, Any], after: dict[str, Any], read: Read
+) -> list[str]:
+    """The missing packages a step's edits bring into a GUI file."""
+    old = await draft_checks.package_problems(path, before.get(path) or "", read)
+    found = await draft_checks.package_problems(path, after.get(path) or "", read)
+    had = {_no_line(p) for p in old}
+    return [p for p in found if _no_line(p) not in had]
 
 
 async def unknown_names(
@@ -1779,7 +1779,7 @@ async def run_steps(
         # the files as the steps left them, else the live code
         fresh = [p for p in paths if p not in state]
         live = await read(fresh) if fresh else {}
-        return {p: state[p] if p in state else live[p] for p in paths if p in state or p in live}
+        return {p: state[p] if p in state else live.get(p) for p in paths}
 
     async def check_test(answer: str) -> tuple[Any, list[str]]:
         edits, new_files, bad = read_answer(answer, plan.test_path)
