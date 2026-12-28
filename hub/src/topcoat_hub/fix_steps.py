@@ -36,6 +36,7 @@ from topcoat_hub import (
     interfaces,
     module_cards,
 )
+from topcoat_hub.blocks import prompt_budget
 from topcoat_hub.blocks.builtin import MAX_FIX_STEPS
 from topcoat_hub.issue_fixes import (
     MAX_EDITS,
@@ -84,6 +85,10 @@ def current_form(doc: dict[str, Any]) -> dict[str, Any]:
 
 SYMBOL_AROUND = 10  # lines shown on each side of a symbol's body
 SYMBOL_SHOWN = 160  # a longer symbol is shown around its head only
+# A file this small is shown whole beside the step's place: about 4000 tokens. Live 2026-12-27:
+# a step that added a function saw only the file's end, never the helpers and the sibling it was to
+# copy, and invented a type for them.
+WHOLE_FILE_CHARS = 14_000
 MAX_SYMBOL_LINES = 80  # a symbol written anew whole (REPLACE SYMBOL) is at most this long
 
 
@@ -832,7 +837,7 @@ def settled_into(raw_steps: Any, plan: Plan) -> None:
 
 
 def code_at(text: str, step: Step, written: list[str]) -> str:
-    """The code a step is shown: a symbol's whole body and :data:`SYMBOL_AROUND` lines (its head
+    """The code at a step's place: a symbol's whole body and :data:`SYMBOL_AROUND` lines (its head
     when it is long), the end of the file, else the lines around the anchor."""
     lines = text.splitlines()
     if step.symbol:
@@ -846,6 +851,17 @@ def code_at(text: str, step: Step, written: list[str]) -> str:
     if step.where == "end" and not step.symbol:
         return excerpt(text, max(len(lines) - 1, 0), around=AROUND // 2)
     return excerpt(text, place_of(text, step, written))
+
+
+def whole_file(text: str, place: str) -> str:
+    """A small file whole, as a section of its own before the step's ``place``: a prompt that does
+    not fit the model gives this section up first (``prompt_budget.GIVE_UP``) and keeps the place
+    and the order. ``""`` for a file over :data:`WHOLE_FILE_CHARS`, one the place shows whole
+    already, and one with lines that would end the section (Markdown headings)."""
+    whole = "\n".join(text.splitlines())
+    if len(text) > WHOLE_FILE_CHARS or whole in place or "\n## " in f"\n{whole}":
+        return ""
+    return f"{prompt_budget.WHOLE_FILE}\n{whole}\n\n## Your place in it\n"
 
 
 def step_line(text: str, step: Step, written: list[str]) -> int | None:
@@ -1631,7 +1647,8 @@ async def run_steps(
             else code_at(text, step, written.get(step.path, []))
         )
         # what the code may use, as it stands (interfaces.py, live 2026-12-12: invented
-        # attributes and constructors were most of the red rounds)
+        # attributes and constructors were most of the red rounds). Its names are those of the
+        # step's own place: a whole file's imports would take all its room
         try:
             sheet = await interfaces.sheet(
                 step.path,
@@ -1648,11 +1665,12 @@ async def run_steps(
             rules = await interfaces.house_rules(step.path, read)
         except Exception:  # house rules are help, never a reason to stop
             rules = ""
+        whole = whole_file(text, code) if step.where != "file" else ""
         inputs = {
             "task": task,
             "plan": overview,
             "step": f"Step {step.n} of {total}: {step.path}, {where_text(step)}\n{step.do}",
-            "code": f"### {step.path} {code}"
+            "code": f"{whole}### {step.path} {code}"
             + "".join(f"\n\n{part}" for part in (sheet, rules) if part),
             "done": done_text(),
             "hint": "",
