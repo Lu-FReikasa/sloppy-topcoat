@@ -3227,6 +3227,7 @@
     "purged": "Endgültig gelöscht.",
     "replaced": "ersetzt",
     "showReplaced": "Ersetzte Berichte zeigen",
+    "showDone": "Erledigtes anzeigen",
     "changeSetsEmpty": "Keine Änderungssätze.",
     "changeSetHint": "Der Agent hat diese Änderungen vorbereitet. Noch ist nichts passiert: Nimm den Haken weg, was du nicht willst, und wende den Rest mit einem Klick an.",
     "applySelected": "Angehakte anwenden",

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError, type ApiClient } from "../api/client";
+import { filterNamesDone, storedShowDone, storeShowDone, withoutDone } from "./done";
 import { onProjectChanged } from "./liveProject";
 import type {
   Project,
@@ -60,6 +61,11 @@ export function useProjectTree(
   const layouts = planning ? [...LAYOUTS, ...PLANNING_LAYOUTS] : LAYOUTS;
   const layout = layouts.includes(chosenLayout) ? chosenLayout : "list";
   const [showReplaced, setShowReplaced] = useState(false);
+  const [showDone, setShowDoneState] = useState(storedShowDone);
+  const setShowDone = (on: boolean) => {
+    storeShowDone(on);
+    setShowDoneState(on);
+  };
   const [pendingSets, setPendingSets] = useState(0);
   const [filter, setFilter] = useState("");
   const [sort, setSort] = useState("");
@@ -298,9 +304,14 @@ export function useProjectTree(
     [nodes, showReplaced],
   );
   const hasReplaced = nodes.some((n) => n.current === false);
+  // finished work is out of the way unless asked for (lu, 2026-12-28)
+  const listed = useMemo(
+    () => (showDone ? currentNodes : withoutDone(currentNodes)),
+    [currentNodes, showDone],
+  );
   const visible = useMemo(
-    () => visibleNodes(currentNodes, collapsed),
-    [currentNodes, collapsed],
+    () => visibleNodes(listed, collapsed),
+    [listed, collapsed],
   );
   const project = isProject
     ? (projects?.find((p) => p.id === selected) ?? detail?.project ?? null)
@@ -308,9 +319,11 @@ export function useProjectTree(
   const filtering = !!(filter || sort);
   // what the table and the board show: the hub's answer to a filter, else the tasks of the tree
   const shown = filtering ? (found ?? []) : currentNodes;
-  const tasks = shown.filter((n) => n.kind === "task");
+  const hits =
+    showDone || filterNamesDone(filter) ? (found ?? []) : withoutDone(found ?? []);
+  const tasks = (filtering ? hits : listed).filter((n) => n.kind === "task");
   const listRows: TreeRow[] = filtering
-    ? (found ?? []).map((n) => ({
+    ? hits.map((n) => ({
         node: n,
         depth: 0,
         hasChildren: false,
@@ -340,6 +353,8 @@ export function useProjectTree(
     showReplaced,
     setShowReplaced,
     hasReplaced,
+    showDone,
+    setShowDone,
     pendingSets,
     filter,
     sort,

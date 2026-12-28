@@ -4,6 +4,7 @@ import { ApiError, type ApiClient } from "../api/client";
 import i18n from "../i18n";
 import { fakeApi, node, project } from "../test/projectFixtures";
 import { ProjectPage } from "./ProjectPage";
+import { storeShowDone } from "./done";
 import { draftOf, patchOf, rebase, useNodeDraft } from "./nodeDraft";
 import type { ProjectNode } from "./types";
 
@@ -145,6 +146,7 @@ describe('the status "Done" of a repeating task', () => {
   });
 
   it("sets an archived one to done only, which the hub does not bring back", async () => {
+    storeShowDone(true); // an archived task is listed only then
     const { api } = await openEntry({ ...TASK, status: "dropped", repeat_rule: RULE });
     type(status(), "done");
     await waitFor(() => expect(api.updateProjectNode).toHaveBeenCalledWith("t1", { revision: 1, status: "done" }));

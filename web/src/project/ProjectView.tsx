@@ -101,6 +101,8 @@ export function ProjectView({
     showReplaced,
     setShowReplaced,
     hasReplaced,
+    showDone,
+    setShowDone,
     pendingSets,
     filter,
     sort,
@@ -571,10 +573,21 @@ export function ProjectView({
               </div>
             }
             menuBottom={
-              planning &&
-              layout === "board" && (
-                <WipLimits limits={limits} onLimit={tree.setLimit} />
-              )
+              <>
+                {(layout === "list" || layout === "table" || layout === "board") && (
+                  <label className="project-bar">
+                    <input
+                      type="checkbox"
+                      checked={showDone}
+                      onChange={(e) => setShowDone(e.target.checked)}
+                    />
+                    {t("project.showDone")}
+                  </label>
+                )}
+                {planning && layout === "board" && (
+                  <WipLimits limits={limits} onLimit={tree.setLimit} />
+                )}
+              </>
             }
           />
           {hasReplaced && (

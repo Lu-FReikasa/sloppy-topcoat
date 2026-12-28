@@ -3227,6 +3227,7 @@
     "purged": "Deleted for good.",
     "replaced": "replaced",
     "showReplaced": "Show replaced reports",
+    "showDone": "Show done",
     "changeSetsEmpty": "No change sets.",
     "changeSetHint": "The agent prepared these changes. Nothing has happened yet: untick what you do not want and apply the rest with one click.",
     "applySelected": "Apply the ticked ones",
