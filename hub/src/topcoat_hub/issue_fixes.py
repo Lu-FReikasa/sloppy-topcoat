@@ -1378,13 +1378,20 @@ class FixService:
         if why is not None:
             log.info("fix %s: waits for the click: %s", fix.id, why)
             return None
+        if self._busy(LIVE_REPO):  # since the look at the start: waking the node takes minutes
+            return None
         await store.use_mandate(
             fix.user_id,
             mandate.id,
             what=f"applied and tested a draft of issue {issue.number}",
             payload={"fix": str(fix.id), "content_hash": fix.content_hash},
         )
-        return await self.apply(caller, fix.id)
+        try:
+            return await self.apply(caller, fix.id, wait=False)
+        except FixError as exc:
+            if exc.code == "busy":
+                return None  # the end of that work looks again, and asks the scope again
+            raise
 
     # -- rows --
 
@@ -1850,9 +1857,16 @@ class FixService:
             raise FixError(502, _fault_of(cap, err), f"{cap}: {message or 'failed'}")
         return res.get("output")
 
-    async def apply(self, caller: Caller, fix_id: uuid.UUID) -> IssueFix:
+    def _busy(self, repo: str) -> bool:
+        """Whether a draft of ``repo`` would have to wait now. Call it inside
+        ``work_repo.working_on(repo)``."""
+        return self._lock.locked() or repo in self._line.values()
+
+    async def apply(self, caller: Caller, fix_id: uuid.UUID, *, wait: bool = True) -> IssueFix:
         """The one click on the whole fix (D103). Refused for an API key and for anyone but an
-        admin; the steps run in the background, the row shows where they are."""
+        admin; the steps run in the background, the row shows where they are. ``wait``: a click
+        stands in line while the workshop is busy. A self-test does not: its scope may be revoked
+        or run out meanwhile, so it is asked again when the workshop is free."""
         if caller.via != "gui" or not caller.admin:
             raise FixError(403, "gui_admin", "only the signed-in admin applies a fix")
         fix = await self.get(caller.user_id, fix_id)
@@ -1865,7 +1879,9 @@ class FixService:
         with work_repo.working_on(repo):
             state = "applying"
             tests = {k: v for k, v in (fix.tests or {}).items() if k != "withdrawn"}
-            if self._lock.locked() or repo in self._line.values():
+            if self._busy(repo):
+                if not wait:
+                    raise FixError(409, "busy", "another fix has the workshop")
                 state, tests = "waiting", {**tests, "queued_at": _now().isoformat()}
             moved = await self._move(
                 fix.id,
@@ -1984,8 +2000,15 @@ class FixService:
         # up to 17 minutes behind another issue's seven-minute suite). One suite at a time
         # (``_suite``): the test machine's memory holds the house model and one suite.
         async with self._lock:
-            if fix.state == "waiting" and not await self._take_turn(caller, fix):
-                return False
+            if fix.state == "waiting":
+                try:
+                    turn = await self._take_turn(caller, fix)
+                except Exception:  # the database is away: the next connect queues the click again
+                    log.exception("fix %s: its turn could not be taken", fix.id)
+                    self._line.pop(fix.id, None)
+                    turn = False
+                if not turn:
+                    return False
             await self._given_back()
             started = await self._guarded(caller, fix.id, self._apply_steps(caller, fix))
         if not started:

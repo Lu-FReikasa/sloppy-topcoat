@@ -1691,6 +1691,19 @@ async def test_the_self_test_scope_replaces_the_click_until_it_is_revoked(
         USER, issue.project_id, repo=fx.LIVE_REPO, push=False, days=fix_selftest.DAYS,
         branch=fix_selftest.selftest_branch(issue.number), actions=[fix_selftest.ACTION],
     )  # fmt: skip
+    # another draft takes the workshop while the self-test looks for its node: the draft does not
+    # stand in line, where a revoked scope would no longer be asked
+    find = service._workshop
+
+    async def taken(caller: Caller) -> uuid.UUID:
+        await service._lock.acquire()
+        return await find(caller)
+
+    service._workshop = taken  # type: ignore[method-assign]
+    assert await service.self_test() is None
+    assert (await service.get(USER, by_run.id)).state == "draft" and not service._line
+    service._workshop = find  # type: ignore[method-assign]
+    service._lock.release()
     applied = await service.self_test()
     assert applied is not None and applied.id == by_run.id
     await settled(service)
@@ -1976,3 +1989,48 @@ async def test_two_nodes_connecting_at_once_queue_a_click_once(client: TestClien
     await asyncio.gather(restarted.resume(), restarted.resume())
     await settled(restarted)
     assert started == [first.id, second.id]
+
+
+@pytest.mark.asyncio
+async def test_a_turn_the_database_missed_comes_again_with_the_next_connect(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service, first, second = await _two_drafts(client)
+    await service.apply(ADMIN, first.id)
+    await service.apply(ADMIN, second.id)
+
+    async def away(*_: Any) -> bool:
+        raise OSError("the database is away")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(service, "_take_turn", away)
+        await settled(service)
+    assert (await service.get(USER, second.id)).state == "waiting"
+    assert service.place(second.id) is None  # nothing stands in line for it
+    await service.resume()
+    await settled(service)
+    assert (await service.get(USER, second.id)).state == "passed"
+
+
+@pytest.mark.asyncio
+async def test_the_page_shows_the_place_in_line_and_takes_the_click_back(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service, first, second = await _two_drafts(client)
+    monkeypatch.setattr(client.app.state, "fixes", service)
+    async with service._lock:
+        for fix in (first, second):
+            await service.apply(ADMIN, fix.id)
+        [shown] = client.get(f"/api/project/nodes/{second.issue_id}/fixes", headers=AUTH).json()[
+            "fixes"
+        ]
+        assert (shown["state"], shown["place"]) == ("waiting", 2)
+        url = f"/api/project/fixes/{second.id}/withdraw"
+        taken = client.post(url, headers=AUTH)
+        assert taken.status_code == 200 and taken.json()["state"] == "draft", taken.text
+        again = client.post(url, headers=AUTH)
+        assert again.status_code == 409 and again.json()["detail"]["code"] == "not_waiting"
+        with pytest.raises(fx.FixError, match="no such fix"):  # another person's
+            await service.withdraw(uuid.uuid4(), first.id)
+    await settled(service)
+    assert (await service.get(USER, second.id)).state == "draft"
