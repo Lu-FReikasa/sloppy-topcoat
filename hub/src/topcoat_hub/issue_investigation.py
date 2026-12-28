@@ -34,6 +34,7 @@ from topcoat_hub.fix_steps import (
     settle_test,
     settled_into,
     tests_out_of_steps,
+    web_text,
 )
 from topcoat_hub.issue_fixes import _json_object
 
@@ -774,8 +775,13 @@ def keep_true(report: dict[str, Any], raw: dict[str, Any]) -> None:
 
 def research_text(answers: list[str]) -> str:
     """What Research answered, for the steps: every answer gets the same share of the room, so a
-    long first one does not push out the others."""
-    share = RESEARCH_CHARS // len(answers)
+    long first one does not push out the others; what a short one leaves goes to the longer."""
+    room, share = RESEARCH_CHARS, 0
+    for i, length in enumerate(sorted(map(len, answers))):
+        share = room // (len(answers) - i)
+        if length > share:
+            break
+        room -= length
     cut = "\n[...]"
     return "\n\n".join(a if len(a) <= share else a[: share - len(cut)] + cut for a in answers)
 
@@ -1057,6 +1063,8 @@ async def investigate(
                 waiting.append((to, text, n))  # not asked: no place; the next round asks it
                 out.log.append(f"Runde {rnd}, {WHO[to]}: nicht gefragt, kein freier Platz")
                 continue
+            if to == "research":  # it stands in the planner's prompt too
+                reply = web_text(reply)
             reply = reply.strip() or "(keine Antwort)"
             findings.append(f"## Runde {rnd}, {WHO[to]}: {text}\n{reply[:ANSWER_CHARS]}")
             if to == "research" and reply != "(keine Antwort)" and not reply.startswith(RUN_FAILED):

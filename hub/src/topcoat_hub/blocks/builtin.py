@@ -1329,7 +1329,7 @@ INVESTIGATE_ROUND: dict[str, Any] = {
                 "person):\n<<<\n{{question}}\n>>>\n\nWhat the investigation found so far:\n<<<\n"
                 "{{findings}}\n>>>\n{{hint}}\n\n"
                 "Answer with ONE JSON object and nothing else, either further questions:\n"
-                '{"questions": [{"to": "dev", "admin" or "research", "question": "<one precise '
+                '{"questions": [{"to": "dev" or "admin" or "research", "question": "<one precise '
                 'question>"}]}'
                 f"\n(1 to {MAX_PROBES}; ask only what the findings do not answer yet). Follow the "
                 "value or the call through the code from where it enters (the request, the "
