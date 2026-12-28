@@ -4173,7 +4173,7 @@
       "keyFile": "Schlüsseldatei für den Client",
       "publish": "Client signieren und veröffentlichen",
       "title": "Desktop-Client",
-      "hint": "Wähle eine gebaute topcoat-desktop.exe und deine Schlüsseldatei. Der Client bietet sie unter Einstellungen › Client an.",
+      "hint": "Wähle eine gebaute topcoat-desktop.exe und deine Schlüsseldatei. Der Client bietet sie unter Einstellungen › Desktop-Client an.",
       "program": "Programm (.exe)",
       "notAClient": "Diese Datei ist kein Topcoat-Desktop-Client (ab 0.3.0).",
       "found": "Version {{version}} · SHA-256",

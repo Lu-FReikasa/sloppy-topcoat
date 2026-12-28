@@ -65,7 +65,7 @@ windows, recording while the overlay is hidden. If WebView2 refuses without aski
 
 ## Updates from the hub (0.3 on)
 
-Settings › Client shows the version and, when the hub has a newer release, a button that installs it and restarts.
+Settings › Desktop client shows the version and, when the hub has a newer release, a button that installs it and restarts.
 The client takes only a release signed with a key built into it (D50): the page hands it the signed manifest
 (`?client=update&…`), then downloads the program; the client checks signature, version, size and SHA-256
 (`src/update.rs`), renames itself to `<name>.old.exe`, puts the new program in its place and starts it. Shortcuts

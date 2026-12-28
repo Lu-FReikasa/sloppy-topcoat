@@ -4173,7 +4173,7 @@
       "keyFile": "Key file for the client",
       "publish": "Sign and publish the client",
       "title": "Desktop client",
-      "hint": "Pick a built topcoat-desktop.exe and your key file. The client offers it under Settings › Client.",
+      "hint": "Pick a built topcoat-desktop.exe and your key file. The client offers it under Settings › Desktop client.",
       "program": "Program (.exe)",
       "notAClient": "This file is not a Topcoat desktop client (0.3.0 or newer).",
       "found": "Version {{version}} · SHA-256",
