@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from topcoat_hub import draft_checks as dc
@@ -780,3 +782,31 @@ async def test_an_import_that_may_fail_is_not_refused() -> None:
     assert await dc.missing_modules({"hub/tests/test_new.py": text}, read) == [
         "hub/tests/test_new.py:8: there is no module 'topcoat_hub.away'"
     ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("second", [{"hub/src/topcoat_hub/config.py": "X = 1\n"}, {}])
+async def test_a_read_that_fails_once_calls_no_module_missing(
+    second: dict[str, str | None],
+) -> None:
+    """The live reader answers None for a failed call as it does for a file that is not there."""
+    calls = 0
+
+    async def read(paths: list[str]) -> dict[str, str | None]:
+        nonlocal calls
+        calls += 1
+        if calls > 1:
+            return second
+        return {p: "" if p.endswith("/__init__.py") and "config" not in p else None for p in paths}
+
+    test = {"hub/tests/test_new.py": "import topcoat_hub.config\n"}
+    assert await dc.missing_modules(test, read) == []
+
+
+@pytest.mark.asyncio
+async def test_a_runaway_answer_is_searched_quickly() -> None:
+    read = _reader({"web/package.json": "{}"})
+    start = time.monotonic()
+    for text in ("import a\n" * 8000, "/* " * 20000):  # each took seconds
+        assert await dc.package_problems("web/src/a.ts", text, read) == []
+    assert time.monotonic() - start < 3

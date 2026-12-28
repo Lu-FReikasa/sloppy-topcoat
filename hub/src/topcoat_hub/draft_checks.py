@@ -1003,13 +1003,14 @@ _NODE_BUILTINS = {
 # comments and template literals (they may quote code), and strings, so that neither is looked
 # for inside a string
 _TS_QUIET = re.compile(
-    r"""//[^\n]*|/\*.*?\*/|`(?:\\.|[^`\\])*`|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'""",
+    r"""//[^\n]*|/\*.*?(?:\*/|\Z)|`(?:\\.|[^`\\])*`|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'""",
     re.DOTALL,
 )
 # the specifier of an import or re-export, a side-effect import and ``import("x")``. Between the
-# word and ``from`` stands only what a clause may hold: text of a component says "from" too
+# word and ``from`` stands only what a clause may hold: text of a component says "from" too. The
+# bound keeps a long answer of nothing but "import" lines from being searched for seconds
 _TS_SPECIFIER = re.compile(
-    r"""^[ \t]*import\b(?:[\w$\s,*]|\{[^{}'"]*\})*?\bfrom\s*['"]([^'"\n]+)['"]"""
+    r"""^[ \t]*import\b(?:[\w$\s,*]|\{[^{}'"]*\}){0,400}?\bfrom\s*['"]([^'"\n]+)['"]"""
     r"""|^[ \t]*export\s*(?:type\s*)?(?:\*(?:\s*as\s+[\w$]+)?|\{[^{}'"]*\})\s*"""
     r"""from\s*['"]([^'"\n]+)['"]"""
     r"""|^[ \t]*import\s*['"]([^'"\n]+)['"]"""
@@ -1122,6 +1123,10 @@ async def missing_modules(files: Mapping[str, str], read: Read) -> list[str]:
 
     def there(package: str) -> bool:  # without its parent a miss says nothing
         return any(texts.get(c) is not None for c in _py_module_paths(package))
+
+    again = sorted({c for m in modules if gone(m) for c in _py_module_paths(m)})
+    if again:  # the live reader says None for a failed call too: only a second None counts
+        texts = {p: t for p, t in texts.items() if p not in again} | dict(await read(again))
 
     return list(
         dict.fromkeys(
