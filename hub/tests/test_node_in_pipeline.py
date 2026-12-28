@@ -134,6 +134,36 @@ async def test_the_step_that_writes_a_go_test_is_told_about_go() -> None:
     assert "tests.<name>" not in shown
 
 
+def _plan(paths: list[str], test: str) -> str:
+    steps = [{"path": p, "where": "file", "do": "write it"} for p in paths]
+    return json.dumps({"steps": steps, "test": {"path": test, "do": "the parser reads it"}})
+
+
+@pytest.mark.parametrize(
+    ("paths", "test", "ok"),
+    [
+        (["node/internal/x/parse.go"], "hub/tests/test_parse.py", False),
+        (["node/internal/x/parse.go", "docs/X.md"], "hub/tests/test_parse.py", False),
+        (["node/internal/x/parse.go"], "node/internal/x/parse_test.go", True),
+        # the hub reads the protocol too: a change of both may be tested on the hub
+        (["node/internal/x/parse.go", "proto/x.json"], "hub/tests/test_parse.py", True),
+    ],
+)
+def test_a_change_of_go_code_alone_is_tested_in_go(paths: list[str], test: str, ok: bool) -> None:
+    plan, problems = fix_steps.parse_plan(_plan(paths, test))
+    assert (plan is not None) == ok, problems
+    if not ok:
+        assert "_test.go" in problems[0]
+
+
+def test_a_go_test_among_the_steps_replaces_a_python_test() -> None:
+    plan, problems = fix_steps.parse_plan(
+        _plan(["node/internal/x/parse.go", "node/internal/x/parse_test.go"], "hub/tests/test_p.py")
+    )
+    assert plan is not None, problems
+    assert plan.test_path == "node/internal/x/parse_test.go" and len(plan.steps) == 1
+
+
 def test_the_parts_that_guard_a_node_are_named_on_the_card() -> None:
     diff = "diff --git a/{0} b/{0}\n"
     for path in (
