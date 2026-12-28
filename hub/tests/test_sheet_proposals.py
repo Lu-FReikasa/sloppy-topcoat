@@ -12,6 +12,7 @@ from topcoat_hub import sheet_proposals as sp
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.auth import CurrentUser
 from topcoat_hub.models import DEV_ADMIN_ID
+from topcoat_hub.prompt_filter import HIDDEN
 from topcoat_hub.sheets.store import SheetError, SheetStore
 from topcoat_hub.tools import Caller
 
@@ -89,6 +90,14 @@ def test_an_edit_that_does_not_fit_or_a_missing_reason_makes_no_card(client: Tes
     assert p is None and why.startswith(sp.CAPABILITY)
     p, why = propose(client, sheet, REPLACE, reason="")
     assert p is None and "missing reason" in why
+
+
+def test_a_change_with_the_placeholder_of_a_hidden_value_makes_no_card(
+    client: TestClient,
+) -> None:
+    sheet = client.portal.call(_sheet, client)
+    p, why = propose(client, sheet, [{"kind": "replace", "old": "[Am]Hallo", "new": HIDDEN}])
+    assert p is None and HIDDEN in why
 
 
 def test_a_key_the_model_wrote_is_never_taken_for_the_hubs_check(client: TestClient) -> None:
