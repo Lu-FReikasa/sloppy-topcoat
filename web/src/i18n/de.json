@@ -1,4 +1,9 @@
 {
+  "newBuild": {
+    "text": "Der Hub wurde aktualisiert. Lade neu, um die neue Version zu nutzen. Ungespeicherter Text geht dabei verloren.",
+    "reload": "Neu laden",
+    "later": "Später"
+  },
   "app": {
     "loading": "Lade …"
   },
@@ -2726,6 +2731,7 @@
     "workspaces": "Arbeitsbereiche",
     "loading": "Arbeitsbereiche werden geladen …",
     "retry": "Noch einmal",
+    "reload": "Oberfläche neu laden",
     "failed": "{{module}} funktioniert nicht mehr.",
     "unknownModule": "Dieser Build kennt das Fenster «{{module}}» nicht. Platz und Einstellungen bleiben erhalten.",
     "blocked": "Du darfst {{module}} hier nicht benutzen.",

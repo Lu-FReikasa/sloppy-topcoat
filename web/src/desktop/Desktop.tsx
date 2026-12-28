@@ -90,6 +90,7 @@ import { useTalks } from "./useTalks";
 import { useWindowGrab } from "./useWindowGrab";
 import { usePaletteEntries } from "./usePaletteEntries";
 import { usePreviewTheme } from "./preview";
+import { NewBuildNotice } from "../components/NewBuildNotice";
 import { allThemes, layoutRects, leaveMs, resolveTheme, safeCss, singleChrome, singleNav, themeEngine } from "./theme";
 import { Dashboard } from "./Dashboard";
 import { MIN_TILE, fits, inTiles, pct } from "./tiling";
@@ -1221,6 +1222,7 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
     >
       {css && <style data-testid="theme-css">{css}</style>}
       {tuning.css && <style data-testid="theme-tune">{tuning.css}</style>}
+      <NewBuildNotice tick={uiTick} />
       {!overlay && banner}
       {!overlay && <PersonaPrompt api={api} />}
       {single ? (
