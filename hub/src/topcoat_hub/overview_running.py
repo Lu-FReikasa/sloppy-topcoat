@@ -294,6 +294,8 @@ async def _fixes(db: AsyncSession, user_id: uuid.UUID, lang: str) -> list[Runnin
             fix.updated_at,
             step={"code": "working", "node": None},
         )
+        if fix.state == "waiting":  # a click in line: nothing runs for it yet
+            entry.reason, entry.step = {"code": "machine"}, {"code": "queued", "node": None}
         _in_akte(entry, issue, project, lang)
         out.append(entry)
     return out

@@ -1695,6 +1695,11 @@ async def test_the_self_test_scope_replaces_the_click_until_it_is_revoked(
     assert applied is not None and applied.id == by_run.id
     await settled(service)
     assert (await service.get(USER, by_run.id)).state == "passed"
+    # a click the person took back is not made for them by the scope
+    back = await service.create(USER, issue.id, uuid.uuid4(), "z", GOOD["edits"], [])
+    await service._set(back.id, state="waiting", decided_by=USER, tests={"queued_at": "x"})
+    await service.withdraw(USER, back.id)
+    assert await service.self_test() is None
     by_hand = await service.create(USER, issue.id, None, "x", GOOD["edits"], [])
     assert await service.self_test() is None
     await service.discard(USER, by_hand.id)
@@ -1892,3 +1897,82 @@ async def test_a_waiting_click_outlives_a_restart_but_not_a_day(client: TestClie
     assert (await restarted.get(USER, first.id)).state == "passed"
     old = await restarted.get(USER, second.id)
     assert old.state == "draft" and "24" in old.error
+
+
+@pytest.mark.asyncio
+async def test_a_click_taken_back_as_its_turn_comes_is_never_applied_as_well(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The withdrawal has read "waiting", then the turn comes: it is refused, and the draft that
+    was applied is not a "draft" again afterwards."""
+    service, first, second = await _two_drafts(client)
+    await service.apply(ADMIN, first.id)
+    await service.apply(ADMIN, second.id)
+    read, me, held = service.get, asyncio.current_task(), False
+
+    async def then_the_turn_comes(user_id: uuid.UUID, fix_id: uuid.UUID) -> Any:
+        nonlocal held
+        row = await read(user_id, fix_id)
+        if asyncio.current_task() is me and not held:
+            held = True
+            await settled(service)
+        return row
+
+    monkeypatch.setattr(service, "get", then_the_turn_comes)
+    with pytest.raises(fx.FixError, match="this fix is passed"):
+        await service.withdraw(USER, second.id)
+    assert (await service.get(USER, second.id)).state == "passed"
+
+
+@pytest.mark.asyncio
+async def test_two_clicks_at_once_apply_a_draft_once(client: TestClient) -> None:
+    service, first, second = await _two_drafts(client)
+    for fix in (first, second):  # the workshop is free, then busy
+        clicks = [service.apply(ADMIN, fix.id) for _ in range(2)]
+        said = await asyncio.gather(*clicks, return_exceptions=True)
+        [refused] = [s for s in said if isinstance(s, BaseException)]
+        assert isinstance(refused, fx.FixError) and refused.code == "not_draft"
+    await settled(service)
+    assert [cap for _, cap, _ in service.tools.calls].count("repo.commit") == 2
+
+
+@pytest.mark.asyncio
+async def test_a_click_after_a_withdrawal_stands_in_line_anew(client: TestClient) -> None:
+    service, first, second = await _two_drafts(client)
+    third = await service.create(
+        USER, (await _issue(client)).id, None, "x", GOOD["edits"], GOOD["files"]
+    )
+    async with service._lock:  # an investigation's try has the workshop
+        for fix in (first, second, third):
+            assert (await service.apply(ADMIN, fix.id)).state == "waiting"
+        taken = await service.withdraw(USER, second.id)
+        assert not fx.tested(taken)  # it never was in the workshop
+        assert [service.place(f.id) for f in (first, second, third)] == [1, None, 2]
+        await service.apply(ADMIN, second.id)
+        # the turn of the click taken back is none, and it leaves the new click in line
+        old = SimpleNamespace(id=second.id, tests=taken.tests)
+        assert not await service._take_turn(ADMIN, old)
+        assert service.place(second.id) == 3
+    await settled(service)
+    states = [(await service.get(USER, f.id)).state for f in (first, second, third)]
+    assert states == ["passed"] * 3 and service._line == {}
+
+
+@pytest.mark.asyncio
+async def test_two_nodes_connecting_at_once_queue_a_click_once(client: TestClient) -> None:
+    service, first, second = await _two_drafts(client)
+    for fix in (first, second):
+        at = datetime.now(UTC).isoformat()
+        await service._set(fix.id, state="waiting", decided_by=USER, tests={"queued_at": at})
+    restarted = _service(client, FakeTools())
+    started: list[uuid.UUID] = []
+    start = restarted._start
+
+    def noted(caller: Caller, fix: Any, repo: str) -> None:
+        started.append(fix.id)
+        start(caller, fix, repo)
+
+    restarted._start = noted  # type: ignore[method-assign]
+    await asyncio.gather(restarted.resume(), restarted.resume())
+    await settled(restarted)
+    assert started == [first.id, second.id]
