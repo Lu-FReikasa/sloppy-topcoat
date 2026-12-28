@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -259,7 +260,7 @@ loop:
 				continue
 			}
 			pctx, pcancel := context.WithTimeout(ctx, 10*time.Second)
-			st, lb, lerr := r.do(pctx, "GET", "/containers/"+id+"/logs?stdout=1&stderr=1&tail=2000", nil)
+			st, lb, lerr := r.do(pctx, "GET", "/containers/"+id+"/logs?stdout=1&stderr=1&tail="+strconv.Itoa(watchedLines+watchedBefore), nil)
 			pcancel()
 			if lerr != nil || st != http.StatusOK {
 				continue // a look that failed is no sign of a stuck run
@@ -267,7 +268,8 @@ loop:
 			if sum := sha256.Sum256(lb); sum != lastSum {
 				lastSum, lastChange = sum, r.Now()
 				if j.OnOutput != nil {
-					j.OnOutput(demux(lb))
+					log := demux(lb)
+					j.OnOutput(tools.CutLines(log, min(strings.Count(log, "\n")-watchedLines, watchedBefore)))
 				}
 			}
 			if j.IdleTimeout > 0 && r.Now().Sub(lastChange) > j.IdleTimeout {
@@ -294,6 +296,13 @@ loop:
 const (
 	outputHeadBytes = 10 << 10
 	outputTailBytes = 12 << 10
+)
+
+// watchedLines is how much of the log of a run that is still going is looked at, watchedBefore how
+// many lines before them, for a private key that starts there.
+const (
+	watchedLines  = 2000
+	watchedBefore = 400
 )
 
 // keepEnds is s masked, or its first head and last tail bytes with a marker between them.

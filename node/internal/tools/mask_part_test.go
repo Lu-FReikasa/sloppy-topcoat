@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math/rand"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 // partFile has a private key, a value on its own line and a few others, with the given line end.
@@ -71,6 +73,113 @@ func TestFilesReadShowsAPartAsInTheFile(t *testing.T) {
 		if out := read(filesReadParams{limit: 4096, grep: "horse"}); out["matches"].(int) != 0 {
 			t.Errorf("found %v", out)
 		}
+	}
+}
+
+func TestFilesReadPagesALongLine(t *testing.T) {
+	var b strings.Builder
+	for i := range 6000 {
+		fmt.Fprintf(&b, `"k%05d":"größe","token":"horse%d",`, i, i)
+	}
+	text := b.String()
+	whole, _ := MaskLines(text)
+	var all strings.Builder
+	for from, pages := int64(0), 0; ; pages++ {
+		out, err := readFilePage(context.Background(), strings.NewReader(text), int64(len(text)), filesReadParams{offset: from, limit: FilesPageBytes})
+		if err != nil || out["output_cut"].(bool) || pages > 20 {
+			t.Fatalf("page %d: %v, cut %v", pages, err, out["output_cut"])
+		}
+		all.WriteString(out["content"].(string))
+		next, ok := out["next_offset"].(int64)
+		if !ok {
+			break
+		}
+		from = next
+	}
+	got := all.String()
+	if strings.Contains(got, "horse") || len(got) > len(whole)+1000 {
+		t.Fatalf("%d bytes, the whole has %d: %.200q", len(got), len(whole), got)
+	}
+	for i := range 6000 {
+		if n := strings.Count(got, fmt.Sprintf(`"k%05d`, i)); n > 1 {
+			t.Fatalf("key %d is there %d times", i, n)
+		}
+	}
+	if n := strings.Count(got, `"k`); n < 5990 { // a border can stand in a name
+		t.Errorf("%d of 6000 keys", n)
+	}
+}
+
+// Every text here is searched line by line and compared with the text as a whole.
+func TestLinesAreMaskedAsInTheWhole(t *testing.T) {
+	begin, end := "-----BEGIN PRIVATE KEY-----", "-----END PRIVATE KEY-----"
+	words := []string{
+		"password", "token", "user", "=", ":", ":=", "=>", " ", " ", `"`, "'", "(", ")", "[", "]", "{", "}", ",", "|", "\\", "#", "//",
+		"--password", "bearer", "basic", "horse123horse456horse789", `"horse3"`, "https://a:horse5@b/", "é", begin, end,
+		"-----BEGIN PGP PRIVATE KEY BLOCK-----", "-----END PGP PRIVATE KEY BLOCK-----", "---- BEGIN SSH2 PRIVATE KEY ----", "---- END SSH2 PRIVATE KEY ----",
+		"Private-Lines: 1", "Private-MAC: 00", "\n", "\n", "\n", "\r\n",
+	}
+	r := rand.New(rand.NewSource(1)) //nolint:gosec // G404: texts for a test
+	for range 3000 {
+		text := ""
+		for range 3 + r.Intn(40) {
+			text += words[r.Intn(len(words))]
+		}
+		whole, _ := MaskLines(text)
+		lines := strings.Split(whole, "\n")
+		var m lineMasker
+		for i, l := range strings.Split(text, "\n") {
+			m.read(strings.TrimSuffix(l, "\r"))
+			if got := m.mask(); strings.Count(got, "horse") > strings.Count(lines[i], "horse") {
+				t.Fatalf("line %d of %q: %q, want %q", i+1, text, got, lines[i])
+			}
+			m.done()
+		}
+		from := r.Intn(len(text) + 1)
+		to := from + r.Intn(len(text)-from+1)
+		if got, _ := maskPart(text[:from], text[from:to], text[to:]); strings.Count(got, "horse") > strings.Count(whole, "horse") {
+			t.Fatalf("%d to %d of %q: %q", from, to, text, got)
+		}
+		if got, _ := maskPart("", text, ""); got != whole {
+			t.Fatalf("%q: %q, want %q", text, got, whole)
+		}
+	}
+}
+
+func TestPartsOfLongLinesTakeLittleTime(t *testing.T) {
+	start := time.Now()
+	for _, text := range []string{
+		"token=" + strings.Repeat("\\", 32<<10), "token=" + strings.Repeat("(", 32<<10), "token=" + strings.Repeat(`"`, 32<<10),
+		strings.Repeat("token=x ", 4<<10), strings.Repeat("a=", 16<<10), strings.Repeat(" #", 16<<10), strings.Repeat("-----BEGIN PRIVATE KEY-----", 1200),
+	} {
+		maskPart(text[:10<<10], text[10<<10:20<<10], text[20<<10:])
+		var m lineMasker
+		for range 2 {
+			m.read(text)
+			m.mask()
+			m.done()
+		}
+		MaskOutput(strings.Repeat(text+"\n", 9), 100, 100, "…")
+	}
+	if d := time.Since(start); d > time.Minute {
+		t.Errorf("%s", d)
+	}
+}
+
+func TestCutLinesKeepsAKeyWhole(t *testing.T) {
+	text := partFile("\n")
+	lines := strings.SplitAfter(text, "\n")
+	for n := range len(lines) {
+		want := n
+		if n > 3 && n < 25 { // the key has the lines 4 to 25
+			want = 3
+		}
+		if got := CutLines(text, n); got != strings.Join(lines[want:], "") {
+			t.Errorf("without %d lines: %.60q", n, got)
+		}
+	}
+	if got := CutLines(text, -3); got != text {
+		t.Errorf("%.60q", got)
 	}
 }
 
@@ -187,8 +296,8 @@ func TestMaskKnowsTheFormatsOfPrivateKeys(t *testing.T) {
 			var got []string
 			for _, l := range strings.Split(strings.ReplaceAll(text, "\r", ""), "\n") {
 				m.read(l)
-				got = append(got, m.mask(l))
-				m.done(l)
+				got = append(got, m.mask())
+				m.done()
 			}
 			if strings.Join(got, "\n") != want {
 				t.Errorf("%s, line by line: %q", name, got)
@@ -198,10 +307,10 @@ func TestMaskKnowsTheFormatsOfPrivateKeys(t *testing.T) {
 	var m lineMasker // two keys that share a line
 	for _, l := range []string{"-----BEGIN PRIVATE KEY-----", "KeyBody", "-----END PRIVATE KEY----- Private-Lines: 1", "KeyBody", "Private-MAC: 00 end"} {
 		m.read(l)
-		if got := m.mask(l); strings.Contains(got, "KeyBody") {
+		if got := m.mask(); strings.Contains(got, "KeyBody") {
 			t.Errorf("%q", got)
 		}
-		m.done(l)
+		m.done()
 	}
 	for _, public := range []string{"-----BEGIN PGP PUBLIC KEY BLOCK-----\nabc", "---- BEGIN SSH2 PUBLIC KEY ----\nabc", "-----BEGIN CERTIFICATE-----\nabc"} {
 		if got, n := MaskLines(public); got != public || n != 0 {
@@ -216,10 +325,10 @@ func TestALongKeyIsMaskedToItsEnd(t *testing.T) {
 	var m lineMasker
 	for _, l := range strings.Split(file, "\n") {
 		m.read(l)
-		if got := m.mask(l); strings.Contains(got, "KeyBody") || l == "last" && got != l {
+		if got := m.mask(); strings.Contains(got, "KeyBody") || l == "last" && got != l {
 			t.Fatalf("%q", got)
 		}
-		m.done(l)
+		m.done()
 	}
 	for from := 1000; from < len(file); from += 7001 {
 		to := min(from+5000, len(file))
@@ -247,11 +356,23 @@ func TestKeysThatShareALine(t *testing.T) {
 		var got []string
 		for _, l := range []string{first, "KeyBody", "Private-MAC: 00", "KeyBody", "-----END PRIVATE KEY-----", "after"} {
 			m.read(l)
-			got = append(got, m.mask(l))
-			m.done(l)
+			got = append(got, m.mask())
+			m.done()
 		}
 		if all := strings.Join(got, "\n"); strings.Contains(all, "KeyBody") || !strings.HasSuffix(all, "\nafter") {
 			t.Errorf("%s: %q", first, all)
 		}
+	}
+}
+
+func TestCutLinesKeepsALongKeyWhole(t *testing.T) {
+	text := "first\nPrivate-Lines: 50\n" + strings.Repeat(strings.Repeat("KeyBody+", 8)+"\n", 50) + "Private-MAC: 00\nlast\n"
+	for _, n := range []int{2, 20, 51} {
+		if got := CutLines(text, n); got != strings.TrimPrefix(text, "first\n") {
+			t.Errorf("without %d lines: %.40q", n, got)
+		}
+	}
+	if got := CutLines(text, 53); got != "last\n" {
+		t.Errorf("%.40q", got)
 	}
 }

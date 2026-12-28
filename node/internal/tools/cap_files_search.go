@@ -122,7 +122,7 @@ func scanFile(ctx context.Context, f io.Reader, before string, start int64, skip
 	for _, l := range head[:len(head)-1] {
 		l = strings.TrimSuffix(l, "\r")
 		masker.read(l)
-		masker.done(l)
+		masker.done()
 	}
 	partial := head[len(head)-1] // the start of the line that is skipped
 	var above []string
@@ -174,12 +174,12 @@ func scanFile(ctx context.Context, f io.Reader, before string, start int64, skip
 			// the context after earlier hits
 			for i := range res.hits {
 				if res.hits[i].pending > 0 {
-					res.hits[i].After = append(res.hits[i].After, clip(masker.mask(line)))
+					res.hits[i].After = append(res.hits[i].After, clip(masker.mask()))
 					res.hits[i].pending--
 				}
 			}
 			if q.inWindow(cur, known) && q.matchText(line) {
-				if masked := masker.mask(line); q.matchText(masked) && q.keepLevel(masked) {
+				if masked := masker.mask(); q.matchText(masked) && q.keepLevel(masked) {
 					res.total++
 					if hours != nil && known {
 						hours[cur.Format("2006-01-02 15:00")]++
@@ -218,13 +218,13 @@ func scanFile(ctx context.Context, f io.Reader, before string, start int64, skip
 				}
 			}
 			if ctxLines > 0 {
-				above = append(above, clip(masker.mask(line)))
+				above = append(above, clip(masker.mask()))
 				if len(above) > ctxLines {
 					above = above[1:]
 				}
 			}
 		}
-		masker.done(line)
+		masker.done()
 		if res.scanned > budget {
 			res.cut = true
 			break
