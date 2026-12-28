@@ -115,3 +115,13 @@ def test_a_repair_makes_no_headway_with_the_same_draft_or_the_same_refusal() -> 
     # answers in the wrong form hold no draft: they are compared by their reason
     assert fp.no_headway([_draft("", "form: cut"), _draft("", "form: no path")]) is None
     assert fp.no_headway([_draft("", "form: cut"), _draft("", "form: cut")])
+
+
+def test_a_second_place_named_in_a_refusal_may_move_too() -> None:
+    def refused(new: str, name: str, at: str, also: str) -> SimpleNamespace:
+        return _draft(new, f"passt nicht: hub/x.py:{at}: {name} is defined 2 times, also at {also}")
+
+    old = refused("b", "f", "9", "x.py:4; keep one")
+    assert fp.no_headway([refused("c", "f", "12:3", "x.py:7; keep one"), old])
+    assert fp.no_headway([refused("c", "g", "9", "x.py:4; keep one"), old]) is None
+    assert fp.no_headway([refused("c", "f", "9", "y.py:4; keep one"), old]) is None

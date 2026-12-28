@@ -137,8 +137,9 @@ def repeats(prints: Sequence[str]) -> int:
     return n
 
 
-# where a finding stands moves with every line a draft adds
-_LINE = re.compile(r":\d+(?=:)|\blines? \d+(?:-\d+)?", re.I)
+# where a finding stands moves with every line a draft adds, also a second place it names
+# ("x.py:9: f is defined 2 times, also at x.py:4; ..."); what is kept is the file's extension
+_LINE = re.compile(r"(\.\w+)(?::\d+)+\b|:\d+(?=:)|\blines? \d+(?:-\d+)?", re.I)
 
 
 def no_headway(drafts: Sequence[Any]) -> str | None:
@@ -158,7 +159,7 @@ def no_headway(drafts: Sequence[Any]) -> str | None:
         return f"the last two drafts are the same: {why[:MAX_REASON]}"
     before = " ".join(str(old.error or "").split())
     refused = not (work_repo.tested(new.tests) or work_repo.tested(old.tests))
-    if refused and why and _LINE.sub("", why) == _LINE.sub("", before):
+    if refused and why and _LINE.sub(r"\1", why) == _LINE.sub(r"\1", before):
         return f"the last two drafts were refused for the same reason: {why[:MAX_REASON]}"
     return None
 
