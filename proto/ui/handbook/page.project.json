@@ -401,6 +401,33 @@
           "de": "Zeigt die Aufgaben als Karten danach, wer dran ist: du, eine laufende, eine liegende. Jede Karte in deiner Spalte hat einen Knopf für das, was ansteht."
         },
         {
+          "key": "project.board.actions.click",
+          "label": {
+            "en": "To the approval",
+            "de": "Zur Freigabe"
+          },
+          "en": "Opens the entry where the approval stands. A proposal has its card in \"Waiting for you\", so the button leads there.",
+          "de": "Öffnet den Eintrag, in dem die Freigabe steht. Ein Vorschlag hat seine Karte in „Wartet auf dich“, dann führt der Knopf dorthin."
+        },
+        {
+          "key": "project.board.actions.answer",
+          "label": {
+            "en": "Answer",
+            "de": "Antworten"
+          },
+          "en": "Opens the entry with the question, so you can answer it.",
+          "de": "Öffnet den Eintrag mit der Frage, damit du sie beantworten kannst."
+        },
+        {
+          "key": "project.board.actions.stuck",
+          "label": {
+            "en": "See why",
+            "de": "Grund ansehen"
+          },
+          "en": "Opens the blocked entry, so you can see what holds it up.",
+          "de": "Öffnet den blockierten Eintrag, damit du siehst, woran er hängt."
+        },
+        {
           "key": "project.board.actions.look",
           "label": {
             "en": "Close",
@@ -408,6 +435,15 @@
           },
           "en": "Marks the task as done straight from its card, without opening it. A repeating task comes back as open.",
           "de": "Setzt die Aufgabe direkt auf der Karte auf erledigt, ohne sie zu öffnen. Eine wiederkehrende kommt als offene zurück."
+        },
+        {
+          "key": "project.board.elsewhere",
+          "label": {
+            "en": "{{count}} more things in this case wait for you",
+            "de": "{{count}} weitere Sachen in dieser Akte warten auf dich"
+          },
+          "en": "Shows the cards that wait for you but belong to no task on the board.",
+          "de": "Zeigt die Karten, die auf dich warten, aber zu keiner Aufgabe auf dem Board gehören."
         }
       ]
     },
@@ -584,6 +620,24 @@
           },
           "en": "Goes back from the entry to the list or board you came from; Escape does the same. If something typed is not saved, it asks first.",
           "de": "Führt vom Eintrag zurück zur Liste oder zum Board, von dem du kamst; Escape tut dasselbe. Ist etwas Getipptes nicht gespeichert, fragt es vorher."
+        },
+        {
+          "key": "project.side.previous",
+          "label": {
+            "en": "Previous entry",
+            "de": "Vorheriger Eintrag"
+          },
+          "en": "Opens the entry before this one in the list or on the board. If something typed is not saved, it asks first.",
+          "de": "Öffnet den Eintrag davor in der Liste oder auf dem Board. Ist etwas Getipptes nicht gespeichert, fragt es vorher."
+        },
+        {
+          "key": "project.side.next",
+          "label": {
+            "en": "Next entry",
+            "de": "Nächster Eintrag"
+          },
+          "en": "Opens the entry after this one in the list or on the board. If something typed is not saved, it asks first.",
+          "de": "Öffnet den Eintrag danach in der Liste oder auf dem Board. Ist etwas Getipptes nicht gespeichert, fragt es vorher."
         }
       ]
     },
