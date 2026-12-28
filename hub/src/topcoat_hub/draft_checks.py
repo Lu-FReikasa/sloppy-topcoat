@@ -991,9 +991,118 @@ def _ts_exports(text: str, name: str) -> bool | None:
     return False
 
 
+WEB_PACKAGES = "web/package.json"
+_NODE_BUILTINS = frozenset({"fs", "path", "url"})
+# the specifier of an import or re-export, a side-effect import and ``import("x")``
+_TS_SPECIFIER = re.compile(
+    r"""^[ \t]*(?:import|export)\b[^'";]*?\bfrom\s*['"]([^'"\n]+)['"]"""
+    r"""|^[ \t]*import\s*['"]([^'"\n]+)['"]"""
+    r"""|^(?:(?!//)[^\n'"`])*?\bimport\(\s*['"]([^'"\n]+)['"]""",
+    re.MULTILINE,
+)
+
+
+def _package_of(spec: str) -> str | None:
+    """The npm package a specifier names; ``None``: a file of the repository or one of Node's."""
+    if spec.startswith((".", "/", "node:", "virtual:")) or spec in _NODE_BUILTINS:
+        return None
+    parts = spec.split("?")[0].split("/")
+    return "/".join(parts[:2]) if spec.startswith("@") else parts[0]
+
+
+def _listed_packages(text: str | None) -> set[str] | None:
+    try:
+        manifest = json.loads(text or "")
+        keys = ("dependencies", "devDependencies", "peerDependencies")
+        return {name for key in keys for name in manifest.get(key, {})}
+    except (ValueError, AttributeError, TypeError):
+        return None  # not read or not readable: the workshop finds out
+
+
+async def package_problems(path: str, text: str, read: Read) -> list[str]:
+    """Packages a GUI file imports that web/package.json does not list (live 2.87: a Vue hook in
+    the React GUI passed every step). ``read`` gives the draft's package.json if it changes it."""
+    if not (path.startswith("web/") and path.endswith(TS_EXTENSIONS)):
+        return []
+    found = []
+    for m in _TS_SPECIFIER.finditer(text):
+        group = m.lastindex or 0
+        package = _package_of(m.group(group))
+        if package:
+            found.append((text.count("\n", 0, m.start(group)) + 1, package))
+    if not found:
+        return []
+    listed = _listed_packages((await read([WEB_PACKAGES])).get(WEB_PACKAGES))
+    if listed is None:
+        return []
+    return [
+        f"{path}:{line}: there is no package '{package}' here (web/package.json does not list "
+        "it; the GUI is React with TypeScript, use what the code already imports)"
+        for line, package in found
+        if package not in listed
+    ]
+
+
+def _imported_modules(tree: ast.AST) -> list[tuple[str, int]]:
+    """``(module, line)`` of every import of the repository's own Python packages."""
+    out: list[tuple[str, int]] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            out += [(alias.name, node.lineno) for alias in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            out.append((node.module, node.lineno))
+    return [(module, line) for module, line in out if _py_module_paths(module)]
+
+
+async def missing_modules(files: Mapping[str, str], read: Read) -> list[str]:
+    """Modules of the hub and its tests that are imported and do not exist (live 2.85: a test
+    imported topcoat_hub.settings). A module that could not be read is left to the workshop."""
+    wanted: list[tuple[str, int, str]] = []
+    for path, text in files.items():
+        if path.endswith(".py"):
+            try:
+                tree = parse_python(text)
+            except SyntaxError:
+                continue
+            wanted += [(path, line, module) for module, line in _imported_modules(tree)]
+    modules = {m for *_, m in wanted if "." in m}
+    looked = modules | {m.rpartition(".")[0] for m in modules}
+    need = sorted({c for m in looked for c in _py_module_paths(m)} - set(files))
+    texts: dict[str, str | None] = {**(await read(need) if need else {}), **files}
+
+    def gone(module: str) -> bool:
+        return all(c in texts and texts[c] is None for c in _py_module_paths(module))
+
+    def there(package: str) -> bool:  # without its parent a miss says nothing
+        return any(texts.get(c) is not None for c in _py_module_paths(package))
+
+    return list(
+        dict.fromkeys(
+            f"{path}:{line}: there is no module {module!r}"
+            for path, line, module in wanted
+            if module in modules and gone(module) and there(module.rpartition(".")[0])
+        )
+    )
+
+
 async def import_problems(files: Mapping[str, str], read: Read) -> list[str]:
-    """Names a file of the draft imports that their module does not define or export. The module
-    is taken from the draft when the draft changes it, else from the live code."""
+    """What a file of the draft imports that does not exist: a package, a module, or a name its
+    module does not define or export. The module is taken from the draft when the draft changes
+    it, else from the live code."""
+
+    async def standing(paths: list[str]) -> dict[str, str | None]:
+        fresh = [p for p in paths if p not in files]
+        live = await read(fresh) if fresh else {}
+        return {p: files[p] if p in files else live[p] for p in paths if p in files or p in live}
+
+    problems = await missing_modules(files, read)
+    for path, text in files.items():
+        problems += await package_problems(path, text, standing)
+    return problems + await _name_problems(files, read)
+
+
+def _named_imports(files: Mapping[str, str]) -> list[tuple[str, int, str, list[str], list[str]]]:
+    """``(path, line, module, names, files the module may be)`` of every import by name."""
     wanted: list[tuple[str, int, str, list[str], list[str]]] = []
     for path, text in files.items():
         if path.endswith(".py"):
@@ -1016,6 +1125,11 @@ async def import_problems(files: Mapping[str, str], read: Read) -> list[str]:
                 if named:
                     line = text.count("\n", 0, m.start()) + 1
                     wanted.append((path, line, spec, named, _ts_candidates(path, spec)))
+    return wanted
+
+
+async def _name_problems(files: Mapping[str, str], read: Read) -> list[str]:
+    wanted = _named_imports(files)
     seen: set[tuple[str, int, str]] = set()
     unique = []
     for item in wanted:

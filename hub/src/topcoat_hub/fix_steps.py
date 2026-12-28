@@ -1266,6 +1266,36 @@ def doubled_definitions(before: dict[str, Any], after: dict[str, Any], path: str
     ]
 
 
+def _stack_note(path: str) -> str:
+    if not path.startswith("web/src/"):
+        return ""
+    return (
+        "\n(The GUI is React with TypeScript: no other framework, and only packages that "
+        "web/package.json lists.)"
+    )
+
+
+def _over(read: Read, state: dict[str, Any]) -> Read:
+    """``read`` with the files as the steps left them (a step may add to web/package.json)."""
+
+    async def standing(paths: list[str]) -> dict[str, str | None]:
+        fresh = [p for p in paths if p not in state]
+        live = await read(fresh) if fresh else {}
+        return {p: state[p] if p in state else live.get(p) for p in paths}
+
+    return standing
+
+
+async def _new_packages(
+    path: str, before: dict[str, Any], after: dict[str, Any], read: Read
+) -> list[str]:
+    """The missing packages a step's edits bring into a GUI file."""
+    old = await draft_checks.package_problems(path, before.get(path) or "", read)
+    found = await draft_checks.package_problems(path, after.get(path) or "", read)
+    had = {_no_line(p) for p in old}
+    return [p for p in found if _no_line(p) not in had]
+
+
 def _edit_step_check(
     path: str, now: dict[str, Any], first: int, read: Read, unclear: list[str]
 ) -> Callable[[str], Awaitable[tuple[Any, list[str]]]]:
@@ -1281,6 +1311,8 @@ def _edit_step_check(
         if not bad:
             bad = doubled_definitions(now, result[1], path)
         found = [] if bad else await unknown_names(path, now, result[1], read)
+        if not bad:
+            found += await _new_packages(path, now, result[1], _over(read, now))
         if len(answers) == 1:
             if found:
                 fitted_first.append((result, found))
@@ -1669,7 +1701,8 @@ async def run_steps(
         inputs = {
             "task": task,
             "plan": overview,
-            "step": f"Step {step.n} of {total}: {step.path}, {where_text(step)}\n{step.do}",
+            "step": f"Step {step.n} of {total}: {step.path}, {where_text(step)}\n{step.do}"
+            + _stack_note(step.path),
             "code": f"{whole}### {step.path} {code}"
             + "".join(f"\n\n{part}" for part in (sheet, rules) if part),
             "done": done_text(),
@@ -1678,7 +1711,9 @@ async def run_steps(
         first = len(out.edits) + 1
         now = state
 
-        async def check_file(answer: str, step: Step = step) -> tuple[Any, list[str]]:
+        async def check_file(
+            answer: str, step: Step = step, stands: Read = _over(read, state)
+        ) -> tuple[Any, list[str]]:
             edits, new_files, bad = read_answer(answer, step.path)
             mine = [f for f in new_files if f["path"] == step.path]
             if edits or len(mine) != 1 or len(new_files) != 1:
@@ -1691,6 +1726,7 @@ async def run_steps(
                         f"Schritt {step.n}: unbenutzte Importe entfernt ({', '.join(dropped)})"
                     )
                 bad += draft_checks.file_problems(step.path, text, new=True)
+                bad += await draft_checks.package_problems(step.path, text, stands)
             return mine, bad
 
         if step.where == "file":

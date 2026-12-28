@@ -668,3 +668,59 @@ def test_a_syntax_error_says_its_line() -> None:
     [problem] = dc.syntax_problems(path, "def f():\n    return (1,\n\nx = ]\n")
     assert problem.startswith(f"{path}:")
     assert "syntax error" in problem and "(the line: " in problem
+
+
+@pytest.mark.asyncio
+async def test_a_package_the_gui_does_not_list_is_refused() -> None:
+    """Live 2.87: a Vue hook in the React GUI passed every step and failed only in the workshop."""
+    read = _reader(
+        {"web/package.json": '{"dependencies": {"react": "1"}, "devDependencies": {"vitest": "1"}}'}
+    )
+    text = (
+        'import { ref, onMounted } from "vue";\n'
+        'import { useState } from "react";\n'
+        'import { jsx } from "react/jsx-runtime";\n'
+        'import { readFileSync } from "node:fs";\n'
+        'import "some-styles/base.css";\n'
+        'export { debounce } from "@scope/tools/debounce";\n'
+        'const later = () => import("lazy-thing");\n'
+    )
+    path = "web/src/shell/useNotice.ts"
+    found = await dc.import_problems({path: text}, read)
+    assert [p.split(": ", 1)[0] for p in found] == [f"{path}:{n}" for n in (1, 5, 6, 7)]
+    assert "'vue'" in found[0] and "React" in found[0] and "@scope/tools" in found[2]
+    assert await dc.package_problems(path, text, read) == found
+
+
+@pytest.mark.asyncio
+async def test_a_package_the_draft_adds_or_an_unread_package_list_is_no_problem() -> None:
+    text = 'import dayjs from "dayjs";\n'
+    added = {"web/src/a.ts": text, "web/package.json": '{"dependencies": {"dayjs": "1"}}'}
+    assert await dc.import_problems(added, _reader({})) == []
+
+    async def unread(paths: list[str]) -> dict[str, str | None]:
+        return {}
+
+    assert await dc.import_problems({"web/src/a.ts": text}, unread) == []
+
+
+@pytest.mark.asyncio
+async def test_a_hub_module_that_does_not_exist_is_refused() -> None:
+    """Live 2.85: the draft's test imported topcoat_hub.settings, which is not there."""
+    read = _reader(
+        {
+            "hub/src/topcoat_hub/__init__.py": "",
+            "hub/src/topcoat_hub/config.py": "class Settings:\n    pass\n",
+        }
+    )
+    test = (
+        "from topcoat_hub.settings import Settings\n"
+        "import topcoat_hub.config\n"
+        "import topcoat_hub.nowhere\n"
+        "import fastapi\n"
+    )
+    found = await dc.import_problems({"hub/tests/test_new.py": test}, read)
+    assert sorted(found) == [
+        "hub/tests/test_new.py:1: there is no module 'topcoat_hub.settings'",
+        "hub/tests/test_new.py:3: there is no module 'topcoat_hub.nowhere'",
+    ]
