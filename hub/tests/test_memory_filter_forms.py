@@ -112,6 +112,37 @@ def test_words_about_a_password_and_the_next_line_stay() -> None:
     assert memory_filter.scrub(f"password: str = {rest}")[0].endswith(f"= {rest}")
 
 
+@pytest.mark.parametrize(
+    ("text", "stays"),
+    [
+        ('api_key: str = Field(alias="apiKey")', '"apiKey"'),
+        ('token: str = Header(validation_alias = "X-Token-2")', '"X-Token-2"'),
+        ('api_key: str = Field("", pattern="^[A-Z0-9]+$")', '"^[A-Z0-9]+$"'),
+        ('api_key: str = settings.get("openai", "apiKey")', '"apiKey"'),
+        ('token: str = Depends(Bearer("/api/v1/token"))', '"/api/v1/token"'),
+        ('<add key="TokenLifetime" value="3600"/>', "3600"),
+        ('<add key="TokenIssuer" value="https://hub.example.lan/v1"/>', "/v1"),
+        ('f"redis://:{password}@{host}"', "{password}"),
+    ],
+)
+def test_words_about_a_key_are_no_value(text: str, stays: str) -> None:
+    assert stays in memory_filter.scrub(text)[0]
+    assert memory_filter.check(text, prose=True) is None
+
+
+@pytest.mark.parametrize("first", ['"none"', '"/run/key"', '""', "f(alias='x')"])
+def test_a_declaration_ends_where_its_value_ends(first: str) -> None:
+    rest = f'\nlamp = "{VALUE}"'
+    assert memory_filter.scrub(f"api_key: str = {first}{rest}")[0].endswith(rest)
+
+
+def test_a_value_beside_words_about_it_goes() -> None:
+    text = f'api_key: str = Field(alias="apiKey", default="{VALUE}")'
+    out, _ = memory_filter.scrub(text)
+    assert VALUE not in out and '"apiKey"' in out
+    assert memory_filter.check(text, prose=True) == "password"
+
+
 def test_a_word_behind_basic_stays_elsewhere() -> None:
     out, _ = memory_filter.scrub("Authorization: Basic auth is on. The proxy does the auth.")
     assert out.endswith("is on. The proxy does the auth.")

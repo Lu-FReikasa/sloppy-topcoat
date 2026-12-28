@@ -301,18 +301,21 @@ _IN_ELEMENT = re.compile(
 )
 _ASSIGNED = re.compile(rf"=[ \t]{{0,8}}(?:[rbufRBUF]{{1,2}}(?=[\\\"']))?(?P<value>{_LITERAL})")
 # "redis://:…@host": an address with a password and no user
-_ADDRESS = re.compile(_SCHEME + r":(?P<value>[^\s@/]{3,400})(?=@)")
+# (":{password}@" is what code fills in)
+_ADDRESS = re.compile(_SCHEME + r":(?!\{\w*\}@)(?P<value>[^\s@/]{3,400})(?=@)")
 _Q = r"\\{0,4}[\"']"  # a quote, also escaped
 _NAMED = r"\b(?:name|key|property)\s{0,8}=\s{0,8}" + _Q
 _AS_VALUE = rf"\bvalue\s{{0,8}}=\s{{0,8}}{_Q}(?P<value>[^\"'<>\n]{{3,400}}?)(?={_Q})"
+# the value of a key: as long as in an element, and no address ("TokenLifetime": "3600")
+_AS_KEY = rf"\bvalue\s{{0,8}}=\s{{0,8}}{_Q}(?P<value>{_NO_PLACE}[^\"'<>\n]{{8,400}}?)(?={_Q})"
 _ATTRIBUTE = re.compile("(?i)" + _AS_VALUE)
 
 
-def _pair(name: str) -> str:
+def _pair(name: str, value: str = _AS_VALUE) -> str:
     """``<add key="name" value="VALUE"/>``, in this order or the other."""
     tag, other = r"<[\w:.\-]{1,60}\s", r"[^<>]{0,200}?"
     named = rf"{_NAMED}{name}{_Q}"
-    return rf"{tag}(?=[^<>]{{0,400}}?{named}){other}{_AS_VALUE}"
+    return rf"{tag}(?=[^<>]{{0,400}}?{named}){other}{value}"
 
 
 def _named_element(name: str, value: str) -> str:
@@ -351,7 +354,7 @@ _PAIRS: tuple[tuple[re.Pattern[str], int, re.Pattern[str]], ...] = tuple(
     for pattern, counts, place in (
         (_ADDRESS.pattern, _COMMAND, _ADDRESS),
         (_pair(_LOGIN_NAME), _COMMAND, _ATTRIBUTE),
-        (_pair(_KEY_NAME), _LOOK, _ATTRIBUTE),
+        (_pair(_KEY_NAME, _AS_KEY), _LOOK, _ATTRIBUTE),
         # the same shape holds the texts of a GUI ("Passwort"): only what looks like a value
         (_named_element(_LOGIN_NAME, r"[^<>\s]{3,400}?"), _LOOK, _IN_ELEMENT),
         (_named_element(_KEY_NAME, _NO_PLACE + r"[^<>\s]{8,400}?"), _LOOK, _IN_ELEMENT),
@@ -374,12 +377,37 @@ _TOKEN = re.compile(
 )
 # what stands before the string that is the value itself, not a word about it
 _IS_VALUE = re.compile(r"(?i)(?:\bdefault[ \t]*=|\bsecret(?:str|bytes)\(|:)\s*[rbuf]{0,2}$")
+# an argument that says something about the field, and the name of a key ("apiKey", "X-Auth-Token")
+_ABOUT_FIELD = re.compile(
+    r"(?i)\b(?:(?:\w{1,20}_)?alias|title|description|pattern|regex|env|name|help|label|placeholder)"
+    r"[ \t]*=\s*[rbuf]{0,2}$"
+)
+_NAME_OF_KEY = re.compile(r"(?i)(?=[a-z._\-]*?(?:key|token|secret))[a-z._\-]{3,40}")
+_PLACE = re.compile("(?i)(?!" + _NO_PLACE + ")")
 _REACH = 1000  # characters of a call that are read
 # what is left of a value in quotes when another rule took its end or its start
 _CUT = re.compile(
     r"(?<=[\"'`>])([^\"'`<>\n]{3,400}?)(?=\[REDACTED)"
     r"|(?<=\])([^\"'`<>\n\[]{3,400})(?=[\"'`<])"
 )
+
+
+def _is_declared(m: re.Match[str], t: re.Match[str], nested: bool) -> bool:
+    """Is the string ``t`` the value of the declaration ``m``? ``nested``: in a call or a
+    container, where other strings stand too (a name, a title, a pattern)."""
+    if not _is_shown(t, _COMMAND, "string") or re.match(r"\s*:", t.string[t.end() : t.end() + 9]):
+        return False  # empty, a placeholder or the key of a container
+    before = t.string[max(m.start("value"), t.start() - 40) : t.start()]
+    itself = not nested or _IS_VALUE.search(before)
+    if not itself and (_ABOUT_FIELD.search(before) or any(c.isspace() for c in t.group())):
+        return False
+    if m.group("login"):
+        return _is_shown(t, _COMMAND if itself else _LOOK, "string")
+    if _PLACE.match(t.group()) or (
+        not itself and _NAME_OF_KEY.fullmatch(t.group().strip("\\\"'`"))
+    ):
+        return False
+    return _is_shown(t, _LOOK, "string")
 
 
 def _declared(text: str) -> set[str]:
@@ -392,12 +420,8 @@ def _declared(text: str) -> set[str]:
                 depth += 1
             elif t.group("close"):
                 depth -= 1
-            elif not re.match(r"\s*:", text[t.end() : t.end() + 9]):  # the key of a container
-                itself = not depth or _IS_VALUE.search(text[max(start, t.start() - 24) : t.start()])
-                spaced = any(c.isspace() for c in t.group())
-                counts = _COMMAND if m.group("login") and itself else _LOOK
-                if (itself or not spaced) and _is_shown(t, counts, "string"):
-                    found.add(t.group())
+            elif t.group() not in found and _is_declared(m, t, depth > 0):
+                found.add(t.group())
             if depth <= 0:
                 break
     return found
