@@ -37,7 +37,11 @@ _SCHEME = (
 _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
     (name, re.compile(pattern))
     for name, pattern in (
-        ("private_key", r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY"),
+        (
+            "private_key",
+            r"-----BEGIN (?:[A-Z0-9 ]*PRIVATE|PGP SECRET) KEY|---- BEGIN SSH2 [A-Z0-9 ]*PRIVATE KEY"
+            r"|Private-Lines: \d",
+        ),
         ("password", r"(?i)" + _PASSWORD_CLAUSE),
         ("api_key", r"\b(?:sk|pk|rk)-[A-Za-z0-9_\-]{16,}"),
         ("api_key", r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}"),
@@ -609,9 +613,36 @@ def check(text: str, prose: bool = False) -> str | None:
 
 REDACTED = "[REDACTED]"
 _MARKER = re.compile(r"\[REDACTED[^\]]*\]")
-_PEM_BLOCK = re.compile(
-    r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|\Z)"
+# private keys in files: the first line of a format and its own last line; in step with the node
+# (tools/mask.go). Without a last line a key goes on to the end of the text.
+_KEY_FORMATS = (
+    # PEM, also of OpenSSH
+    (r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----", r"-----END [A-Z0-9 ]*PRIVATE KEY-----"),
+    (
+        r"-----BEGIN PGP (?:PRIVATE|SECRET) KEY BLOCK-----",
+        r"-----END PGP (?:PRIVATE|SECRET) KEY BLOCK-----",
+    ),
+    (
+        r"---- BEGIN SSH2 [A-Z0-9 ]*PRIVATE KEY ----",
+        r"---- END SSH2 [A-Z0-9 ]*PRIVATE KEY ----",
+    ),
+    # the private part of a PuTTY file
+    (r"Private-Lines: \d+", r"Private-(?:MAC|Hash): *[0-9A-Fa-f]*"),
 )
+# each match is one whole key, the group its first line
+PRIVATE_KEYS = tuple(re.compile(rf"({first})[\s\S]*?(?:{last}|\Z)") for first, last in _KEY_FORMATS)
+_KEY_CUT = re.compile(rf"(?:{'|'.join(first for first, _ in _KEY_FORMATS[1:])})\n")
+_KEY_MARKER = "[REDACTED:private_key]"
+
+
+def without_private_keys(text: str) -> str:
+    """``text`` with a marker for each private key. The marker stands apart from what is glued to
+    the key, so that no other rule reads the two as one."""
+    for key in PRIVATE_KEYS:
+        text = key.sub(" " + _KEY_MARKER, text)
+    return text
+
+
 _URL_CREDENTIALS = re.compile(rf"({_SCHEME})[^\s:/@]+:[^\s@/]+@")
 # `NAME=value`, `name: value`, `"name": "value"` where the name says the value is a secret
 _NAME_HINTS = (
@@ -807,7 +838,12 @@ def scrub(text: str, keep_paths: bool = False) -> tuple[str, list[str]]:
         if n:
             hit(name)
 
-    sub(_PEM_BLOCK, "private_key", "[REDACTED:private_key]")
+    pem, *others = PRIVATE_KEYS
+    sub(pem, "private_key", _KEY_MARKER)
+    # here the first line stays until the other rules are through: one that reads it as part of a
+    # value (`-u user:…`) finds it, and the marker comes last
+    for key in others:
+        sub(key, "private_key", r"\1\n")
     sub(_URL_CREDENTIALS, "url_credentials", rf"\1{REDACTED}@")
     for name, pattern in _PATTERNS:
         if name not in ("private_key", "url_credentials"):
@@ -850,6 +886,7 @@ def scrub(text: str, keep_paths: bool = False) -> tuple[str, list[str]]:
     )
     text, more = _without_apart(text, apart)
     text, last = _without_pairs(text, pairs)
+    text = _KEY_CUT.sub(_KEY_MARKER, text)
     for name in (*more, *last):
         hit(name)
     return text, fired

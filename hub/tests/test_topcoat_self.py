@@ -51,6 +51,8 @@ def test_secrets_in_text_are_blackened() -> None:
         "Authorization: Bearer abcdefghij",
         "key sk-abcdefghijklmnopqrstuv here",
         "-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----",
+        "-----BEGIN PGP PRIVATE KEY BLOCK-----\nMIIE\n-----END PGP PRIVATE KEY BLOCK-----",
+        "Private-Lines: 1\nMIIE\nPrivate-MAC: 0a0a",
     ):
         out = topcoat_self.scrub(text)
         assert topcoat_self.HIDDEN in out, text
