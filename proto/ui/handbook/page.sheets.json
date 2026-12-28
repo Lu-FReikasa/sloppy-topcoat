@@ -557,8 +557,8 @@
       "picture": {
         "name": "setlists",
         "shows": {
-          "en": "A setlist beside the list of songs.",
-          "de": "Eine Setliste neben der Liste der Songs."
+          "en": "A setlist in place of the list of songs.",
+          "de": "Eine Setliste an der Stelle der Liste der Songs."
         }
       },
       "controls": [
@@ -568,8 +568,35 @@
             "en": "Choose a setlist",
             "de": "Setliste wählen"
           },
-          "en": "Picks the setlist you see. This browser remembers it.",
-          "de": "Wählt die Setliste, die du siehst. Dieser Browser merkt sie sich."
+          "en": "Beside an open sheet: picks the setlist you see. This browser remembers it.",
+          "de": "Neben einem offenen Sheet: wählt die Setliste, die du siehst. Dieser Browser merkt sie sich."
+        },
+        {
+          "key": "sheets.setlists.all",
+          "label": {
+            "en": "All songs",
+            "de": "Alle Lieder"
+          },
+          "en": "Shows all songs again in place of the setlist (also Esc).",
+          "de": "Zeigt wieder alle Lieder an der Stelle der Setliste (auch Esc)."
+        },
+        {
+          "key": "sheets.setlists.addSongs",
+          "label": {
+            "en": "+ Add songs",
+            "de": "+ Lieder hinzufügen"
+          },
+          "en": "Opens the songs of the library; + puts one at the end of the setlist.",
+          "de": "Öffnet die Lieder der Bibliothek; + hängt eines an das Ende der Setliste."
+        },
+        {
+          "key": "sheets.setlists.rename",
+          "label": {
+            "en": "Rename",
+            "de": "Umbenennen"
+          },
+          "en": "Turns the setlist's name into a field. Enter saves, Esc takes it back.",
+          "de": "Macht aus dem Namen der Setliste ein Feld. Enter speichert, Esc verwirft."
         },
         {
           "key": "sheets.setlists.new",
