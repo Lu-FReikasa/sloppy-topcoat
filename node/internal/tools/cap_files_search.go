@@ -113,11 +113,19 @@ func addUnique(list []string, max int, ids ...string) []string {
 // partial line is skipped (a read that starts inside the file). A line is masked before it is
 // returned, and a line whose match disappears with the mask is dropped: a search for a secret value
 // must not confirm that it is there. withIDs keeps the request/session ids of each kept match;
-// hours counts the matches per hour.
-func scanFile(ctx context.Context, f io.Reader, start int64, skipFirst bool, q *lineQuery, keep, ctxLines int, budget int64, withIDs bool, hours map[string]int) (scanResult, error) {
+// hours counts the matches per hour. before is the text of the file in front of start.
+func scanFile(ctx context.Context, f io.Reader, before string, start int64, skipFirst bool, q *lineQuery, keep, ctxLines int, budget int64, withIDs bool, hours map[string]int) (scanResult, error) {
 	var res scanResult
 	rd := bufio.NewReaderSize(io.LimitReader(f, budget+1), 64<<10)
-	var before []string
+	var masker lineMasker
+	head := strings.Split(before, "\n")
+	for _, l := range head[:len(head)-1] {
+		l = strings.TrimSuffix(l, "\r")
+		masker.read(l)
+		masker.done(l)
+	}
+	partial := head[len(head)-1] // the start of the line that is skipped
+	var above []string
 	lineNo := 0
 	reads := 0
 	var cur time.Time
@@ -146,12 +154,15 @@ func scanFile(ctx context.Context, f io.Reader, start int64, skipFirst bool, q *
 		if len(raw) == 0 && rerr != nil {
 			break
 		}
+		line = strings.TrimRight(line, "\r\n")
+		line = strings.ToValidUTF8(line, "�")
 		if skipping {
 			skipping = false
+			line = partial + line
+			masker.read(line)
 		} else {
 			lineNo++
-			line = strings.TrimRight(line, "\r\n")
-			line = strings.ToValidUTF8(line, "�")
+			masker.read(line)
 			if wantTime || !res.hasOld {
 				if t, ok := lineTime(line); ok {
 					cur, known = t, true
@@ -163,13 +174,12 @@ func scanFile(ctx context.Context, f io.Reader, start int64, skipFirst bool, q *
 			// the context after earlier hits
 			for i := range res.hits {
 				if res.hits[i].pending > 0 {
-					m, _ := Mask(line)
-					res.hits[i].After = append(res.hits[i].After, clip(m))
+					res.hits[i].After = append(res.hits[i].After, clip(masker.mask(line)))
 					res.hits[i].pending--
 				}
 			}
 			if q.inWindow(cur, known) && q.matchText(line) {
-				if masked, _ := Mask(line); q.matchText(masked) && q.keepLevel(masked) {
+				if masked := masker.mask(line); q.matchText(masked) && q.keepLevel(masked) {
 					res.total++
 					if hours != nil && known {
 						hours[cur.Format("2006-01-02 15:00")]++
@@ -198,7 +208,7 @@ func scanFile(ctx context.Context, f io.Reader, start int64, skipFirst bool, q *
 							h.times = []time.Time{cur}
 						}
 						if ctxLines > 0 {
-							h.Before = append([]string(nil), before...)
+							h.Before = append([]string(nil), above...)
 						}
 						res.hits = append(res.hits, h)
 						if len(res.hits) > keep { // keep the newest
@@ -208,13 +218,13 @@ func scanFile(ctx context.Context, f io.Reader, start int64, skipFirst bool, q *
 				}
 			}
 			if ctxLines > 0 {
-				m, _ := Mask(line)
-				before = append(before, clip(m))
-				if len(before) > ctxLines {
-					before = before[1:]
+				above = append(above, clip(masker.mask(line)))
+				if len(above) > ctxLines {
+					above = above[1:]
 				}
 			}
 		}
+		masker.done(line)
 		if res.scanned > budget {
 			res.cut = true
 			break
@@ -529,13 +539,15 @@ func filesSearchCap(o Options) capability.Capability {
 				if first && st.Size() > limit {
 					sf.FromByte = st.Size() - limit
 				}
+				var before []byte
 				if sf.FromByte > 0 {
+					before, _ = readAround(f, sf.FromByte, sf.FromByte)
 					if _, err := f.Seek(sf.FromByte, io.SeekStart); err != nil {
 						sf.Refused = inputErr("the file cannot be read: %s", fsReason(err)).Error()
 						return nil, nil
 					}
 				}
-				res, err := scanFile(bctx, f, sf.FromByte, sf.FromByte > 0, qq, keep, ctxLines, limit, withIDs, hrs)
+				res, err := scanFile(bctx, f, validText(before), sf.FromByte, sf.FromByte > 0, qq, keep, ctxLines, limit, withIDs, hrs)
 				totalScanned += res.scanned
 				if err != nil {
 					if up, perr := timeUp(); perr != nil {

@@ -589,9 +589,9 @@ func readFilePage(ctx context.Context, f io.ReaderAt, size int64, p filesReadPar
 		}
 		end = start + int64(len(buf))
 	}
-	text := strings.ToValidUTF8(string(buf), "�")
 	// mask first, then filter: a grep for a secret value finds the mask, not the value
-	text, masked := Mask(text)
+	before, after := readAround(f, start, start+int64(len(buf)))
+	text, masked := maskPart(validText(before), validText(buf), validText(after))
 	out := map[string]any{"offset": start, "masked": masked}
 	if p.grep != "" || p.tail != nil {
 		lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
@@ -645,6 +645,8 @@ func readFilePage(ctx context.Context, f io.ReaderAt, size int64, p filesReadPar
 	}
 	return out, nil
 }
+
+func validText(b []byte) string { return strings.ToValidUTF8(string(b), "�") }
 
 // trimPartialRune drops an incomplete character at the end of b.
 func trimPartialRune(b []byte) []byte {

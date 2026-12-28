@@ -203,11 +203,7 @@ func (w *Workshop) gcSteps(now time.Time) {
 
 // maskedTail is the end of a program's output, without what looks like a secret.
 func maskedTail(s string) string {
-	out, _ := tools.Mask(s)
-	if len(out) > testOutputBytes {
-		out = "[… earlier output left out]\n" + out[len(out)-testOutputBytes:]
-	}
-	return out
+	return tools.MaskOutput(s, 0, testOutputBytes, "[… earlier output left out]\n")
 }
 
 // cloneAside clones into a folder of its own and returns it; the caller renames it to its place.

@@ -18,6 +18,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"topcoat/node/internal/tools"
 )
 
 // DockerRunner runs a test job in a throw-away container through the Docker Engine API
@@ -294,12 +296,9 @@ const (
 	outputTailBytes = 12 << 10
 )
 
-// keepEnds is s, or its first head and last tail bytes with a marker between them.
+// keepEnds is s masked, or its first head and last tail bytes with a marker between them.
 func keepEnds(s string, head, tail int) string {
-	if len(s) <= head+tail {
-		return s
-	}
-	return s[:head] + "\n[… the middle of the output left out]\n" + s[len(s)-tail:]
+	return tools.MaskOutput(s, head, tail, "\n[… the middle of the output left out]\n")
 }
 
 // demux reads Docker's multiplexed log stream: 8-byte header (stream, 0,0,0, big-endian size)

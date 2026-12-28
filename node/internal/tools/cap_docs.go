@@ -258,7 +258,7 @@ func docsReadCap(o Options) capability.Capability {
 				return nil, err
 			}
 			// start on a character, end on a line (or at least a character): a page never splits
-			// a rune, and usually not a line, so masking sees whole lines
+			// a rune, and usually not a line
 			skip := 0
 			for skip < len(buf) && skip < utf8.UTFMax && !utf8.RuneStart(buf[skip]) {
 				skip++
@@ -278,7 +278,8 @@ func docsReadCap(o Options) capability.Capability {
 					buf = buf[:len(buf)-1]
 				}
 			}
-			text, masked := Mask(string(buf))
+			before, after := readAround(f, offset, offset+int64(len(buf)))
+			text, masked := maskPart(validText(before), string(buf), validText(after))
 			out := map[string]any{
 				"path": rel, "offset": offset, "size": st.Size(), "mtime": st.ModTime().Unix(),
 				"content": text, "masked": masked,
