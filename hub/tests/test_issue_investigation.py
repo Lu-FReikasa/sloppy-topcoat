@@ -1007,3 +1007,6 @@ def test_a_wiki_term_counts_only_as_a_whole_word() -> None:
 
     pages = [("a.md", "A spreadsheet is no match."), ("b.md", "The cube turns.")]
     assert wiki_excerpt(pages, "`cube` `spread`") == "### b.md\nThe cube turns."
+    # a long name, such as a test's, is taken whole
+    name = "test_the_sheet_keeps_every_row_when_two_people_save_it"
+    assert wiki_excerpt([("c.md", f"See {name}.")], f"`{name}`") == f"### c.md\nSee {name}."

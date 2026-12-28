@@ -270,7 +270,7 @@ def report_text(report: dict[str, Any], plan: dict[str, Any] | None, problems: l
 
 REFUSED_PLAN = "Der Hub hat den Plan abgelehnt: "  # the line the task's summary quotes
 _FILE = re.compile(r"\b([\w-]+)\.(?:tsx?|py|go|css)\b")
-_CODE = re.compile(r"`([A-Za-z_][A-Za-z0-9_]{3,40})")
+_CODE = re.compile(r"`([A-Za-z_][A-Za-z0-9_]{3,})")  # whole: a cut name matches no word
 # words that name nothing: keywords, and everyday names that pulled unrelated wiki pages into the
 # prompt (live 2026-12-28: `sheet().put`, `name()` and "test.tsx" of a task about an animation)
 _GENERIC = frozenset(
