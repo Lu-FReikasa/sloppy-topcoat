@@ -4823,6 +4823,7 @@
     "running": "Ein Lauf arbeitet an diesem Issue.",
     "changes": "Änderungen ({{count}})",
     "newFile": "neue Datei",
+    "coveredTest": "vorhandener Test",
     "tests": "Tests: {{state}}",
     "testState": {
       "running": "laufen",

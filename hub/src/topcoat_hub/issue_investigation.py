@@ -246,8 +246,9 @@ def report_text(report: dict[str, Any], plan: dict[str, Any] | None, problems: l
         for i, st in enumerate(steps, 1)
         if isinstance(st, dict)
     ]
-    test = report.get("test") if isinstance(report.get("test"), dict) else {}
-    rows.append(f"{len(rows) + 1}. Test, neue Datei `{test.get('path')}`: {test.get('do')}")
+    test: dict[str, Any] = report["test"] if isinstance(report.get("test"), dict) else {}
+    kind = "vorhandene Datei" if test.get("covered") else "neue Datei"
+    rows.append(f"{len(rows) + 1}. Test, {kind} `{test.get('path')}`: {test.get('do')}")
     head = "## Lösungsplan" + ("" if plan else " (passt nicht zum Code)")
     parts.append(head + "\n" + "\n".join(rows))
     notes = (plan or {}).get("review_notes") or []
@@ -396,8 +397,9 @@ def plan_text(raw: dict[str, Any]) -> str:
         for i, st in enumerate(raw.get("steps") or [], 1)
         if isinstance(st, dict)
     ]
-    test = raw.get("test") if isinstance(raw.get("test"), dict) else {}
-    rows.append(f"Test (new file {test.get('path')}): {test.get('do')}")
+    test: dict[str, Any] = raw["test"] if isinstance(raw.get("test"), dict) else {}
+    kind = "existing file, covers it" if test.get("covered") else "new file"
+    rows.append(f"Test ({kind} {test.get('path')}): {test.get('do')}")
     return "\n".join(rows)
 
 

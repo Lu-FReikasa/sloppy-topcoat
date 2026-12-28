@@ -1028,3 +1028,61 @@ def test_many_edits_become_one_per_file_with_the_same_result() -> None:
     assert one["old"] and live[PATH].count(one["old"]) == 1
     assert fx.check_edits([one], dict(live))[2] == fx.check_edits(ins, dict(live))[2]
     assert fx.compact_edits([{"path": PATH, "old": "zzz", "new": "y"}], dict(live)) is None
+
+
+WEB = "web/src/talk/scenes.ts"
+WEB_TEST = "web/src/talk/Art.test.tsx"
+WEB_LIVE: dict[str, str | None] = {
+    WEB: "export function cube() {\n  return 1;\n}\n",
+    WEB_TEST: 'import { SCENES } from "./scenes";\n// every scene stays inside the picture\n',
+}
+
+
+def covered_plan(test_path: str = WEB_TEST) -> str:
+    return json.dumps(
+        {
+            "summary": "Eine Szene mehr",
+            "steps": [{"path": WEB, "symbol": "cube", "where": "after", "do": "add tesseract"}],
+            "test": {"path": test_path, "do": "the scene list test covers it", "covered": True},
+        }
+    )
+
+
+async def read_web(paths: list[str]) -> dict[str, str | None]:
+    return {p: WEB_LIVE.get(p) for p in paths}
+
+
+@pytest.mark.asyncio
+async def test_an_existing_test_that_covers_the_change_needs_no_test_step() -> None:
+    """Live 2026-12-28: "no new test needed" became a second, broken copy of the test file."""
+    made = {
+        "path": WEB,
+        "old": "  return 1;\n}\n",
+        "new": "  return 1;\n}\n\nexport function t() {}\n",
+    }
+    asker = Asker([json.dumps({"edits": [made], "files": []})])
+    out = await fs.run_steps(asker, read_web, "Mehr Szenen", covered_plan(), "p")
+    assert out.failed == "" and out.files == [] and len(asker.calls) == 1
+    assert "every scene stays inside the picture" in asker.calls[0][1]["task"]
+
+
+def test_a_covering_test_must_exist_and_be_a_test_file() -> None:
+    p, problems = fs.parse_plan(covered_plan("web/src/talk/Missing.test.tsx"))
+    assert p is not None, problems
+    found = fs.plan_problems(p, {**WEB_LIVE, "web/src/talk/Missing.test.tsx": None})
+    assert any("does not exist" in x for x in found)
+    assert fs.parse_plan(covered_plan(WEB))[0] is None
+
+
+def test_a_web_test_the_issue_names_is_recognised() -> None:
+    assert fs.named_tests(f"Dateien: {WEB}, {WEB_TEST}") == [WEB_TEST]
+
+
+def test_typescript_types_are_shown_with_their_fields() -> None:
+    code = (
+        "export interface IdleScene {\n  name: string;\n  draw: () => { a: number };\n}\n\n"
+        "type Pair = {\n  x: number;\n};\n\nexport function f() {}\n"
+    )
+    shapes = fs.data_shapes("web/src/talk/scenes.ts", code)
+    assert shapes[0].endswith("draw: () => { a: number };\n}")
+    assert shapes[1] == "type Pair = {\n  x: number;\n};"

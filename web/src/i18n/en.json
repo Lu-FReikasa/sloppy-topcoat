@@ -4823,6 +4823,7 @@
     "running": "A run is working on this issue.",
     "changes": "Changes ({{count}})",
     "newFile": "new file",
+    "coveredTest": "existing test",
     "tests": "Tests: {{state}}",
     "testState": {
       "running": "running",

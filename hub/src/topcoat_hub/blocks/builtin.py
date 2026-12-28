@@ -1188,7 +1188,9 @@ ISSUE_STEPS: dict[str, Any] = {
                 "(the GUI; its test is web/src/<dir>/<name>.test.tsx) or node/ (the Go agent; "
                 "its test is node/<dir>/<name>_test.go, and a change of node/ only is never "
                 "tested by a Python test). The test file must be "
-                "NEW (not one of the files read)."
+                "NEW (not one of the files read). Only when an existing test already checks the "
+                "change (one more entry of a list it loops over, styling, texts), name THAT file, "
+                'add "covered": true and say in "do" what it checks: then no test is written.'
             ),
             "out": "draft",
         },
@@ -1373,7 +1375,8 @@ INVESTIGATE_ROUND: dict[str, Any] = {
                 "Paths lie under hub/, proto/, docs/, web/src/ (the "
                 "GUI; then the test is web/src/<dir>/<name>.test.tsx) or node/ (the Go agent; "
                 "then the test is node/<dir>/<name>_test.go, and a change of node/ only is "
-                "never tested by a Python test); the test file is new."
+                "never tested by a Python test); the test file is new, unless an existing test "
+                'already checks the change: then name it, add "covered": true and write no new one.'
             ),
             "out": "draft",
         },
