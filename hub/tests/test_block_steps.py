@@ -70,6 +70,27 @@ def test_a_long_run_of_characters_is_kept_as_its_length() -> None:
     assert kept == "see [2000 characters without a break] end"
 
 
+@pytest.mark.parametrize("run", ["ab1." * 150, "-" * 600])
+@pytest.mark.parametrize(
+    "said",
+    [
+        "password: {}", "api_key={}", "--token {}", "https://me:{}@hub.example.lan/",
+        "-----BEGIN PRIVATE KEY-----{}-----END PRIVATE KEY-----",
+    ],
+)  # fmt: skip
+def test_what_is_shortened_does_not_change_what_the_filter_finds(run: str, said: str) -> None:
+    value = "Zq7" + "aB3x" * 2
+    for text in (run + said.format(value), said.format(value) + run):
+        kept = block_steps._clean(text + "\nthe end")
+        assert value not in kept and "REDACTED" in kept and kept.endswith("the end")
+
+
+def test_values_with_a_refused_character_between_them_are_filtered_each() -> None:
+    key = "sk-" + "a1B2c3D4" * 2
+    kept = block_steps._clean(f"a\x00{key}\x00 b")
+    assert key not in kept and "\x00" not in kept
+
+
 class _Gateway:
     """A gateway whose one node answers, refuses, breaks or never comes back."""
 

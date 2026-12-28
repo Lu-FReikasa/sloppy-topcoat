@@ -10,7 +10,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub.memory_filter import scrub
+from topcoat_hub import memory_filter
 from topcoat_hub.models import BlockStep
 
 log = logging.getLogger(__name__)
@@ -18,16 +18,36 @@ log = logging.getLogger(__name__)
 
 # a run this long without a space or a slash is data, not a word: its length says enough
 _LONG_RUN = re.compile(r"[\w.+\-]{500,}")
+# the name of a secret or a URL's scheme at the end of such a run belongs to what follows it
+_NAME_AT_END = re.compile(
+    rf"(?i)-{{0,2}}(?:{memory_filter._NAME_HINTS}|kennwort|geheim|zugangscode|psk|pin)"
+    r"[\w.\-]{0,60}$"
+)
+_SCHEME_AT_END = re.compile(r"[A-Za-z]{1,12}$")
+
+
+def _shorten(m: re.Match[str]) -> str:
+    at_end = _SCHEME_AT_END if m.string.startswith("://", m.end()) else _NAME_AT_END
+    name = at_end.search(m.group()[-100:])
+    kept = name.group() if name else ""
+    return f"[{len(m.group()) - len(kept)} characters without a break]{kept and ' ' + kept}"
 
 
 def _clean(text: Any) -> str:
     """``text`` as it is kept. What the database refuses (NUL, half a character) goes first, so
-    that the filter reads the very text that is stored."""
+    that the filter reads the very text that is stored. A NUL may also stand between two values
+    (a process's environment), so a text with one is filtered before it goes, too."""
     if not isinstance(text, str):
         return ""
-    text = text.replace("\x00", "").encode("utf-8", "replace").decode("utf-8")
-    text = _LONG_RUN.sub(lambda m: f"[{len(m.group())} characters without a break]", text)
-    return scrub(text, keep_paths=True)[0]
+    if "\x00" in text:
+        text = _filtered(text).replace("\x00", "")
+    return _filtered(text.encode("utf-8", "replace").decode("utf-8"))
+
+
+def _filtered(text: str) -> str:
+    # a private key goes whole, before a long run could take one of its two ends
+    text = memory_filter._PEM_BLOCK.sub("[REDACTED:private_key]", text)
+    return memory_filter.scrub(_LONG_RUN.sub(_shorten, text), keep_paths=True)[0]
 
 
 async def record(
