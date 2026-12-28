@@ -10,7 +10,6 @@ import (
 	"unicode/utf8"
 
 	"topcoat/node/internal/providers/capability"
-	"topcoat/node/internal/tools"
 )
 
 const maxMessageBytes = 2000
@@ -18,6 +17,16 @@ const maxMessageBytes = 2000
 func diffHash(diff string) string {
 	h := sha256.Sum256([]byte(diff))
 	return hex.EncodeToString(h[:])
+}
+
+// secretsIn counts the values in the staged change that look like secrets, as repo.diff shows them.
+// diff is the whole change that git printed; one that git's output limit cut is refused.
+func (w *Workshop) secretsIn(ctx context.Context, dir, diff string) (int, error) {
+	if len(diff) >= gitOutputLimit {
+		return 0, inputErr("the change is larger than %d MB, too large to be checked: make it smaller", gitOutputLimit>>20)
+	}
+	_, n, err := w.maskDiff(ctx, dir, diff)
+	return n, err
 }
 
 // capPush is the one step that leaves the workshop (D52). The hub runs it only for a proposal the
@@ -78,7 +87,11 @@ func (w *Workshop) capPush() capability.Capability {
 			if diffHash(diff) != in.DiffSHA256 {
 				return nil, inputErr("the worktree changed since the diff was shown: nothing was pushed, review it again")
 			}
-			if _, n := tools.Mask(diff); n > 0 {
+			n, err := w.secretsIn(ctx, dir, diff)
+			if err != nil {
+				return nil, err
+			}
+			if n > 0 {
 				return nil, inputErr("the change contains %d value(s) that look like secrets: nothing was pushed", n)
 			}
 			if _, err := w.git(ctx, dir, nil, msg+"\n", "commit", "--quiet", "-F", "-"); err != nil {

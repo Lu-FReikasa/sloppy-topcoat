@@ -925,7 +925,7 @@ registered repositories and offers only named, schema-checked operations (no she
   for a confirmed proposal only. Input `{repo, message, branch, diff_sha256}`: the node refuses
   unless the worktree is on `branch`, `branch` starts with `topcoat/` and is not the default branch,
   the staged diff against `HEAD` hashes to `diff_sha256` (what the person saw) and the secret scan
-  finds nothing. It commits, then `git push origin HEAD:refs/heads/<branch>` — never forced. The
+  finds nothing in it, read as `repo.diff` shows it (a change over 4 MB is refused, also by `repo.commit`). It commits, then `git push origin HEAD:refs/heads/<branch>` — never forced. The
   answer is `{repo, pushed, branch, commit, compare_url?}`. `capability.execute` also carries the
   `repo` object of `capability.invoke` (URL, branch, token), and nothing else is added to its keys.
   `repo.diff` (without `stat`) reports `sha256`, `bytes` and `branch` of the whole change.
