@@ -1187,12 +1187,8 @@ def check_step_answer(
     return (fitted, after), misfit
 
 
-# a definition at the left edge of a web file. What stands further in is local to its block (two
-# tests of one file may each have their own ``view``), or a name of an import list.
-_WEB_TOP = re.compile(
-    r"^(?:export\s+)?(?:default\s+)?(?:declare\s+)?(?:abstract\s+)?(?:async\s+)?"
-    r"(function|class|const|let|var|type)\b"
-)
+# the words that define a name a web file may hold only once (interfaces and enums merge)
+_DEFINES_ONCE = ("function", "function*", "class", "const", "let", "var", "type")
 
 
 def doubled_definitions(before: dict[str, Any], after: dict[str, Any], path: str) -> list[str]:
@@ -1208,13 +1204,22 @@ def doubled_definitions(before: dict[str, Any], after: dict[str, Any], path: str
         lines = (text or "").splitlines()
         found: Counter[tuple[bool, str]] = Counter()
         for s in code_symbols.symbols(path, text or ""):
-            # the symbol starts at its doc comment, the definition is the first line that is one
-            head = next((m for ln in lines[s.start : s.end] if (m := _WEB_TOP.match(ln))), None)
+            # a symbol starts at its doc comment: its definition is the first line that is one,
+            # whatever that line defines (a misread end may take in the definitions below)
+            head = next(
+                (m for ln in lines[s.start : s.end] if (m := code_symbols.TS_DECL.match(ln))), None
+            )
             if s.kind == code_symbols.IMPORTS or "." in s.name or head is None:
                 continue
-            if head[1] == "function" and lines[s.end - 1].rstrip().endswith(";"):
+            # what stands further in is local to its block (two tests of one file may each have
+            # their own ``view``), or a name of an import list
+            indent, word = head[1], head[2]
+            if indent or word not in _DEFINES_ONCE or s.name == "enum":  # "const enum X"
+                continue
+            last = lines[s.end - 1].split("//", 1)[0].rstrip()
+            if word.startswith("function") and last.endswith(";"):
                 continue  # an overload's signature: no body
-            found[(head[1] == "type", s.name)] += 1
+            found[(word == "type", s.name)] += 1
         return found
 
     had, has = count(before.get(path)), count(after.get(path))

@@ -32,6 +32,13 @@ def test_what_is_local_or_may_stand_twice_is_no_second_definition() -> None:
     long = "/** a number */\nfunction at(\n  a: number,\n): void;\n"
     body = "function at(a: unknown): void {\n  use(a);\n}\n"
     assert not twice(long, long.replace("number", "string") + body)
+    noted = "function at(a: number): void; // one\n"
+    assert not twice(noted, noted.replace("number", "string") + body)
+    assert not twice("const enum A {\n  X,\n}\n", "const enum B {\n  Y,\n}\n")
+    # the parser misreads the regex: the local name seems to go on into the function below
+    local = 'it("a", () => {\n  const open = /[({[]/;\n  use(open);\n});\n'
+    below = "export function shut() {\n  return 1;\n}\n"
+    assert not twice("", local + local + below)
     assert twice(body, body) and twice("const N = 1;\n", "const N = 1;\n")
 
 
