@@ -12,6 +12,29 @@ function dice(seed = 7) {
   };
 }
 
+/** The scenes that fill the whole picture. Every other one is a figure that stands in it. */
+const FIELDS = new Set(["drift", "life", "fire", "stars", "aquarium"]);
+
+/** Whether a picture has ink on its outermost rows or columns. */
+function atEdge(p: readonly string[]) {
+  return p[0]!.trim() !== "" || p[ROWS - 1]!.trim() !== "" || p.some((l) => l[0] !== " " || l[COLS - 1] !== " ");
+}
+
+/** The share of the inked places of two pictures that only one of them inks. */
+function changed(a: readonly string[], b: readonly string[]) {
+  let differ = 0;
+  let inked = 0;
+  a.forEach((line, row) => {
+    for (let col = 0; col < COLS; col += 1) {
+      const was = line[col] !== " ";
+      const is = b[row]![col] !== " ";
+      if (was || is) inked += 1;
+      if (was !== is) differ += 1;
+    }
+  });
+  return differ / Math.max(inked, 1);
+}
+
 function motion(less: boolean) {
   window.matchMedia = ((q: string) => ({
     matches: less,
@@ -41,6 +64,21 @@ describe("the pictures of an empty chat", () => {
     }
     expect(new Set(pictures.map((p) => p.join("\n"))).size).toBeGreaterThan(1);
   });
+
+  // The pipeline writes new scenes and cannot look at them: these say what a look would
+  // (2026-12-27: a 4-D cube ran off every picture and turned 57 degrees from one to the next).
+  it.each(SCENES.filter((s) => !FIELDS.has(s.name)).map((s) => [s.name, s] as const))(
+    "%s: the figure stands inside the picture and moves in small steps",
+    (_name, scene) => {
+      const film = scene.start(dice());
+      const pictures = Array.from({ length: 260 }, () => boxed(film()));
+      const out = pictures.filter(atEdge).length / pictures.length;
+      expect(out, "share of pictures with ink on the edge: draw the figure smaller, so that it has a margin").toBeLessThan(0.95);
+      const steps = pictures.slice(1).map((p, i) => changed(pictures[i]!, p));
+      const mean = steps.reduce((a, b) => a + b, 0) / steps.length;
+      expect(mean, "share of the drawing that changes from one picture to the next: turn or move less per picture").toBeLessThan(0.6);
+    },
+  );
 
   it("each chat gets another one than the chat before", () => {
     const chance = dice(3);

@@ -7173,6 +7173,11 @@
    "GivenTest": {
     "additionalProperties": false,
     "properties": {
+     "covered": {
+      "default": false,
+      "title": "Covered",
+      "type": "boolean"
+     },
      "do": {
       "maxLength": 4000,
       "minLength": 1,

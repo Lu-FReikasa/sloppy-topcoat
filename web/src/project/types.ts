@@ -239,7 +239,7 @@ export interface IssuePlan {
     do: string;
     needs?: number[];
   }[];
-  test: { path: string; do: string };
+  test: { path: string; do: string; covered?: boolean };
 }
 
 /** A brief for Claude held against its rules and the live code (hub claude_brief.py, B1). */
