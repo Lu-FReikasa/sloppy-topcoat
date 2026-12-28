@@ -6,6 +6,7 @@ import (
 	"io"
 	"regexp"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -61,56 +62,59 @@ func maskPart(before, part, after string) (string, int) {
 	n, inKey, at := 0, false, 0 // at is where the line starts
 	for i, l := range raw {
 		from, to := max(start-at, 0), min(end-at, len(l))
-		at += len(l) + 1
-		if from > len(l) {
-			continue
+		shown := ""
+		if from <= len(l) && (at < end || i == 0) { // else part ends with the line break before
+			shown = cutMasked(l, masked[i], from, to)
 		}
-		shown := cutMasked(l, masked[i], from, to)
-		out = append(out, shown)
-		key := strings.Contains(shown, PrivateKeyMarker)
-		if c := strings.Count(shown, "«masked:") - strings.Count(l[from:to], "«masked:"); c > 0 && (!key || !inKey) {
-			n += c
+		if from <= len(l) {
+			out = append(out, shown)
+			key := strings.Contains(shown, PrivateKeyMarker)
+			if c := strings.Count(shown, "«masked:") - strings.Count(l[from:to], "«masked:"); c > 0 && (!key || !inKey) {
+				n += c
+			}
+			inKey = key
 		}
-		inKey = key
-		if at > end {
+		if at += len(l) + 1; at > end {
 			break
 		}
 	}
 	return strings.Join(out, "\n"), n
 }
 
-// cutMasked returns the part from..to of the line raw, which is shown as masked. What both have at
-// the start and at the end is cut, a masked value between them is shown as a whole.
+var markers = regexp.MustCompile(`«masked:\w+»`)
+
+// cutMasked returns what is shown for the part from..to of the line raw, which is shown as masked. A
+// masked value that reaches into the part is shown as a whole. All of it is taken from masked.
 func cutMasked(raw, masked string, from, to int) string {
-	if raw == masked || from == to {
+	switch {
+	case from == 0 && to == len(raw):
+		return masked
+	case raw == masked:
 		return raw[from:to]
 	}
-	if from == 0 && to == len(raw) {
-		return masked
-	}
-	head := 0
-	for head < min(len(raw), len(masked)) && raw[head] == masked[head] {
-		head++
-	}
-	for head > 0 && head < len(raw) && !utf8.RuneStart(raw[head]) {
-		head--
-	}
-	tail := 0
-	for tail < min(len(raw), len(masked))-head && raw[len(raw)-1-tail] == masked[len(masked)-1-tail] {
-		tail++
-	}
-	for tail > 0 && !utf8.RuneStart(raw[len(raw)-tail]) {
-		tail--
-	}
 	var b strings.Builder
-	if from < head {
-		b.WriteString(raw[from:min(to, head)])
-	}
-	if to > head && from < len(raw)-tail {
-		b.WriteString(masked[head : len(masked)-tail])
-	}
-	if to > len(raw)-tail {
-		b.WriteString(raw[max(from, len(raw)-tail):to])
+	at, done := 0, 0 // how far raw and masked were read
+	for _, m := range append(markers.FindAllStringIndex(masked, -1), []int{len(masked), len(masked)}) {
+		text := masked[done:m[0]] // it stands in raw too, behind the value before it
+		start := at
+		switch {
+		case m[0] == len(masked):
+			start = len(raw) - len(text)
+		case done > 0:
+			if i := strings.Index(raw[at:], text); i >= 0 {
+				start += i
+			}
+		}
+		if start < at || !strings.HasPrefix(raw[start:], text) {
+			return marker("secret_key") // no rule changes a line in another way
+		}
+		if done > 0 && at < to && start > from {
+			b.WriteString(masked[strings.LastIndex(masked[:done], "«"):done])
+		}
+		if lo, hi := max(from, start), min(to, start+len(text)); lo < hi {
+			b.WriteString(text[lo-start : hi-start])
+		}
+		at, done = start+len(text), m[1]
 	}
 	return b.String()
 }
@@ -118,78 +122,175 @@ func cutMasked(raw, masked string, from, to int) string {
 var (
 	keyStart = regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----`)
 	keyEnd   = regexp.MustCompile(`-----END [A-Z0-9 ]*PRIVATE KEY-----`)
+	// schemeEnd is a line that ends between a scheme and its credential
+	schemeEnd = regexp.MustCompile(`(?i)\b(?:bearer|basic)\s*$`)
 )
 
-// valueOpen says that the value of a secret in line can stand in the next one.
-func valueOpen(line string) bool {
-	line = strings.TrimRight(line, " \t")
-	return line != "" && (strings.IndexByte("=:(|+&?,\\", line[len(line)-1]) >= 0 ||
-		strings.HasPrefix(line[strings.LastIndexAny(line, " \t")+1:], "--")) && secretKey(line)
+// canGoOn says that the value of a secret in line may go on in the lines after it. It says so too
+// often rather than too seldom: the rules decide. Every line that it names costs a search time.
+func canGoOn(line string) bool {
+	line = strings.Map(func(r rune) rune { // the name of a secret has no other letters
+		if r > unicode.MaxASCII {
+			return ' '
+		}
+		return r
+	}, line)
+	return schemeEnd.MatchString(line) || (endsOpen(line) || openBracket(line)) && secretKey(line)
+}
+
+// endsOpen says that line, or its part before a comment, ends with an operator or a name.
+func endsOpen(line string) bool {
+	for i := len(line); i > 0; i-- {
+		if i < len(line) && (line[i] != '#' && line[i] != '/' || line[i-1] != ' ' && line[i-1] != '\t') {
+			continue
+		}
+		text := strings.TrimRight(line[:i], " \t\r")
+		if text == "" {
+			return false
+		}
+		word := text[strings.LastIndexAny(text, " \t([{,;&\"'")+1:]
+		if strings.IndexByte("=:|+&?>\\", text[len(text)-1]) >= 0 || strings.Contains(word, "--") || secretKey(word) {
+			return true
+		}
+	}
+	return false
+}
+
+// openBracket says that a bracket is open at the end of line. One in a string counts as open.
+func openBracket(line string) bool {
+	depth, quote := 0, byte(0)
+	for i := 0; i < len(line); i++ {
+		switch c := line[i]; c {
+		case '\\':
+			if i+1 < len(line) && strings.IndexByte("\"'`\\", line[i+1]) >= 0 {
+				i++
+			}
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			if quote == 0 && depth > 0 {
+				depth--
+			}
+		case '"', '\'', '`':
+			switch quote {
+			case 0:
+				quote = c
+			case c:
+				quote = 0
+			}
+		}
+	}
+	return depth > 0
 }
 
 // lineMasker masks the lines of a file one by one, each as it stands in the file.
 type lineMasker struct {
-	before  []string // the lines a value can go on from
-	open    int      // how many more lines are kept in before
-	key     int      // how many more lines a private key can have
-	keyLine bool     // the line that was read last belongs to a private key
-	keyEnds bool     // … as its last one
+	before [linesBefore]lineSeen // the lines before the one that was read last, at n % linesBefore
+	n      int                   // how many lines are done
+	key    int                   // how many more lines a private key can have
+	line   string                // the line that was read last, with a marker for a key over several lines
+}
+
+type lineSeen struct {
+	text            string
+	checked, goesOn bool // canGoOn, asked only when a line after it is masked
 }
 
 // read takes the next line. mask then masks it.
 func (m *lineMasker) read(line string) {
-	if m.keyEnds {
-		m.key = 0
-	}
-	m.keyLine, m.keyEnds = m.key > 0, false
-	if m.key > 0 {
+	m.line = line
+	inKey := m.key > 0
+	if inKey {
 		m.key--
+		m.line = PrivateKeyMarker
 	}
-	if strings.Contains(line, "-----") {
-		if at := keyStart.FindStringIndex(line); at != nil && !keyEnd.MatchString(line[at[1]:]) {
-			m.key = maxKeyLines // this line is masked from there on by itself
-		} else if m.keyLine && keyEnd.MatchString(line) {
-			m.keyEnds = true
-		}
-	}
-}
-
-// done is called when line has been masked, before the next one is read.
-func (m *lineMasker) done(line string) {
-	line = line[max(0, len(line)-lineBefore):]
-	if valueOpen(line) {
-		m.open = linesBefore
-	} else if strings.TrimSpace(line) != "" {
-		m.open--
-	}
-	if m.open <= 0 {
-		m.before, m.open = nil, 0
+	if !strings.Contains(line, "-----") {
 		return
 	}
-	if len(m.before) == linesBefore {
-		m.before = m.before[1:]
+	if inKey {
+		end := keyEnd.FindStringIndex(line)
+		if end == nil {
+			return
+		}
+		m.key = 0
+		m.line += line[end[1]:] // text can follow the key
 	}
-	m.before = append(m.before, line)
+	for at := 0; ; {
+		start := keyStart.FindStringIndex(m.line[at:])
+		if start == nil {
+			return
+		}
+		end := keyEnd.FindStringIndex(m.line[at+start[1]:])
+		if end == nil {
+			m.key = maxKeyLines
+			m.line = m.line[:at+start[0]] + PrivateKeyMarker
+			return
+		}
+		at += start[1] + end[1]
+	}
 }
 
-// mask masks line, the one that was read last.
-func (m *lineMasker) mask(line string) string {
-	if m.keyLine && !m.keyEnds {
-		return PrivateKeyMarker
+// done is called when the line has been masked, before the next one is read.
+func (m *lineMasker) done() {
+	line := m.line
+	if len(line) > lineBefore {
+		line = strings.Clone(line[len(line)-lineBefore:])
 	}
-	if m.keyEnds { // text can follow the key
-		return PrivateKeyMarker + m.mask1(line[keyEnd.FindStringIndex(line)[1]:])
-	}
-	return m.mask1(line)
+	m.before[m.n%linesBefore] = lineSeen{text: line}
+	m.n++
 }
 
-func (m *lineMasker) mask1(line string) string {
-	if len(m.before) == 0 {
-		text, _ := Mask(line)
+// linesOf returns the lines that a value in the next line can go on from, each with its line end.
+func (m *lineMasker) linesOf() string {
+	var b strings.Builder
+	for i := max(0, m.n-linesBefore); i < m.n; i++ {
+		l := &m.before[i%linesBefore]
+		if b.Len() == 0 {
+			if !l.checked {
+				l.checked, l.goesOn = true, canGoOn(l.text)
+			}
+			if !l.goesOn {
+				continue
+			}
+		}
+		b.WriteString(l.text)
+		b.WriteByte('\n')
+	}
+	return b.String()
+}
+
+// mask masks the line that was read last.
+func (m *lineMasker) mask() string {
+	if m.line == PrivateKeyMarker {
+		return m.line
+	}
+	before := m.linesOf()
+	if before == "" {
+		text, _ := Mask(m.line)
 		return text
 	}
-	text, _ := MaskLines(strings.Join(m.before, "\n") + "\n" + line)
+	text, _ := MaskLines(before + m.line)
 	return text[strings.LastIndexByte(text, '\n')+1:]
+}
+
+// CutLines returns text without its first n lines. A private key that goes on behind them stays whole.
+func CutLines(text string, n int) string {
+	var m lineMasker
+	from, at := 0, 0
+	for range n {
+		i := strings.IndexByte(text[at:], '\n')
+		if i < 0 {
+			break
+		}
+		m.read(text[at : at+i])
+		if m.key == maxKeyLines { // it starts in this line
+			from = at
+		}
+		if at += i + 1; m.key == 0 {
+			from = at
+		}
+	}
+	return text[from:]
 }
 
 // MaskOutput masks the output of a program and keeps at most its first head and its last tail bytes,
@@ -204,20 +305,17 @@ func MaskOutput(out string, head, tail int, note string) string {
 		}
 		return cutEnds(text, text, head, tail, note)
 	}
+	part := func(start, end int) string {
+		before, after := readAround(strings.NewReader(out), int64(start), int64(end))
+		text, _ := maskPart(string(before), out[start:end], string(after))
+		return text
+	}
 	var first, last string
-	if head > 0 { // whole lines, if there are any
-		first = out[:head+look]
-		if i := strings.LastIndexByte(first, '\n'); i >= head {
-			first = first[:i+1]
-		}
-		first, _ = Mask(first)
+	if head > 0 {
+		first = part(0, head+look)
 	}
 	if tail > 0 {
-		last = out[len(out)-tail-look:]
-		if i := strings.IndexByte(last, '\n'); i >= 0 && i < look {
-			last = last[i+1:]
-		}
-		last, _ = Mask(last)
+		last = part(len(out)-tail-look, len(out))
 	}
 	return cutEnds(first, last, head, tail, note)
 }
