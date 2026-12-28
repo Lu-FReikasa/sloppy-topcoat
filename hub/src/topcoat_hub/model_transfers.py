@@ -556,7 +556,8 @@ class TransferCoordinator:
         on its actions side by side, so a stop sent meanwhile can overtake this one and find nothing
         to stop: when the transfer ended while the node was starting, it is told again, also when it
         did not answer in time (it may have started all the same). A node that ended the transfer
-        by itself is not told: its "failed" can arrive before its answer to the start."""
+        by itself is not told, whichever comes first here: its "failed" or its answer (today's node
+        answers before it starts, but the protocol does not promise that order)."""
         active.asked.add(node_id)
         ok, error = await self._dispatch(node_id, name, args)
         ended_here = active.ended_on == node_id

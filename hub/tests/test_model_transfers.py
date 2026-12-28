@@ -623,7 +623,7 @@ def test_a_failed_transfer_stops_the_other_node_only(world: World) -> None:
 def test_a_node_that_failed_before_its_answer_arrived_is_not_stopped(
     world: World, role: str
 ) -> None:
-    """A node works on its actions side by side: "failed" can overtake the answer to its start."""
+    """Today's node answers before it starts, but the protocol does not promise that order."""
     amd, laptop = world.nodes["node-amd"][1], world.nodes["node-laptop"][1]
     ended, action = (amd, "models.send") if role == "send" else (laptop, "models.receive")
     answer = threading.Event()
