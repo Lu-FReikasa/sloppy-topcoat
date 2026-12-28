@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
+from topcoat_hub import fix_repair, known_red
 from topcoat_hub import issue_fixes as fx
-from topcoat_hub import known_red
 
 SCRIPT = Path(__file__).resolve().parents[2] / "deploy" / "workshop" / "pytest" / "run-tests.sh"
 TS = "src/lib/i18n.ts(3,1): error TS2769: No overload matches this call."
@@ -55,10 +55,27 @@ class Image:
             'test) echo "web tests ran" ;; esac',
         )
 
+    def go(self, *, unformatted: str = "", tests: int = 0, diff: str = "+\treturn error") -> None:
+        """A node/ folder, and stand-ins for ``go`` and ``gofmt``."""
+        (self.root / "work/node").mkdir(parents=True, exist_ok=True)
+        (self.root / "work/node/go.mod").write_text("module x", encoding="utf-8")
+        _program(
+            self.root / "go/bin/go",
+            f'[ "$1" = test ] || exit 0; [ {tests} = 0 ] && echo "ok x" || '
+            f'echo "    p_test.go:3: boom"; exit {tests}',
+        )
+        _program(
+            self.root / "go/bin/gofmt",
+            f'case "$1" in -l) printf "%s" "{unformatted}" ;; -d) echo "{diff}"; '
+            # like the real one when there is something to change
+            "exit 1 ;; esac",
+        )
+
     def run(self, *args: str) -> tuple[int, str]:
         text = SCRIPT.read_text(encoding="utf-8").replace("/usr/lib/postgresql", "/pg")
         text = re.sub(r"(?<![\w/$}\"])/(work|opt|tmp|pg)\b", rf"{self.root}/\1", text)
         text = re.sub(r"(?m)^export LD_PRELOAD=.*$", "", text)
+        text = text.replace("/usr/local/go/bin", f"{self.root}/go/bin")
         script = self.root / "run.sh"
         script.write_text(text, encoding="utf-8")
         done = subprocess.run(
@@ -152,3 +169,41 @@ def test_a_red_run_says_why_so_that_two_runs_can_be_compared(image: Image) -> No
     assert known_red.red_tests(live) == red and not known_red.new_errors(draft, live)
     other = suite(503)
     assert known_red.red_tests(other) == red and known_red.new_errors(other, live)
+
+
+def test_an_unformatted_go_file_is_named_and_hides_no_test(image: Image) -> None:
+    image.go(unformatted="internal/x/p_test.go", tests=1)
+    # the node's part is read from the last line, not from the exit code
+    _, out = image.run()
+    assert out.rstrip().endswith(fx.NODE_FAILED), out
+    # the run goes on to the tests, and the short list at the end says both
+    again = out[out.index("=== node failures (again)") :]
+    assert "gofmt: internal/x/p_test.go is not formatted" in again
+    assert "p_test.go:3: boom" in again
+    assert "gofmt| +\treturn error" in again
+    # and the repair is told all three; a line of Go in the diff does not stand for the failure
+    told = fix_repair.failure_text("red", out)
+    assert "gofmt: internal/x/p_test.go is not formatted" in told
+    assert "p_test.go:3: boom" in told and "gofmt| +\treturn error" in told
+
+
+def test_a_long_gofmt_diff_does_not_push_out_what_the_tests_said(image: Image) -> None:
+    long = "\n".join(f"+\tcase{n} := {'x' * 150}" for n in range(60))
+    image.go(unformatted="internal/x/p_test.go", tests=1, diff=long)
+    _, out = image.run()
+    again = out[out.index("=== node failures (again)") :]
+    assert "gofmt| +\tcase0 " in again and len(again) < 3000
+    # last, because of a long text the end is what is kept
+    assert again.index("gofmt| ") < again.index("p_test.go:3: boom")
+
+
+def test_an_unformatted_go_file_alone_still_fails_the_node(image: Image) -> None:
+    image.go(unformatted="internal/x/p.go")
+    _, out = image.run()
+    assert out.rstrip().endswith(fx.NODE_FAILED), out
+
+
+def test_formatted_go_code_with_green_tests_passes(image: Image) -> None:
+    image.go()
+    rc, out = image.run()
+    assert rc == 0 and out.rstrip().endswith(fx.NODE_OK), out
