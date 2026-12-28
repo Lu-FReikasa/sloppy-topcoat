@@ -81,11 +81,12 @@ SAME_QUESTION = 0.8  # a question this close to one asked before is not sent aga
 ANSWER_CHARS = 4000  # of one probe's answer, in the findings
 ANSWER_SHOWN = 1500  # of one probe's answer, in the report
 FINDINGS_CHARS = 40_000  # the findings the lead reads in one round (the newest are kept)
-PROBES = {"dev": "probe_dev", "admin": "probe_admin"}
+PROBES = {"dev": "probe_dev", "admin": "probe_admin", "research": "probe_research"}
+RESEARCH_CHARS = 3000  # of the looked-up examples, carried with the plan to its steps
 # what an ask answers when it found no free place for the program (A2-03): not an answer, the
 # question waits for the next round instead of standing in the findings as "(keine Antwort)"
 NO_PLACE = "\x00no_place"
-WHO = {"dev": "Dev", "admin": "Verwaltung", "try": "Versuch"}
+WHO = {"dev": "Dev", "admin": "Verwaltung", "research": "Recherche", "try": "Versuch"}
 TRY_HINT = (
     '\nTRIES ARE ALLOWED (the person\'s probe mandate): a question with "to": "try" names a '
     "guess; a small test of the real code is written for it and run in the workshop, and its "
@@ -798,6 +799,7 @@ async def investigate(
     hint = ""
     seen: set[str] = set()
     tries = 0
+    researched: list[str] = []  # what Research answered, for the plan
     checked = False
     report: dict[str, Any] | None = None
     problems: list[str] = []
@@ -1032,6 +1034,8 @@ async def investigate(
         async def answer_one(to: str, text: str, n: int) -> tuple[str, str]:
             if to == "try" and try_run is not None:
                 return await _try(ask, try_run, question, findings, text, n, read)
+            if to == "research":  # the question alone: the problem stays here
+                return await ask(PROBES[to], {"question": text})
             return await ask(PROBES[to], {"task": question[-6000:], "question": text})
 
         # the questions of a round do not build on each other: they are answered at the same time,
@@ -1045,6 +1049,8 @@ async def investigate(
                 continue
             reply = reply.strip() or "(keine Antwort)"
             findings.append(f"## Runde {rnd}, {WHO[to]}: {text}\n{reply[:ANSWER_CHARS]}")
+            if to == "research" and reply != "(keine Antwort)":
+                researched.append(f"{text}\n{reply}")
             out.log.append(f"Runde {rnd}, {WHO[to]} ({who or '?'}): {text[:200]}")
             out.answers.append(
                 f"**Runde {rnd}, {WHO[to]}:** {text}\n\n{reply[:ANSWER_SHOWN]}"
@@ -1068,6 +1074,8 @@ async def investigate(
         return out
     if out.plan is None:
         out.outcome = "plan_refused"
+    elif researched:  # the steps are written by a model that never saw the findings
+        out.plan = {**out.plan, "research": "\n\n".join(researched)[:RESEARCH_CHARS]}
     out.text = report_text(report, out.plan, [] if out.plan else problems)
     out.title = " ".join(str(report.get("title") or "").split())
     out.checks = [str(c) for c in report.get("checks") or [] if isinstance(c, str) and c.strip()]

@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from topcoat_hub import fix_steps as fs
 from topcoat_hub import issue_investigation as ii
 from topcoat_hub.models import DEV_ADMIN_ID as USER
 from topcoat_hub.models import AgentTask
@@ -905,3 +906,23 @@ async def test_issue_fix_through_the_api_starts_the_given_plan_or_reads_the_feed
         assert [s["needs"] for s in json.loads(inputs["plan"])["steps"]] == [[], [1]]
     else:
         assert feedback in inputs["question"]
+
+
+@pytest.mark.asyncio
+async def test_a_looked_up_technique_reaches_the_plan_and_the_research_sees_the_question_only() -> (
+    None
+):
+    """The planner can have examples looked up; its steps are written by a model that never sees
+    the findings, so they go with the plan."""
+    ask = {"to": "research", "question": "How is a 4-D cube projected to 2-D?"}
+    asker = Asker(
+        {
+            "investigate_round": [json.dumps({"questions": [ask]}), report()],
+            "probe_research": ["rotate in x-w, then divide by the distance"],
+        }
+    )
+    inv = await ii.investigate(asker, read, "Secret project: empty texts", "")
+    assert inv.plan is not None and "divide by the distance" in inv.plan["research"]
+    assert asker.calls[1] == ("probe_research", {"question": ask["question"]})
+    plan, problems = fs.parse_plan(json.dumps(inv.plan))
+    assert plan is not None and not problems and "divide by the distance" in plan.research
