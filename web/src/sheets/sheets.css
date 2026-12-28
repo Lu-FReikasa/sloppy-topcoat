@@ -410,9 +410,43 @@
   margin-bottom: 0.2rem;
 }
 
+/* one word and its chords: a line wraps between these; a word longer than the line may still wrap */
+.sheet-word {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  max-width: 100%;
+}
+
 .sheet-seg {
   display: inline-flex;
   flex-direction: column;
+}
+
+.sheet-chord:empty {
+  padding-right: 0;
+}
+
+.sheet-chord:empty::before {
+  content: "\00a0";
+}
+
+/* a chord wider than its syllable leaves a gap inside the word: a thin rule shows it is one word
+   (no width of its own, so it is only there when the gap is) */
+.sheet-seg.is-joined .sheet-chord {
+  padding-right: 0.3em;
+}
+
+.sheet-seg.is-joined .sheet-text {
+  display: flex;
+}
+
+.sheet-seg.is-joined .sheet-text::after {
+  content: "";
+  flex: 1;
+  align-self: center;
+  border-top: 0.07em solid;
+  opacity: 0.45;
 }
 
 .sheet-chord {
@@ -577,6 +611,12 @@
 /* a long piece of text wraps, as on the stage: nothing of a change may stand outside the window */
 .sheet-change .sheet-text {
   white-space: pre-wrap;
+}
+
+/* old and new word side by side need air between their grounds */
+.sheet-change .sheet-text del,
+.sheet-change .sheet-text ins {
+  padding: 0 0.15em;
 }
 
 .sheet-change-text > del,
