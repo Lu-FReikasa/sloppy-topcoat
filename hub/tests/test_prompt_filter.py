@@ -2,6 +2,7 @@
 
 import base64
 import json
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -10,7 +11,7 @@ from urllib.parse import quote
 import pytest
 
 from topcoat_hub import prompt_filter
-from topcoat_hub.gateway import Gateway
+from topcoat_hub.gateway import Gateway, GatewayError
 from topcoat_hub.secretbox import SecretBox
 
 # built at run time: no line of this file may look like a secret itself
@@ -160,6 +161,25 @@ async def test_the_gateway_masks_before_a_request_leaves() -> None:
     assert PASS in json.dumps(payload)
 
 
+@pytest.mark.parametrize(("label", "shown"), [("chat", False), ("bench", True)])
+async def test_a_streamed_call_is_filtered_and_a_measurement_asks_its_own_words(
+    label: str, shown: bool
+) -> None:
+    seen: list[dict[str, Any]] = []
+
+    async def once(*args: Any) -> Any:
+        seen.append(args[3])
+        raise GatewayError(400, "enough", "the request is all this test reads")
+
+    gateway: Any = Gateway.__new__(Gateway)
+    gateway.settings = SimpleNamespace()
+    gateway._forward_once = once
+    payload = {"messages": [{"role": "user", "content": "password: " + PASS}]}
+    with pytest.raises(GatewayError):
+        await gateway.call_streamed("m", "/v1/chat/completions", payload, label=label)
+    assert (PASS in json.dumps(seen[0])) is shown
+
+
 def test_a_marker_already_in_a_file_stays_as_it_is() -> None:
     text = f'return "[REDACTED]"  # [REDACTED:password]\npassword: {PASS}'
     out = prompt_filter.mask_text(text)
@@ -172,3 +192,133 @@ def test_a_change_that_carries_the_placeholder_is_recognised() -> None:
     assert prompt_filter.holds_hidden({"repo": "r", "content": "a\n" + shown})
     assert prompt_filter.holds_hidden({"edits": [{"old": shown}]})
     assert not prompt_filter.holds_hidden({"content": 'x = "[REDACTED]"'})
+
+
+@pytest.mark.parametrize("depth", [0, 1, 2, 3])
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"A=1\nDB_PASSWORD={PASS}\nB=2",
+        f'password: "{PASS}"\nname: x',
+        f"x\n{KEY}\ny",
+        f'conf["password"] = "{PASS}"',
+        f"'password' => '{PASS}',",
+        f"tool --db-password {PASS}",
+        f'api_key: str = "{PASS}"',
+        f"redis://:{PASS}@db.example.lan/0",
+        f'<add key="password" value="{PASS}"/>',
+        f"<key>password</key>\n<string>{PASS}</string>",
+    ],
+)
+def test_a_text_inside_json_is_read_like_the_text_itself(text: str, depth: int) -> None:
+    for _ in range(depth):
+        text = json.dumps({"output": text})
+    out = prompt_filter.mask_text(text)
+    assert PASS not in out and KEY not in out
+    if depth:
+        json.loads(out)  # the quotes and brackets around the value are still there
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"password={PASS},{PASS}",
+        f"password=/{PASS}",
+        "DB_PASSWORD=summer_time",
+        f'password = "my {PASS} here"',
+        f'password="ab{{cd{PASS}"',
+        f"api_key={PASS}'password: {PASS}'",
+        f"data: password: {PASS}",
+        'password: "ab\\"cd' + PASS + '"',
+    ],
+)
+def test_the_whole_value_goes(text: str) -> None:
+    out = prompt_filter.mask_text(text)
+    assert PASS not in out and "summer" not in out
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "let mut token = HANDLE::default();",
+        "secret_box = SecretBox(settings.secret_dir or settings.tls_dir)",
+        "token := strings.TrimSpace(os.Getenv(tokenEnv))",
+        "POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}",
+        "headers: { authorization: `Bearer ${token}` }",
+        "KEY_TOKEN=\"$(grep '^X=' env | cut -d= -f2-)\"",
+        "if password == other:",
+        "f(password=form.password, host=h)",
+        "password: [REDACTED]",
+        '"password": "At least 8 characters"',
+    ],
+)
+def test_code_and_words_about_a_secret_stay(text: str) -> None:
+    assert prompt_filter.mask_text(text) == text
+
+
+def test_the_arguments_of_a_call_stay_json() -> None:
+    def sent(args: dict[str, Any]) -> dict[str, Any]:
+        call = {"function": {"name": "f", "arguments": json.dumps(args)}}
+        out = prompt_filter.mask_payload({"messages": [{"tool_calls": [call]}]})
+        got: dict[str, Any] = json.loads(
+            out["messages"][0]["tool_calls"][0]["function"]["arguments"]
+        )
+        return got
+
+    hidden = prompt_filter.HIDDEN
+    assert sent({"path": "a", "content": f"password={PASS}"})["content"] == f"password={hidden}"
+    assert sent({"env": {"password": f'a"b{PASS}'}}) == {"env": {"password": hidden}}
+
+
+def test_only_a_picture_passes_unread() -> None:
+    def content(part: dict[str, Any]) -> str:
+        return json.dumps(prompt_filter.mask_payload({"messages": [{"content": [part]}]}))
+
+    picture = {"type": "image_url", "image_url": {"url": "data:image/png;base64,password=" + PASS}}
+    assert PASS in content(picture)
+    assert PASS not in content({"type": "text", "text": "data:image/png;base64,password=" + PASS})
+
+
+def test_a_known_secret_is_removed_from_tools_and_inside_base64() -> None:
+    plain = "correct-horse-battery"
+    prompt_filter.remember(plain)
+    out = prompt_filter.mask_payload(
+        {"model": "m", "messages": [], "tools": [{"function": {"description": f"use {plain}"}}]}
+    )
+    assert plain not in json.dumps(out)
+    for user in ("a", "ab", "abc"):
+        mixed = base64.b64encode(f"{user}:{plain}".encode()).decode()
+        assert prompt_filter.mask_text(mixed, shapes=False) != mixed
+
+
+def test_a_secret_learned_later_is_removed_from_a_text_seen_before() -> None:
+    payload = {"messages": [{"role": "user", "content": "word " * 200 + "correct-horse-battery"}]}
+    assert prompt_filter.mask_payload(payload, shapes=False) is payload
+    prompt_filter.remember("correct-horse-battery")
+    assert "correct-horse" not in json.dumps(prompt_filter.mask_payload(payload, shapes=False))
+
+
+def test_a_database_password_that_is_the_user_name_is_an_ordinary_word(tmp_path: Path) -> None:
+    prompt_filter.remember_settings(
+        SimpleNamespace(
+            dev_admin_token="",
+            database_url="postgresql+psycopg://postgres:postgres@localhost/x",
+            oidc_client_secret_file=None,
+        )
+    )
+    assert prompt_filter.mask_text("postgres runs") == "postgres runs"
+
+
+@pytest.mark.parametrize(
+    "part",
+    ['password="a ', "token=", "\\", '\\"password\\": \\"', "password=(", "password: str = "],
+)
+def test_a_long_text_is_filtered_in_a_moment(part: str) -> None:
+    start = time.perf_counter()
+    prompt_filter.mask_text(part * (60_000 // len(part)))
+    assert time.perf_counter() - start < 5  # about 0.2 s; seconds to minutes when quadratic
+
+
+def test_a_placeholder_is_known_in_another_spelling() -> None:
+    assert prompt_filter.holds_hidden({"text": "x: <Hidden" + "-Secret>"})
+    assert not prompt_filter.holds_hidden({"text": "hidden_secret = secrets[0]"})

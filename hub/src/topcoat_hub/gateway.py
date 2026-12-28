@@ -2630,9 +2630,10 @@ class Gateway:
         ``gateway_pinned_wait_seconds`` (#263: a pinned run failed within 30 s). A refusal no
         waiting ends (the model is not there, the node policy keeps the node free) is answered at
         once."""
-        # no secret reaches a model: the one place every request passes (prompt_filter)
+        # no secret reaches a model: the one place every request passes (prompt_filter). In a
+        # thread: a long prompt takes some tenths of a second, and the hub goes on meanwhile
         if payload is not None:
-            payload = prompt_filter.mask_payload(payload, shapes)
+            payload = await asyncio.to_thread(prompt_filter.mask_payload, payload, shapes)
         wanted, pin = split_model(requested)
         bound = float(getattr(self.settings, "gateway_pinned_wait_seconds", 0) or 0)
         until = time.monotonic() + (bound if pin and wait_pinned else 0)
@@ -2968,6 +2969,8 @@ class Gateway:
                 min_context=min_context,
                 placement=placement,
                 wait_pinned=label in WAIT_PINNED_LABELS,
+                # the questions of a measurement are the hub's own, made-up passwords included
+                shapes=label != "bench",
             )
         assembler = StreamAssembler()
         raw = b""

@@ -18,7 +18,7 @@ import jsonschema
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import project_programs, project_refs, task_run
+from topcoat_hub import project_programs, project_refs, prompt_filter, task_run
 from topcoat_hub.message_service import MessageService
 from topcoat_hub.models import AgentTask, ProjectNode, ProjectRelation, ProjectReminder, User
 from topcoat_hub.project_base import user_zone
@@ -99,6 +99,8 @@ STRUCTURE = frozenset(
 )
 
 
+# what puts a new text in the place of the one that is there (a set: project_changesets.py)
+REWRITES = frozenset({"project.update", "project.node.update"})
 # the arguments that name a node; its project must be the run's
 NODE_ARGS = ("node_id", "other_id", "parent_id")
 SCOPE_REFUSAL = (
@@ -637,6 +639,8 @@ class ProjectTools:
             tool_input, inner = _take_reason(capability, tool_input)
             reason = reason or inner
             tool_input = _checked_input(capability, tool_input, f"{capability}: ")
+        if capability in REWRITES and prompt_filter.holds_hidden(tool_input):
+            raise ToolError(422, "hidden_value", prompt_filter.NOT_THE_TEXT)
         # only the person's click makes or closes an Ablage or Akte (D138): anyone else prepares
         structure = caller.via != "gui" and capability in STRUCTURE
         if (

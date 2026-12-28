@@ -19,6 +19,7 @@ from tests.conftest import AUTH
 from topcoat_hub import issue_fixes as fx
 from topcoat_hub.models import DEV_ADMIN_ID as USER
 from topcoat_hub.project_store import ProjectStore
+from topcoat_hub.prompt_filter import HIDDEN
 from topcoat_hub.tools import Caller
 
 GOOD = {
@@ -1615,6 +1616,22 @@ def test_an_edit_on_a_masked_line_is_named_before_the_workshop() -> None:
     assert len(problems) == 1 and "new text" in problems[0]
     fine = [{"path": path, "old": "    return secret\n", "new": "    return None\n"}]
     assert fx.edit_problems(fine, {path: text}) == []
+    hidden = [{"path": path, "old": "def f():\n", "new": f"def f():\n    k = {HIDDEN}\n"}]
+    assert "new text" in fx.edit_problems(hidden, {path: text})[0]
+
+
+async def test_a_new_file_with_the_placeholder_of_a_hidden_value_is_a_problem(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service = _service(client, FakeTools())
+
+    async def nothing(user_id: Any, paths: list[str]) -> dict[str, str | None]:
+        return dict.fromkeys(paths)
+
+    monkeypatch.setattr(service, "read_live", nothing)
+    new = [{"path": "docs/x.md", "content": f"key: {HIDDEN}\n"}]
+    _, problems = await service.verify(USER, [], new)
+    assert any("hidden from" in p for p in problems)
 
 
 def test_spaces_at_line_ends_go_and_a_later_edit_still_fits_exactly() -> None:

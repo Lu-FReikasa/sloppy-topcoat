@@ -47,6 +47,7 @@ from topcoat_hub import (
     draft_checks,
     failure_print,
     fix_selftest,
+    prompt_filter,
     ruff_fix,
     work_repo,
 )
@@ -1179,9 +1180,9 @@ def check_edits(
             # put the marker into the code (live 2026-12-11, project_runs.py:2727)
             out.append(edit)
             problems.append(
-                f"edit {i} ({path}): its {' and '.join(masked)} text holds a line the node masked "
-                "(«masked:…»); that line is not the code: leave it out of the edit and anchor on "
-                "the lines before or after it"
+                f"edit {i} ({path}): its {' and '.join(masked)} text holds a line with a masked "
+                "value («masked:…» or the like); that line is not the code: leave it out "
+                "of the edit and anchor on the lines before or after it"
             )
             continue
         if text is not None and text.count(old) == 0 and (exact := verbatim(text, old)):
@@ -1642,6 +1643,9 @@ class FixService:
                 if note:
                     f["path"] = free
                     files[path] = None
+        for f in new_files or []:
+            if prompt_filter.holds_hidden(f.get("content")):
+                problems.append(f"file {f.get('path', '')}: {prompt_filter.NOT_THE_TEXT}")
         for path in news:
             if files.get(path) is not None:
                 problems.append(

@@ -186,7 +186,7 @@ class DevRepoStore:
             sealed = (await db.execute(select(DevRepo.token_enc))).scalars().all()
         for one in sealed:
             if one:
-                with contextlib.suppress(SecretError):
+                with contextlib.suppress(SecretError, OSError):
                     self.box.decrypt(one)
 
     def reader(self, row: DevRepo) -> GitHubReader:

@@ -39,7 +39,7 @@ import jsonschema
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import clock, task_run
+from topcoat_hub import clock, prompt_filter, task_run
 from topcoat_hub.models import Node, ProjectChangeSet, ProjectEvent
 from topcoat_hub.project_base import Invalid, ProjectError, get_project, owned
 from topcoat_hub.project_events import Actor, EventLog
@@ -675,6 +675,8 @@ def check_operations(operations: Any) -> list[dict[str, Any]]:
                 raise SetError(i, f"the name {op['local']!r} is used twice")
             defined.add(op["local"])
         if name == "update_node":
+            if prompt_filter.holds_hidden(op):
+                raise SetError(i, prompt_filter.NOT_THE_TEXT)
             used = [k for k in ("body", "body_append", "body_replace") if k in op]
             if len(used) > 1:
                 raise SetError(i, "use only one of body, body_append and body_replace")

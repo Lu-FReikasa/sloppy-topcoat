@@ -116,14 +116,6 @@ def _strings(value: Any) -> list[str]:
     return []
 
 
-# the model saw a placeholder where the file holds a secret (prompt_filter); written back, the
-# placeholder would replace the real value
-HIDDEN_VALUE = (
-    f"the change holds {prompt_filter.HIDDEN}, which stands for a value hidden from you and is not "
-    "the file's text: change other lines with repo.edit, with old text that does not include it"
-)
-
-
 class ToolError(Exception):
     """A refused or failed call; ``status`` is the HTTP status the API answers with."""
 
@@ -670,7 +662,7 @@ class ToolService:
         if (other := work_repo.refusal(capability, tool_input)) is not None:
             raise await refuse(403, "other_repo", other)
         if capability in WORKSHOP_EDITS and prompt_filter.holds_hidden(tool_input):
-            raise await refuse(422, "hidden_value", HIDDEN_VALUE)
+            raise await refuse(422, "hidden_value", prompt_filter.NOT_THE_TEXT)
         if not granted(caller, grants, capability):
             # not even "it exists here": a user without a grant learns nothing about the node
             raise await refuse(403, "not_granted", f"you may not use {capability} on this node")
@@ -954,7 +946,7 @@ class ToolService:
         if (other := work_repo.refusal(capability, tool_input)) is not None:
             raise await refuse(403, "other_repo", other)
         if capability in WORKSHOP_EDITS and prompt_filter.holds_hidden(tool_input):
-            raise await refuse(422, "hidden_value", HIDDEN_VALUE)
+            raise await refuse(422, "hidden_value", prompt_filter.NOT_THE_TEXT)
         if caller.via != "gui" or not (caller.admin or capability in grants):
             raise await refuse(403, "not_granted", f"you may not run {capability} on this node")
         if EXECUTE not in config.get("allowed_actions", []):

@@ -52,7 +52,7 @@ from topcoat_hub.models import AgentEvidence, AgentProposal, Node, ProjectMandat
 from topcoat_hub.project_events import SYSTEM
 from topcoat_hub.project_mandates import active as mandate_active
 from topcoat_hub.project_store import ProjectError, ProjectStore
-from topcoat_hub.tools import HIDDEN_VALUE, Caller, ToolError, ToolService, granted
+from topcoat_hub.tools import Caller, ToolError, ToolService, granted
 
 if TYPE_CHECKING:
     from topcoat_hub.model_downloads import DownloadsService
@@ -620,7 +620,7 @@ class ProposalService:
             return None, f"{cap}: the input is not an object"
         # a note, a sheet or a file written back with the placeholder would lose the real value
         if prompt_filter.holds_hidden(tool_input):
-            return None, f"{cap}: {HIDDEN_VALUE}"
+            return None, f"{cap}: {prompt_filter.NOT_THE_TEXT}"
         if (other := work_repo.refusal(cap, tool_input)) is not None:
             return None, f"{cap}: {other}"
         try:
