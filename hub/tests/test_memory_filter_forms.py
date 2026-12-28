@@ -42,6 +42,26 @@ VALUE = "Zx9mQ2wLr7Tk"
         (f"Cookie: a=b, sid={VALUE}", VALUE),
         (f'Cookie: a="x, y"; sid={VALUE}', VALUE),
         (f"<password>{VALUE}, token=abc </password>", VALUE),  # another rule takes a part
+        (f"redis://:{VALUE}@hub.example.lan:6379/0", VALUE),
+        (f'<add key="password" value="{VALUE}"/>', VALUE),
+        (f"<entry value='{VALUE}' name='apiKey'/>", VALUE),
+        (json.dumps({"xml": f'<add key="password" value="{VALUE}"/>'}), VALUE),
+        (f'<add key="password" value="{VALUE}, token=abc"/>', VALUE),
+        (f'password: str = Field(default="{VALUE}, token=abc")', VALUE),
+        (f'password: str = Field(default="pwd: abc {VALUE}")', VALUE),
+        (f'<string name="password">{VALUE}</string>', VALUE),
+        (f"<key>password</key>\n\t<string>{VALUE}</string>", VALUE),
+        (f'password: str = Field(default="{VALUE}")', VALUE),
+        (f'password: str = Field("", alias="pw", default="{VALUE}")', VALUE),
+        (f'password: SecretStr = Field(\n    default=SecretStr("{VALUE}"),\n)', VALUE),
+        (f'password: str = os.getenv("DB", "{VALUE}")', VALUE),
+        (f'passwords: dict[str, str] = {{"a": "{VALUE}"}}', VALUE),
+        (f'password: str = """{VALUE}"""', VALUE),
+        (f'password: str = (\r\n    "{VALUE}"\r\n)', VALUE),
+        (f'password: str = \\\n    "{VALUE}"', VALUE),
+        (f'password: Annotated[str, Field(max_length=3)] = "{VALUE}"', VALUE),
+        (json.dumps({"code": f'password: str = Field(default="{VALUE}")\n'}), VALUE),
+        (f"Authorization: Basic {VALUE}|redis://:abcdef@", VALUE),
     ],
 )
 def test_the_value_goes_wherever_it_stands(text: str, gone: str) -> None:
@@ -62,6 +82,11 @@ def test_the_value_goes_wherever_it_stands(text: str, gone: str) -> None:
         "write <password> here, <b>not</b> there",
         "<PasswordLabel>Neues Passwort</PasswordLabel>",
         "see https://hub.example.lan:8443/x@y",
+        '<string name="password">Passwort</string>',
+        '<string name="password_label">Enter your password</string>',
+        '<input type="password" name="password" value="">',
+        '<add key="theme" value="Zimmer42Lampe"/>',
+        "<key>name</key><string>Zimmer42Lampe</string>",
     ],
 )
 def test_what_only_looks_alike_stays(text: str) -> None:
@@ -82,6 +107,11 @@ def test_a_removed_value_does_not_hide_the_next_one(text: str) -> None:
     assert VALUE not in memory_filter.scrub(text)[0]
 
 
+def test_words_about_a_password_and_the_next_line_stay() -> None:
+    rest = 'Field(description="the password of the user", alias="pw")\nlamp: str = "Zimmer42"'
+    assert memory_filter.scrub(f"password: str = {rest}")[0].endswith(f"= {rest}")
+
+
 def test_a_word_behind_basic_stays_elsewhere() -> None:
     out, _ = memory_filter.scrub("Authorization: Basic auth is on. The proxy does the auth.")
     assert out.endswith("is on. The proxy does the auth.")
@@ -98,7 +128,14 @@ def test_basic_and_elements_are_refused_as_well_as_removed() -> None:
     assert memory_filter.check(f"<password>{VALUE}</password>", prose=True) == "password"
 
 
-@pytest.mark.parametrize("part", ["pass_", "a-", "password", "a.", "cookie: a=", "<password>"])
+@pytest.mark.parametrize(
+    "part",
+    [
+        *("pass_", "a-", "password", "a.", "cookie: a=", "<password>", "://:"),
+        *('<a name="password" ', 'password: a = f("ab", ', "password: a[", "password: a = (\n"),
+        'password: a = "bcd, token=e" ',
+    ],
+)
 def test_a_long_text_is_read_in_a_moment(part: str) -> None:
     text = part * (60_000 // len(part))
     start = time.perf_counter()

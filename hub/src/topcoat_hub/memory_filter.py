@@ -300,6 +300,37 @@ _IN_ELEMENT = re.compile(
     rf"[>\]]\s{{0,20}}{_CDATA}(?P<value>[^<>{{}}\s][^<>\n]{{0,399}}?)(?={_CDATA_END})"
 )
 _ASSIGNED = re.compile(rf"=[ \t]{{0,8}}(?:[rbufRBUF]{{1,2}}(?=[\\\"']))?(?P<value>{_LITERAL})")
+# "redis://:…@host": an address with a password and no user
+_ADDRESS = re.compile(_SCHEME + r":(?P<value>[^\s@/]{3,400})(?=@)")
+_Q = r"\\{0,4}[\"']"  # a quote, also escaped
+_NAMED = r"\b(?:name|key|property)\s{0,8}=\s{0,8}" + _Q
+_AS_VALUE = rf"\bvalue\s{{0,8}}=\s{{0,8}}{_Q}(?P<value>[^\"'<>\n]{{3,400}}?)(?={_Q})"
+_ATTRIBUTE = re.compile("(?i)" + _AS_VALUE)
+
+
+def _pair(name: str) -> str:
+    """``<add key="name" value="VALUE"/>``, in this order or the other."""
+    tag, other = r"<[\w:.\-]{1,60}\s", r"[^<>]{0,200}?"
+    named = rf"{_NAMED}{name}{_Q}"
+    return rf"{tag}(?=[^<>]{{0,400}}?{named}){other}{_AS_VALUE}"
+
+
+def _named_element(name: str, value: str) -> str:
+    """``<string name="name">VALUE</string>``."""
+    return (
+        rf"<(?P<tag>[\w:.\-]{{1,60}})\s[^<>]{{0,200}}?{_NAMED}{name}{_Q}[^<>]{{0,200}}>\s{{0,20}}"
+        rf"{_CDATA}(?P<value>{value})(?={_CDATA_END}(?P=tag)\s{{0,20}}>)"
+    )
+
+
+def _next_element(name: str, value: str) -> str:
+    """``<key>name</key><string>VALUE</string>``, a property list."""
+    return (
+        rf"<key>\s{{0,20}}{name}\s{{0,20}}</key>\s{{0,40}}<(?P<tag>string|data)>\s{{0,20}}"
+        rf"(?P<value>{value})(?=\s{{0,20}}</(?P=tag)>)"
+    )
+
+
 # Forms that hold the secret apart from its name: (pattern, what counts as a value, where it stands)
 _APART: tuple[tuple[re.Pattern[str], int, re.Pattern[str]], ...] = tuple(
     (re.compile("(?i)" + pattern), counts, place)
@@ -314,6 +345,64 @@ _APART: tuple[tuple[re.Pattern[str], int, re.Pattern[str]], ...] = tuple(
         (_typed(_KEY_NAME, _NO_PLACE), _LOOK, _ASSIGNED),
     )
 )
+# The same, read and removed after all of these
+_PAIRS: tuple[tuple[re.Pattern[str], int, re.Pattern[str]], ...] = tuple(
+    (re.compile("(?i)" + pattern), counts, place)
+    for pattern, counts, place in (
+        (_ADDRESS.pattern, _COMMAND, _ADDRESS),
+        (_pair(_LOGIN_NAME), _COMMAND, _ATTRIBUTE),
+        (_pair(_KEY_NAME), _LOOK, _ATTRIBUTE),
+        # the same shape holds the texts of a GUI ("Passwort"): only what looks like a value
+        (_named_element(_LOGIN_NAME, r"[^<>\s]{3,400}?"), _LOOK, _IN_ELEMENT),
+        (_named_element(_KEY_NAME, _NO_PLACE + r"[^<>\s]{8,400}?"), _LOOK, _IN_ELEMENT),
+        (_next_element(_LOGIN_NAME, r"[^<>\n]{3,400}?"), _COMMAND, _IN_ELEMENT),
+        (_next_element(_KEY_NAME, _NO_PLACE + r"[^<>\s]{8,400}?"), _LOOK, _IN_ELEMENT),
+    )
+)
+# A declaration whose value stands in a call, a container, a longer string or on the next line:
+# ``password: str = Field(default="…")``. The type may hold brackets with anything in them
+_DECLARED = re.compile(
+    rf"(?i)(?<![\w.\-])(?:(?P<login>{_LOGIN_NAME})|{_KEY_NAME}){_BLANK}{{0,8}}\??:{_BLANK}{{0,8}}"
+    r"[a-z_&*](?:[\w.\[\]|<>, \t\"'?&*]{0,80}?|[\w.]{0,40}\[[^\n]{0,200}?\][\w.\[\]|, \t]{0,40}?)"
+    r"=(?!=)[ \t]{0,8}(?:\\?\r?\n[ \t]{0,80})?"
+    r"(?P<value>(?=[\w.]{0,80}[(\[{]|(?:[rbuf]{1,2})?\\{0,4}[\"'`]))"
+)
+_LONG_STRING = r"\"\"\"[\s\S]{3,400}?\"\"\"|\'\'\'[\s\S]{3,400}?\'\'\'"
+_SHORT = r"\\{0,8}\"[^\"\n]{0,2}\"|\\{0,8}'[^'\n]{0,2}'"  # no value, but its quotes count
+_TOKEN = re.compile(
+    rf"(?P<string>{_LONG_STRING}|{_LITERAL}|{_SHORT})|(?P<open>[(\[{{])|(?P<close>[)\]}}])"
+)
+# what stands before the string that is the value itself, not a word about it
+_IS_VALUE = re.compile(r"(?i)(?:\bdefault[ \t]*=|\bsecret(?:str|bytes)\(|:)\s*[rbuf]{0,2}$")
+_REACH = 1000  # characters of a call that are read
+# what is left of a value in quotes when another rule took its end or its start
+_CUT = re.compile(
+    r"(?<=[\"'`>])([^\"'`<>\n]{3,400}?)(?=\[REDACTED)"
+    r"|(?<=\])([^\"'`<>\n\[]{3,400})(?=[\"'`<])"
+)
+
+
+def _declared(text: str) -> set[str]:
+    """The strings in ``text`` that are the value of a declaration (:data:`_DECLARED`)."""
+    found: set[str] = set()
+    for m in _DECLARED.finditer(text):
+        depth, start = 0, m.start("value")
+        for t in _TOKEN.finditer(text, start, start + _REACH):
+            if t.group("open"):
+                depth += 1
+            elif t.group("close"):
+                depth -= 1
+            elif not re.match(r"\s*:", text[t.end() : t.end() + 9]):  # the key of a container
+                itself = not depth or _IS_VALUE.search(text[max(start, t.start() - 24) : t.start()])
+                spaced = any(c.isspace() for c in t.group())
+                counts = _COMMAND if m.group("login") and itself else _LOOK
+                if (itself or not spaced) and _is_shown(t, counts, "string"):
+                    found.add(t.group())
+            if depth <= 0:
+                break
+    return found
+
+
 # "Basic <base64 of user:password>" anywhere, and whatever follows "Basic" in the header
 _BASIC = re.compile(r"(?ia)\bbasic[ \t]{1,8}(?P<value>[a-z0-9+/_\-]{4,400})={0,2}")
 _HEADER_IS = r"[\\\"']{0,4}[ \t]{0,8}[:=][ \t]{0,8}[\\\"']{0,4}"
@@ -357,8 +446,8 @@ _METHOD = re.compile(
 )
 
 
-def _is_shown(m: re.Match[str], counts: int) -> bool:
-    bare = m.group("value").strip(".,;:!?)(\"'`*_ \t")
+def _is_shown(m: re.Match[str], counts: int, group: str = "value") -> bool:
+    bare = m.group(group).strip(".,;:!?)(\"'`*_ \t")
     if len(bare) < 3 or bare.lower() in _NOT_A_VALUE or _PLACEHOLDER.fullmatch(bare):
         return False
     if counts != _COMMAND and _METHOD.fullmatch(bare):
@@ -469,7 +558,13 @@ def check(text: str, prose: bool = False) -> str | None:
             return name
     if not prose and _password_adjacent(text):
         return "password"
-    if any(_is_shown(m, counts) for p, counts, _ in (*_APART, *_SHOWN) for m in p.finditer(text)):
+    if any(
+        _is_shown(m, counts)
+        for p, counts, _ in (*_APART, *_PAIRS, *_SHOWN)
+        for m in p.finditer(text)
+    ):
+        return "password"
+    if _declared(text):
         return "password"
     if any(_names_a_user(m.group("value")) for m in _BASIC.finditer(text)):
         return "token"
@@ -619,13 +714,64 @@ def _without_apart(
     return _COOKIES.sub(cookies, text), fired
 
 
+def _pairs(text: str) -> list[tuple[re.Pattern[str], set[str]]]:
+    """The secrets of ``text`` in the forms of :data:`_PAIRS` and in declarations: where, the
+    values. Read before anything is removed, like :func:`_apart`."""
+    found = [
+        (place, {m.group("value") for m in p.finditer(text) if _is_shown(m, counts)})
+        for p, counts, place in _PAIRS
+    ]
+    if code := _declared(text):  # with its quotes a value is found again as it is
+        ways = "|".join(re.escape(v) for v in sorted(code, key=len, reverse=True))
+        found.append((re.compile(f"(?P<value>{ways})"), code))
+    return [f for f in found if f[1]]
+
+
+def _without_pairs(
+    text: str, found: list[tuple[re.Pattern[str], set[str]]]
+) -> tuple[str, list[str]]:
+    """``text`` without the values of :func:`_pairs`, and the rules that fired. After every other
+    rule, so that none of those finds less."""
+    fired: list[str] = []
+    bare = [v.strip("\\\"'` ") for _, values in found for v in values]
+
+    def gone(m: re.Match[str]) -> str:
+        fired.append("password")
+        return f"{m.group()[: m.start('value') - m.start()]}[REDACTED:password]"
+
+    def rest(m: re.Match[str]) -> str:
+        """The rest of a value of which another rule took a part."""
+        value = m.group("value")
+        return gone(m) if "[REDACTED" in value and not _MARKER.fullmatch(value) else m.group()
+
+    def cut(m: re.Match[str]) -> str:
+        left = m.group().strip("\\ ")
+        known = any(v.startswith(left) or v.endswith(left) for v in bare)
+        if len(left) < 3 or not known:
+            return m.group()
+        fired.append("password")
+        return "[REDACTED:password]"
+
+    for place, values in found:
+
+        def value(m: re.Match[str], values: set[str] = values) -> str:
+            return gone(m) if m.group("value") in values else m.group()
+
+        text = place.sub(value, text)
+    if "[REDACTED" in text:
+        for pattern, _, _ in _PAIRS:
+            text = pattern.sub(rest, text)
+        text = _CUT.sub(cut, text) if bare else text
+    return text, fired
+
+
 def scrub(text: str, keep_paths: bool = False) -> tuple[str, list[str]]:
     """``text`` with everything that looks like a secret **removed** (not pseudonymised), and
     the names of the rules that fired (never the values). Used by the redaction layer and the
     knowledge rules, where text leaves its source; it over-blocks on purpose, like :func:`check`.
     ``keep_paths``: a long absolute path stays (:func:`is_path`), for text a person reads."""
     fired: list[str] = []
-    apart = _apart(text)
+    apart, pairs = _apart(text), _pairs(text)
 
     def hit(name: str) -> None:
         if name not in fired:
@@ -679,7 +825,8 @@ def scrub(text: str, keep_paths: bool = False) -> tuple[str, list[str]]:
         text,
     )
     text, more = _without_apart(text, apart)
-    for name in more:
+    text, last = _without_pairs(text, pairs)
+    for name in (*more, *last):
         hit(name)
     return text, fired
 
