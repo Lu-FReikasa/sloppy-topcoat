@@ -35,6 +35,7 @@ from topcoat_hub import (
     interfaces,
     module_cards,
 )
+from topcoat_hub.blocks import prompt_budget
 from topcoat_hub.blocks.builtin import MAX_FIX_STEPS
 from topcoat_hub.issue_fixes import (
     MAX_EDITS,
@@ -83,14 +84,10 @@ def current_form(doc: dict[str, Any]) -> dict[str, Any]:
 
 SYMBOL_AROUND = 10  # lines shown on each side of a symbol's body
 SYMBOL_SHOWN = 160  # a longer symbol is shown around its head only
-# A file this small is shown whole to the step that changes it: about 4000 tokens. Live 2026-12-27:
+# A file this small is shown whole beside the step's place: about 4000 tokens. Live 2026-12-27:
 # a step that added a function saw only the file's end, never the helpers and the sibling it was to
 # copy, and invented a type for them.
 WHOLE_FILE_CHARS = 14_000
-# What a step's texts may add up to with the whole file in them. The prompt of a longer one is cut
-# in its middle to fit a model loaded with 16k tokens (blocks/prompt_budget.py), and the step's own
-# order stands there. The room beside it: the program's fixed words and the reason of a refusal.
-STEP_CHARS = 26_500
 MAX_SYMBOL_LINES = 80  # a symbol written anew whole (REPLACE SYMBOL) is at most this long
 
 
@@ -835,13 +832,15 @@ def code_at(text: str, step: Step, written: list[str]) -> str:
     return excerpt(text, place_of(text, step, written))
 
 
-def whole_file(text: str, room: int) -> str | None:
-    """A small file whole, for the step that changes it; ``None`` when it is longer than
-    :data:`WHOLE_FILE_CHARS` or than ``room``, the characters the step's other texts leave."""
-    if len(text) > min(WHOLE_FILE_CHARS, room):
-        return None
-    lines = text.splitlines()
-    return f"(lines 1-{len(lines)}, the whole file)\n" + "\n".join(lines)
+def whole_file(text: str, place: str) -> str:
+    """A small file whole, as a section of its own before the step's ``place``: a prompt that does
+    not fit the model gives this section up first (``prompt_budget.GIVE_UP``) and keeps the place
+    and the order. ``""`` for a file over :data:`WHOLE_FILE_CHARS`, one the place shows whole
+    already, and one with lines that would end the section (Markdown headings)."""
+    whole = "\n".join(text.splitlines())
+    if len(text) > WHOLE_FILE_CHARS or whole in place or "\n## " in f"\n{whole}":
+        return ""
+    return f"{prompt_budget.WHOLE_FILE}\n{whole}\n\n## Your place in it\n"
 
 
 def step_line(text: str, step: Step, written: list[str]) -> int | None:
@@ -1600,18 +1599,14 @@ async def run_steps(
             rules = await interfaces.house_rules(step.path, read)
         except Exception:  # house rules are help, never a reason to stop
             rules = ""
-        order = f"Step {step.n} of {total}: {step.path}, {where_text(step)}\n{step.do}"
-        done = done_text()
-        if step.where != "file":
-            beside = sum(map(len, (task, overview, order, done, sheet, rules)))
-            code = whole_file(text, STEP_CHARS - beside) or code
+        whole = whole_file(text, code) if step.where != "file" else ""
         inputs = {
             "task": task,
             "plan": overview,
-            "step": order,
-            "code": f"### {step.path} {code}"
+            "step": f"Step {step.n} of {total}: {step.path}, {where_text(step)}\n{step.do}",
+            "code": f"{whole}### {step.path} {code}"
             + "".join(f"\n\n{part}" for part in (sheet, rules) if part),
-            "done": done,
+            "done": done_text(),
             "hint": "",
         }
         first = len(out.edits) + 1

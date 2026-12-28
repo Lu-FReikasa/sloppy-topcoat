@@ -74,7 +74,9 @@ def trim_text(text: str, chars: int) -> str:
 # prompt does not fit (live 2026-12-11, 2.34: at 16k the middle of the planner's prompt was cut
 # blindly, the places of the named files with it, while the wiki stayed). A section starts at a
 # line "## <heading>" and runs to the next "## " heading or the end.
+WHOLE_FILE = "## The whole file"  # beside the place of a fix step, which shows its lines again
 GIVE_UP = (
+    WHOLE_FILE,
     "## Aus dem Wiki",
     "## Entscheidungen dazu",
     "## Was diese Dateien aus anderen Hub-Modulen benutzen",
@@ -111,7 +113,7 @@ def give_up_sections(text: str, need: int) -> str:
             tail = body[len(body.rstrip("\n")) :]  # the blank lines before the next section
             gone = GAVE_UP.format(heading=heading[:80]) + tail
             if len(body) - len(gone) > need + len(SHORTENED) + 200:
-                keep = body.rfind("\n", 0, len(body) - need - len(SHORTENED)) + 1
+                keep = body.rfind("\n", 0, len(body) - need - len(SHORTENED) - len(tail)) + 1
                 short = body[:keep].rstrip("\n") + SHORTENED + tail
                 text = text[:start] + short + text[end:]
                 need -= len(body) - len(short)

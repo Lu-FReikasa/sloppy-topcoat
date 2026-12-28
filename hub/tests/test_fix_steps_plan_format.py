@@ -298,25 +298,43 @@ async def test_a_small_file_is_shown_whole_to_its_step() -> None:
     small = HELPER + "# filler\n" * 200 + LAST
     end = {"where": "end", "do": "add a scene"}
     given = await first_step(small, end)
-    assert "the whole file" in given["code"] and "def helper" in given["code"]
+    assert prompt_budget.WHOLE_FILE in given["code"] and "def helper" in given["code"]
     long = await first_step(HELPER + "# filler\n" * fs.WHOLE_FILE_CHARS + LAST, end)
     assert "def helper" not in long["code"] and "def last" in long["code"]
+    # shown once when the place is the whole file already; never with lines that end the section
+    tiny = await first_step(HELPER + LAST, end)
+    assert "def helper" in tiny["code"] and prompt_budget.WHOLE_FILE not in tiny["code"]
+    headings = await first_step(HELPER + "## part\n" * 200 + LAST, end)
+    assert prompt_budget.WHOLE_FILE not in headings["code"]
 
 
-async def test_a_whole_file_never_costs_the_step_its_order() -> None:
-    """The prompt of a step is cut in its middle, where the order stands, when it does not fit
-    a model loaded with 16k tokens: then the step sees its own place only."""
-    block = FIX_STEP["stack"][0]
-    fixed = len(block["system"]) + len(block["prompt"])
-    refusal = 3200  # the reason of a refused first answer, at most
-    room = prompt_budget.budget_chars(16384, block["max_tokens"])
-    assert fixed + refusal + fs.STEP_CHARS <= room
-    code = HELPER + "# filler\n" * 1500 + LAST
+async def test_a_whole_file_never_costs_the_step_its_order_or_its_place() -> None:
+    """A prompt that does not fit the model gives up the whole file, not the order or the code of
+    the step's own place, which stand in the middle, where a prompt is cut otherwise."""
+    code = HELPER + "# filler\n" * 700 + LAST + "# filler\n" * 700
     step = {"symbol": "last", "do": "change it"}
-    assert "the whole file" in (await first_step(code, step))["code"]
-    monster = {"symbol": "last", "do": "change it " * 1200}
-    given = await first_step(code, monster, "task " * 2000)
-    assert "def last" in given["code"] and "def helper" not in given["code"]
+    given = await first_step(code, step, "task " * 400)
+    block = FIX_STEP["stack"][0]
+    user = block["prompt"]
+    for name, value in given.items():
+        user = user.replace("{{" + name + "}}", value)
+    messages = [{"role": "system", "content": block["system"]}, {"role": "user", "content": user}]
+
+    def sent(context: int) -> str:
+        room = prompt_budget.budget_chars(context, block["max_tokens"])
+        return prompt_budget.fit(messages, room)[0][1]["content"]
+
+    assert "def helper" in sent(16384)
+    small = sent(8192)
+    assert "the rest of this part left out" in small
+    for kept in (given["step"], given["code"].partition("## Your place in it")[2]):
+        assert kept and kept in small
+    assert small.endswith(block["prompt"].rpartition("{{hint}}")[2])
+    # however much is missing: a shortened section one character too long let the blind cut through
+    total = prompt_budget.message_chars(messages)
+    for missing in range(1, 300):
+        got = prompt_budget.fit(messages, total - missing)[0][1]["content"]
+        assert "path:line quotes follow" not in got, missing
 
 
 async def test_a_whole_file_keeps_the_interfaces_of_the_steps_place() -> None:
@@ -334,5 +352,5 @@ async def test_a_whole_file_keeps_the_interfaces_of_the_steps_place() -> None:
         + "def last(name):\n    return module_path(name)\n"
     )
     given = await first_step(code, {"symbol": "last", "do": "strip the name"})
-    assert "the whole file" in given["code"]
+    assert prompt_budget.WHOLE_FILE in given["code"]
     assert "### module_path (hub/src/topcoat_hub/interfaces.py)" in given["code"]
