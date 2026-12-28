@@ -235,6 +235,7 @@ func TestMaskReadsLongValuesInOneGo(t *testing.T) {
 	for _, part := range []string{`token="a" + `, `token=(`, `token: {"a":`, `"token"] = `, `user, token = "a", `, `token=\"`, "token='", "x::", `\`} {
 		Mask(strings.Repeat(part, 1<<17/len(part)))
 	}
+	Mask("token=" + strings.Repeat(`\`, 1<<19))
 	if d := time.Since(start); d > time.Minute {
 		t.Fatalf("took %s", d)
 	}
@@ -412,6 +413,11 @@ func TestMaskReadsAValueToItsEnd(t *testing.T) {
 		{"{\\\"password\\\":\\\"§\\\",\\\"user\\\":\\\"a b\\\"}", "{\\\"password\\\":§\\\",\\\"user\\\":\\\"a b\\\"}"},
 		{`password := "§" + "§"`, `password := §`},
 		{"password=x\r\nb", "password=«masked:password»\r\nb"},
+		{`password = "a""§"`, `password = "§""§"`},
+		{`password = """§"""`, ""},
+		{`password = b"§"`, `password = «masked:password»"§"`},
+		{`password = new String("§")`, `password = §`},
+		{"password = 'a' \\\n  '§'\nuser = 'a'", "password = '§' \\\n  '§'\nuser = 'a'"},
 	} {
 		want := c.want
 		if want == "" {
@@ -456,6 +462,10 @@ func TestMaskSourceReadsAValueToItsEnd(t *testing.T) {
 		{"a.rs", `let (user, password) = ("a", "§");`, ""},
 		{"a.py", "password = (\n    '§'\n    'b'\n)\nx = 'c'", "password = (\n    '§'\n    '§'\n)\nx = 'c'"},
 		{"a.py", "password = \\\n    '§'\nx = 'c'", ""},
+		{"a.py", "password = x or \\\n    '§'\nx = 'c'", ""},
+		{"a.py", "password = '§\r\nx = 'c'", ""},
+		{"a.py", `ok = password == "a" or "§"`, `ok = password == "§" or "§"`},
+		{"a.go", `var user, password string = "a", "§"`, `var user, password string = "§", "§"`},
 		{"a.ts", "const password =\r\n  '§';\r\nx = 'c'", ""},
 		{"a.ts", "  password:\n    '§',\n  x: 'c'", ""},
 		{"a.py", "password = os.getenv(\n    'A',\n    '§',\n)\nx = 'c'", "password = os.getenv(\n    '§',\n    '§',\n)\nx = 'c'"},

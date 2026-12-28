@@ -242,7 +242,7 @@ func mask(text, ext string) (string, int) {
 			}
 			secret := m[loc[2*r.group]:loc[2*r.group+1]]
 			if r.re == passwordPair { // the bracket of a call stays, for the rules by key
-				if secret = strings.TrimRight(secret, "([{"); strings.Trim(secret, `=|\`) == "" {
+				if secret = strings.TrimRight(secret, "([{"); strings.Trim(secret, `=|\`) == "" || connecting[secret] {
 					return m
 				}
 			}

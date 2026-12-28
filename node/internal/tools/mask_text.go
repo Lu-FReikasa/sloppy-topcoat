@@ -41,19 +41,22 @@ var (
 
 	tupleName = `[*&]?[A-Za-z_][\w.]*(?:\[[^\]\s]*\])?`
 	// tupleStart is a list of names that are assigned together: user, password = …
-	tupleStart = regexp.MustCompile(`^\s*(?:(?:export|const|let|var|if|for)\s+)*[(\[{]?\s*((?:mut\s+)?` + tupleName + `(?:\s*,\s*(?:mut\s+)?` + tupleName + `)+)\s*,?\s*[)\]}]?\s*:?=`)
+	tupleStart = regexp.MustCompile(`^\s*(?:(?:export|const|let|var|if|for)\s+)*[(\[{]?\s*((?:mut\s+)?` + tupleName + `(?:\s*,\s*(?:mut\s+)?` + tupleName + `)+)\s*,?\s*(?:[)\]}]|\s[\w.*\[\]]+)?\s*:?=`)
 	namedPart  = regexp.MustCompile(`^\s*[A-Za-z_]\w*\s*[=:](?:[^=]|$)`)
 )
 
 // goesOn says how an expression that reaches the end of its line goes on in the next one.
 func goesOn(text string, depth int, group bool) carry {
-	text = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(text), `\`))
+	text = strings.TrimSpace(text)
+	joined := strings.HasSuffix(text, `\`)
+	text = strings.TrimSpace(strings.TrimSuffix(text, `\`))
 	switch {
 	case group: // the names and words of a list are no secret
 		return carry{}
 	case depth > 0:
 		return carry{depth: depth, lines: MaskReach, first: true, group: text == "("}
-	case text == "" || strings.ContainsAny(text[len(text)-1:], "|+&?="):
+	case text == "" || strings.ContainsAny(text[len(text)-1:], "|+&?="),
+		joined && (strings.ContainsAny(text[len(text)-1:], "\"'`") || connecting[text[strings.LastIndexAny(text, " \t)")+1:]]):
 		return carry{lines: MaskReach}
 	}
 	return carry{}
@@ -231,7 +234,7 @@ func textValue(line string, from, depth int, around func(quote string) bool) ([]
 			i++
 			continue
 		case quote < len(end) && strings.IndexByte("\"'`", end[quote]) >= 0:
-			if apart || state != connected && !spaced && len(stack) == 0 || around != nil && around(end[i:quote+1]) {
+			if apart || len(stack) == 0 && (state != connected && end[quote] == '`' || state == word && !spaced && !strings.HasSuffix(last, marker("password"))) || around != nil && around(end[i:quote+1]) {
 				return spans, i, carry{} // the quote around the key and its value
 			}
 			start, stop, closed := textLiteral(end, quote)
@@ -259,6 +262,10 @@ func textValue(line string, from, depth int, around func(quote string) bool) ([]
 				return spans, i, carry{}
 			}
 			i++
+		case quote > i+1: // the last backslash decides
+			state = connected
+			i = quote - 1
+			continue
 		case c == '(' || c == '[' || c == '{':
 			if apart {
 				return spans, i, carry{}

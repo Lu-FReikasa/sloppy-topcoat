@@ -230,12 +230,18 @@ func comparedEnd(line string, from, end int, lits []literal) int {
 		if at == nil {
 			break
 		}
-		if !insideLiteral(lits, i+at[0]) {
+		if !insideLiteral(lits, i+at[0]) && !literalStart.MatchString(line[i+at[1]:end]) {
 			return i + at[0]
 		}
 		i += at[1]
 	}
 	return end
+}
+
+// cutQuote says that a string in single quotes starts at pos and has no end on the line, for
+// instance because the line was cut.
+func cutQuote(line, ext string, pos int, lits []literal) bool {
+	return pos < len(line) && line[pos] == '\'' && (ext == ".py" || isScript(ext)) && (len(lits) == 0 || lits[0].start != pos)
 }
 
 // maskCode masks one line of a program source. open is the value that goes on from the line before,
@@ -303,6 +309,12 @@ func maskSplit(line, ext string, lits []literal, comment int, open carry, n *int
 		}
 		pos += m[1] // behind the separator
 		literals(pos)
+		if cutQuote(line, ext, pos, lits[next:]) {
+			replace(pos+1, len(strings.TrimSuffix(line, "\r")), marker("secret_key"))
+			*n++
+			b.WriteString(line[last:])
+			return b.String(), carry{}
+		}
 		if pos >= secretTo { // else it is a part of the expression before it
 			to := comment
 			if comparison.MatchString(op) {
