@@ -1321,6 +1321,8 @@
         {"key":"tune.reset","kind":"button","en":"Back to the theme's colours","de":"Zurück zu den Farben des Themes","section":"tune.heading"},
         {"key":"client.settings.press","kind":"button","en":"Press the new key … (Esc cancels)","de":"Neue Taste drücken … (Esc bricht ab)"},
         {"key":"client.settings.change","kind":"button","en":"Change","de":"Ändern"},
+        {"key":"client.update.busy","kind":"button","en":"Downloading {{version}} …","de":"{{version}} wird geladen …"},
+        {"key":"client.update.button","kind":"button","en":"Update to {{version}} and restart","de":"Auf {{version}} aktualisieren und neu starten"},
         {"key":"client.settings.effect","kind":"choice","en":"Background","de":"Hintergrund"},
         {"key":"client.settings.tileNew","kind":"switch","en":"Tile windows","de":"Fenster kacheln"},
         {"key":"instructions.proposals.heading","kind":"section","en":"Proposals","de":"Vorschläge"},
@@ -2201,6 +2203,10 @@
         {"key":"releases.rolloutCheck","kind":"button","en":"Check only (dry run)","de":"Nur prüfen (Probelauf)","section":"releases.rolloutTitle"},
         {"key":"releases.rolloutConfirm","kind":"switch","en":"I want the production hub to run this image.","de":"Ich will, dass der produktive Hub dieses Image startet.","section":"releases.rolloutTitle"},
         {"key":"releases.rolloutGo","kind":"button","en":"Roll out","de":"Ausrollen","section":"releases.rolloutTitle"},
+        {"key":"releases.desktop.title","kind":"section","en":"Desktop client","de":"Desktop-Client"},
+        {"key":"releases.desktop.program","kind":"field","en":"Program (.exe)","de":"Programm (.exe)","section":"releases.desktop.title"},
+        {"key":"releases.desktop.keyFile","kind":"field","en":"Key file for the client","de":"Schlüsseldatei für den Client","section":"releases.desktop.title"},
+        {"key":"releases.desktop.publish","kind":"button","en":"Sign and publish the client","de":"Client signieren und veröffentlichen","section":"releases.desktop.title"},
         {"key":"releases.published","kind":"section","en":"Published","de":"Veröffentlicht"}
       ]
     },

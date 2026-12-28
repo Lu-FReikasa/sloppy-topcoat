@@ -12,12 +12,13 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
 from fastapi.responses import FileResponse, Response
 
-from topcoat_hub.api.misc_answers import UpdatesOverview
+from topcoat_hub.api.misc_answers import DesktopUpdate, UpdatesOverview
 from topcoat_hub.api.node import authenticated_node
-from topcoat_hub.auth import CurrentUser, require_admin
+from topcoat_hub.auth import CurrentUser, api_user, require_admin
 from topcoat_hub.models import Node
 from topcoat_hub.services import services
 from topcoat_hub.updates import (
+    DESKTOP_CHANNEL,
     MAX_MANIFEST_BYTES,
     UpdateError,
     UpdateStore,
@@ -134,6 +135,34 @@ async def delete_update(
     if not gone:
         raise HTTPException(404, detail={"code": "not_found", "message": "no such release"})
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/api/desktop/update", response_model=DesktopUpdate)
+async def desktop_update(
+    request: Request, _user: CurrentUser = Depends(api_user)
+) -> dict[str, Any]:
+    """The newest desktop client release, or nulls. The client verifies the signature itself."""
+    rel = _store(request).latest(DESKTOP_CHANNEL, "windows", "amd64")
+    if rel is None:
+        return {"version": None, "size": None, "manifest": None, "signature": None}
+    return {
+        "version": rel.version,
+        "size": rel.size,
+        "manifest": rel.manifest_text,
+        "signature": rel.signature,
+    }
+
+
+@router.get(
+    "/api/desktop/update/binary",
+    response_class=Response,
+    responses={200: {"content": {"application/octet-stream": {}}, "description": "the client"}},
+)
+async def desktop_binary(request: Request, _user: CurrentUser = Depends(api_user)) -> FileResponse:
+    rel = _store(request).latest(DESKTOP_CHANNEL, "windows", "amd64")
+    if rel is None:
+        raise HTTPException(404, detail={"code": "no_release", "message": "no desktop release"})
+    return FileResponse(rel.binary, media_type="application/octet-stream")
 
 
 def _release_for(request: Request, node: Node, version: str | None):

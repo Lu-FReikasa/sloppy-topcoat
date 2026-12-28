@@ -1,6 +1,6 @@
 [package]
 name = "topcoat-desktop"
-version = "0.2.2"
+version = "0.3.0"
 description = "Topcoat desktop client: programs in their own windows, a global key for the selector"
 edition = "2021"
 publish = false
@@ -20,6 +20,10 @@ tauri-plugin-single-instance = "2"
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# the self-update (update.rs): verifying the signed release
+ed25519-dalek = "2"
+sha2 = "0.10"
+base64 = "0.22"
 url = "2"
 
 # the window manager (wm_win.rs, #320); the same windows crate Tauri already builds on

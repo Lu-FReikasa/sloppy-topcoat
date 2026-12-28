@@ -10,6 +10,7 @@ import { createPublicKey, verify } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiClient } from "../api/client";
 import i18n from "../i18n";
+import { desktopVersionOf } from "./DesktopRelease";
 import { BROWSER_SIGNING, ReleasesPage, type Signing } from "./ReleasesPage";
 import type { ReleaseBuild, ReleasePreview, ReleasesOverview } from "./types";
 
@@ -555,5 +556,13 @@ describe("roll-out of a hub image", () => {
       await screen.findByText(/rolled out on the production host/),
     ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Roll out" })).toBeNull();
+  });
+});
+
+describe("the desktop client's version", () => {
+  it("is read from the program, not typed", () => {
+    const bytes = (s: string) => new TextEncoder().encode(s).buffer as ArrayBuffer;
+    expect(desktopVersionOf(bytes("MZ\0TOPCOAT-DESKTOP-VERSION:\0x TOPCOAT-DESKTOP-VERSION:0.3.1;\0"))).toBe("0.3.1");
+    expect(desktopVersionOf(bytes("MZ an other program"))).toBeNull();
   });
 });

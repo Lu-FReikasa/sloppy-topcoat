@@ -4169,6 +4169,16 @@
     "saveFailed": "That could not be saved. A virtual machine needs a physical host."
   },
   "releases": {
+    "desktop": {
+      "keyFile": "Key file for the client",
+      "publish": "Sign and publish the client",
+      "title": "Desktop client",
+      "hint": "Pick a built topcoat-desktop.exe and your key file. The client offers it under Settings › Client.",
+      "program": "Program (.exe)",
+      "notAClient": "This file is not a Topcoat desktop client (0.3.0 or newer).",
+      "found": "Version {{version}} · SHA-256",
+      "done": "Desktop client {{version}} is published."
+    },
     "off": "Releases are switched off on this hub (no update directory is set).",
     "title": "Releases",
     "noBuildNode": "No build node is connected. Pair a node with the role build to make releases here.",
@@ -4444,6 +4454,14 @@
     }
   },
   "client": {
+    "update": {
+      "version": "Client version {{version}}",
+      "current": "This is the newest version.",
+      "button": "Update to {{version}} and restart",
+      "busy": "Downloading {{version}} …",
+      "noKey": "This build carries no update key, so it cannot update itself.",
+      "failed": "The update did not work: {{error}}"
+    },
     "mod": {
       "ctrl": "Ctrl",
       "alt": "Alt",

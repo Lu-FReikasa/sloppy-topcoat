@@ -17,6 +17,7 @@ from tests.fakenode import auth_header, pair
 from topcoat_hub.config import Settings
 from topcoat_hub.main import create_app
 from topcoat_hub.updates import (
+    UpdateError,
     UpdateStore,
     is_newer,
     key_id,
@@ -397,3 +398,28 @@ def test_an_updater_older_than_the_node_is_shown() -> None:
     assert view["updater_version"] == "0.2.4" and view["updater_behind"] is True
     old = _update_view(node, {"update": {"updater": "ok"}}, None)  # a node before 0.2.6
     assert old["updater_version"] is None and old["updater_behind"] is False
+
+
+def test_the_desktop_client_has_a_channel_of_its_own(signer: Signer) -> None:
+    ok = signer.build(channel="desktop", os_name="windows", product="topcoat-desktop")
+    assert parse_manifest(str(ok["manifest"]))["product"] == "topcoat-desktop"
+    for wrong in (
+        signer.build(channel="desktop"),
+        signer.build(channel="stable", product="topcoat-desktop"),
+    ):
+        with pytest.raises(UpdateError, match="is for"):
+            parse_manifest(str(wrong["manifest"]))
+
+
+def test_a_signed_desktop_release_is_offered_to_a_person(app: FastAPI, signer: Signer) -> None:
+    b = signer.build("0.3.0", channel="desktop", os_name="windows", product="topcoat-desktop")
+    with TestClient(app) as client:
+        assert client.get("/api/desktop/update", headers=AUTH).json()["version"] is None
+        base = "/api/updates/desktop/0.3.0/windows-amd64"
+        body = {"manifest": b["manifest"], "signature": b["signature"]}
+        assert client.put(f"{base}/manifest", json=body, headers=AUTH).status_code == 204
+        assert client.put(f"{base}/binary", content=b["binary"], headers=AUTH).status_code == 204
+        offer = client.get("/api/desktop/update", headers=AUTH).json()
+        assert (offer["version"], offer["manifest"]) == ("0.3.0", b["manifest"])
+        assert client.get("/api/desktop/update/binary", headers=AUTH).content == b["binary"]
+        assert client.get("/api/desktop/update/binary").status_code == 401

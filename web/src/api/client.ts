@@ -188,6 +188,7 @@ import type {
   UserRow,
   WorkCard,
   CheckCard,
+  DesktopUpdate,
 } from "../types";
 
 /** Error raised for any non-2xx hub response or network failure. */
@@ -394,6 +395,47 @@ export class ApiClient {
       );
     }
     return parsed as T;
+  }
+
+  /** The newest release of the desktop client (nulls when none is published). */
+  desktopUpdate(): Promise<DesktopUpdate> {
+    return this.request("GET", "/api/desktop/update");
+  }
+
+  /** The program of that release as an object URL; the caller revokes it. */
+  desktopProgram(): Promise<string> {
+    return this.imageBlob("/api/desktop/update/binary");
+  }
+
+  /** Publish a desktop client signed on this page: first the manifest, then the program. */
+  async publishDesktop(
+    version: string,
+    manifest: string,
+    signature: string,
+    program: Blob,
+  ): Promise<void> {
+    const [channel, v, platform] = ["desktop", encodeURIComponent(version), "windows-amd64"];
+    await this.request("PUT", `/api/updates/${channel}/${v}/${platform}/manifest`, {
+      manifest,
+      signature,
+    });
+    await this.upload(`/api/updates/${channel}/${v}/${platform}/binary`, program);
+  }
+
+  /** PUT a file as it is. */
+  private async upload(path: string, file: Blob): Promise<void> {
+    const doFetch = this.fetchImpl ?? globalThis.fetch;
+    const res = await doFetch(`${this.baseUrl}${path}`, {
+      method: "PUT",
+      headers: { ...authHeaders(this.token), "Content-Type": "application/octet-stream" },
+      body: file,
+    });
+    if (res.status === 401) {
+      this.onUnauthorized?.();
+      throw new UnauthorizedError();
+    }
+    if (!res.ok)
+      throw errorFromBody(res.status, await res.json().catch(() => undefined), `HTTP ${res.status}`);
   }
 
   releases(): Promise<ReleasesOverview> {

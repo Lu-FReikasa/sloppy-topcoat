@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../i18n";
+import type { ApiClient } from "../api/client";
 import { ClientSettings } from "./ClientSettings";
 
 type Global = { topcoatClient?: { config?: object; onResult?: (r: object) => void } };
@@ -45,5 +46,27 @@ describe("ClientSettings", () => {
     act(() => g.onResult?.({ what: "key", ok: true, error: null }));
     expect(screen.getByRole("status").className).toContain("ok");
     expect(screen.getByText(/\+C$/)).toBeTruthy();
+  });
+});
+
+describe("the client's update", () => {
+  const offer = { version: "0.4.0", size: 1, manifest: '{"v":1}', signature: "sig" };
+
+  it("hands the release to the client, then the program", async () => {
+    (window as unknown as Global).topcoatClient = {
+      config: { version: "0.3.0", key: "ctrl+alt+Space", effect: "blur", updates: true },
+    };
+    const assign = vi.fn();
+    vi.spyOn(window, "location", "get").mockReturnValue({ ...window.location, assign } as Location);
+    const desktopProgram = vi.fn().mockResolvedValue("blob:x");
+    const api = { desktopUpdate: () => Promise.resolve(offer), desktopProgram } as unknown as ApiClient;
+    render(<ClientSettings api={api} />);
+    fireEvent.click(await screen.findByRole("button", { name: /0\.4\.0/ }));
+    expect(String(assign.mock.calls[0]![0])).toContain("client=update&manifest=");
+    expect(desktopProgram).not.toHaveBeenCalled();
+    await act(async () => {
+      (window as unknown as Global).topcoatClient!.onResult!({ what: "update", ok: true, error: null });
+    });
+    expect(desktopProgram).toHaveBeenCalledOnce();
   });
 });

@@ -4169,6 +4169,16 @@
     "saveFailed": "Das ließ sich nicht speichern. Eine virtuelle Maschine braucht einen physischen Host."
   },
   "releases": {
+    "desktop": {
+      "keyFile": "Schlüsseldatei für den Client",
+      "publish": "Client signieren und veröffentlichen",
+      "title": "Desktop-Client",
+      "hint": "Wähle eine gebaute topcoat-desktop.exe und deine Schlüsseldatei. Der Client bietet sie unter Einstellungen › Client an.",
+      "program": "Programm (.exe)",
+      "notAClient": "Diese Datei ist kein Topcoat-Desktop-Client (ab 0.3.0).",
+      "found": "Version {{version}} · SHA-256",
+      "done": "Desktop-Client {{version}} ist veröffentlicht."
+    },
     "off": "Releases sind auf diesem Hub abgeschaltet (kein Aktualisierungs-Verzeichnis gesetzt).",
     "title": "Releases",
     "noBuildNode": "Kein Build-Node verbunden. Koppel einen Node mit der Rolle build, um hier Releases zu bauen.",
@@ -4444,6 +4454,14 @@
     }
   },
   "client": {
+    "update": {
+      "version": "Client-Version {{version}}",
+      "current": "Das ist die neueste Version.",
+      "button": "Auf {{version}} aktualisieren und neu starten",
+      "busy": "{{version}} wird geladen …",
+      "noKey": "In diesem Build steckt kein Schlüssel für Aktualisierungen, er kann sich nicht selbst aktualisieren.",
+      "failed": "Die Aktualisierung hat nicht geklappt: {{error}}"
+    },
     "mod": {
       "ctrl": "Strg",
       "alt": "Alt",

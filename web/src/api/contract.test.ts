@@ -146,6 +146,7 @@ const TRANSPORT: Record<
         : "POST",
   },
   imageBlob: { path: 0, method: () => "GET" },
+  upload: { path: 0, method: () => "PUT" },
 };
 
 /** The method of a `fetch(path, init)` call: `init.method` when it is a literal, else GET. */

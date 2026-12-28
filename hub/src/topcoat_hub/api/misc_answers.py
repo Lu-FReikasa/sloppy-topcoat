@@ -51,6 +51,13 @@ class Challenge(Answer):
     expires_in: int
 
 
+class DesktopUpdate(Answer):
+    version: str | None
+    size: int | None
+    manifest: str | None
+    signature: str | None
+
+
 class UpdatesOverview(Answer):
     enabled: bool
     signature_check: bool
