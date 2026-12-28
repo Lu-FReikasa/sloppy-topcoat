@@ -976,3 +976,24 @@ def test_a_lookup_of_an_investigation_files_no_report() -> None:
     """Its answer is for the planner; the person's library gets no report per question."""
     [block] = PROGRAMS["probe_research"]["stack"]
     assert block["app"] == "research" and block["report"] is False
+
+
+def test_everyday_words_of_a_task_pull_no_wiki_page() -> None:
+    """Live 2026-12-28: `sheet().put`, `name()` and a test file's ending put pages about Google
+    Sheets and the remote CI into the planner's prompt."""
+    from topcoat_hub.issue_investigation import wiki_excerpt, wiki_terms
+
+    task = "Draw with `sheet().put`, add `name()`; run src/talk/IdleArt.test.tsx for `idleScenes`."
+    assert not {"sheet", "name", "test", "test.tsx"} & wiki_terms(task)
+    pages = [
+        ("ci.md", "Run the test remotely and name the branch."),
+        ("art.md", "The idleScenes list holds every animation."),
+    ]
+    assert wiki_excerpt(pages, task) == "### art.md\nThe idleScenes list holds every animation."
+
+
+def test_a_wiki_term_counts_only_as_a_whole_word() -> None:
+    from topcoat_hub.issue_investigation import wiki_excerpt
+
+    pages = [("a.md", "A spreadsheet is no match."), ("b.md", "The cube turns.")]
+    assert wiki_excerpt(pages, "`cube` `spread`") == "### b.md\nThe cube turns."
