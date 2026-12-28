@@ -134,4 +134,5 @@ and a hand-over the person reads before it is sent (D65, D69, D74); the applicat
 * Image: `scripts/build-hub-image.sh` → `deploy/update-hub.sh` (dump first, health check, way back).
 * Backups: `deploy/backup-hub.sh` and the systemd timer in `deploy/`; the TLS volume is part of it.
 * Node version: `VERSION` → `scripts/node-version.sh`; updates are signed (D50).
-* Retention: node events 90 days, the audit log of capability calls 365 days (`retention.py`).
+* Retention: node events 90 days, the audit log of capability calls 365 days, what the
+  steps of block programs asked their models 30 days (`retention.py`).
