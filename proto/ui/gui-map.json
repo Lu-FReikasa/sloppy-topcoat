@@ -942,7 +942,7 @@
         {"key":"project.startAt","kind":"field","en":"The earliest date falls on","de":"Der früheste Termin fällt auf","section":"project.templates"},
         {"key":"project.createFromTemplate","kind":"button","en":"Create the case","de":"Akte anlegen","section":"project.templates"},
         {"key":"project.pageSettings","kind":"section","en":"Settings","de":"Einstellungen"},
-        {"key":"project.planningSwitch","kind":"switch","en":"Planning","de":"Planung","section":"project.pageSettings","help":{"en":"Shows the calendar, Gantt, templates, reminders, estimates, start and end dates and column limits. Switched off, everything you entered is kept, and reminders already set still arrive.","de":"Zeigt Kalender, Gantt, Vorlagen, Erinnerungen, Schätzungen, Beginn und Ende sowie Spaltenlimits. Ausgeschaltet bleibt alles Eingetragene gespeichert, und schon gesetzte Erinnerungen kommen weiter an."}},
+        {"key":"project.planningSwitch","kind":"switch","en":"Planning","de":"Planung","section":"project.pageSettings","help":{"en":"Shows the calendar, Gantt, templates, reminders, estimates and start and end dates. Switched off, everything you entered is kept, and reminders already set still arrive.","de":"Zeigt Kalender, Gantt, Vorlagen, Erinnerungen, Schätzungen sowie Beginn und Ende. Ausgeschaltet bleibt alles Eingetragene gespeichert, und schon gesetzte Erinnerungen kommen weiter an."}},
         {"key":"project.tzLabel","kind":"field","en":"Time zone","de":"Zeitzone","section":"project.pageSettings"},
         {"key":"project.save","kind":"button","en":"Save","de":"Speichern","section":"project.pageSettings"},
         {"key":"project.quietStart","kind":"field","en":"Quiet from","de":"Ruhe ab","section":"project.pageSettings"},

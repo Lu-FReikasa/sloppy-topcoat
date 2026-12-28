@@ -2876,7 +2876,7 @@
     "notAssigned": "Nicht zugeordnet",
     "pageSettings": "Einstellungen",
     "planningSwitch": "Planung",
-    "planningSwitchHelp": "Zeigt Kalender, Gantt, Vorlagen, Erinnerungen, Schätzungen, Beginn und Ende sowie Spaltenlimits. Ausgeschaltet bleibt alles Eingetragene gespeichert, und schon gesetzte Erinnerungen kommen weiter an.",
+    "planningSwitchHelp": "Zeigt Kalender, Gantt, Vorlagen, Erinnerungen, Schätzungen sowie Beginn und Ende. Ausgeschaltet bleibt alles Eingetragene gespeichert, und schon gesetzte Erinnerungen kommen weiter an.",
     "dueFold": "Fälligkeit und Priorität",
     "title": "Akten",
     "loading": "Ablagen und Akten werden geladen …",
@@ -3090,8 +3090,6 @@
       "elsewhere": "{{count}} weitere Sachen in dieser Akte warten auf dich"
     },
     "boardEmpty": "Keine Aufgaben",
-    "moveToColumn": "{{ref}} verschieben nach",
-    "moveCard": "Verschieben",
     "complete": "Als erledigt markieren",
     "runNode": "Starten",
     "runBatch": "Batch freigeben",

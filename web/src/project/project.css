@@ -687,29 +687,6 @@ label + .project-actions {
   gap: 0.4rem;
 }
 
-/* A6: the column limits sit in the "View" options */
-.project-wip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1rem;
-  margin: 0.25rem 0 0;
-  padding: 0.4rem 0.5rem;
-  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
-  border-radius: 4px;
-  font-size: 0.8rem;
-}
-
-.project-wip label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-
-.project-wip input {
-  width: 3.6rem;
-}
-
 /* A2: one head row for an Akte: "+ New" · search · "View ▾" */
 .project-headrow {
   display: flex;

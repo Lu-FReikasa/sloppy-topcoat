@@ -260,8 +260,8 @@
       "picture": {
         "name": "board",
         "shows": {
-          "en": "The board of a case: one column per status.",
-          "de": "Das Board einer Akte: eine Spalte je Status."
+          "en": "The board of a case: by whose turn it is.",
+          "de": "Das Board einer Akte: danach, wer dran ist."
         }
       },
       "controls": [
@@ -307,8 +307,8 @@
             "en": "View ▾",
             "de": "Ansicht ▾"
           },
-          "en": "Opens the sorting, your saved views and, on the board with planning on, the column limits.",
-          "de": "Öffnet die Sortierung, deine gespeicherten Ansichten und, auf dem Board mit eingeschalteter Planung, die Höchstzahl je Spalte."
+          "en": "Opens the sorting, your saved views and the switch for showing done entries.",
+          "de": "Öffnet die Sortierung, deine gespeicherten Ansichten und den Schalter für Erledigtes."
         },
         {
           "key": "project.sortLabel",
@@ -325,8 +325,8 @@
             "en": "Saved views",
             "de": "Gespeicherte Ansichten"
           },
-          "en": "Shows the case the way a saved view keeps it: search, sorting, layout and column limits. Some ready ones, such as \"Overdue\", are there from the start.",
-          "de": "Zeigt die Akte so, wie eine gespeicherte Ansicht es festhält: Suche, Sortierung, Darstellung und Höchstzahl je Spalte. Einige fertige wie „Überfällig“ gibt es von Anfang an."
+          "en": "Shows the case the way a saved view keeps it: search, sorting and layout. Some ready ones, such as \"Overdue\", are there from the start.",
+          "de": "Zeigt die Akte so, wie eine gespeicherte Ansicht es festhält: Suche, Sortierung und Darstellung. Einige fertige wie „Überfällig“ gibt es von Anfang an."
         },
         {
           "key": "project.viewName",
@@ -343,8 +343,8 @@
             "en": "Save this view",
             "de": "Diese Ansicht speichern"
           },
-          "en": "Saves the present search, sorting, layout and column limits as a view of this case.",
-          "de": "Speichert die jetzige Suche, Sortierung, Darstellung und Höchstzahl je Spalte als Ansicht dieser Akte."
+          "en": "Saves the present search, sorting and layout as a view of this case.",
+          "de": "Speichert die jetzige Suche, Sortierung und Darstellung als Ansicht dieser Akte."
         },
         {
           "key": "project.deleteView",
@@ -363,6 +363,15 @@
           },
           "en": "Shows reports that a newer one has replaced as well. The switch is there only when the case has some.",
           "de": "Zeigt auch Berichte, die ein neuerer ersetzt hat. Den Schalter gibt es nur, wenn die Akte welche hat."
+        },
+        {
+          "key": "project.showDone",
+          "label": {
+            "en": "Show done",
+            "de": "Erledigtes anzeigen"
+          },
+          "en": "Shows done and dropped entries too, in the list, the table and on the board. It is off unless you switch it on.",
+          "de": "Zeigt auch erledigte und verworfene Einträge, in Liste, Tabelle und Board. Er ist aus, bis du ihn einschaltest."
         },
         {
           "key": "project.viewList",
@@ -388,26 +397,53 @@
             "en": "Board",
             "de": "Board"
           },
-          "en": "Shows the tasks as cards in one column per status. Archived tasks are not on the board.",
-          "de": "Zeigt die Aufgaben als Karten, eine Spalte je Status. Archivierte Aufgaben stehen nicht auf dem Board."
+          "en": "Shows the tasks as cards by whose turn it is: yours, running or resting. Done ones appear only with \"Show done\".",
+          "de": "Zeigt die Aufgaben als Karten danach, wer dran ist: du, läuft oder liegt. Erledigte nur mit „Erledigtes anzeigen“."
         },
         {
-          "key": "project.moveToColumn",
+          "key": "project.board.actions.click",
           "label": {
-            "en": "Move {{ref}} to",
-            "de": "{{ref}} verschieben nach"
+            "en": "To the approval",
+            "de": "Zur Freigabe"
           },
-          "en": "Gives the task another status without dragging the card.",
-          "de": "Gibt der Aufgabe einen anderen Status, ohne die Karte zu ziehen."
+          "en": "Opens the entry, where the approval stands on its own card.",
+          "de": "Öffnet den Eintrag, in dem die Freigabe auf einer eigenen Karte steht."
         },
         {
-          "key": "project.wipLimit",
+          "key": "project.board.actions.answer",
           "label": {
-            "en": "Column limit",
-            "de": "Höchstzahl je Spalte"
+            "en": "Answer",
+            "de": "Antworten"
           },
-          "en": "How many cards a column should hold at most. A fuller column only gets a warning. The limit is kept only in a saved view.",
-          "de": "Wie viele Karten eine Spalte höchstens haben soll. Eine vollere bekommt nur eine Warnung. Behalten wird die Zahl nur in einer gespeicherten Ansicht."
+          "en": "Opens the entry with the question, so you can answer it.",
+          "de": "Öffnet den Eintrag mit der Frage, damit du sie beantworten kannst."
+        },
+        {
+          "key": "project.board.actions.stuck",
+          "label": {
+            "en": "See why",
+            "de": "Grund ansehen"
+          },
+          "en": "Opens the blocked entry, so you can see what holds it up.",
+          "de": "Öffnet den blockierten Eintrag, damit du siehst, woran er hängt."
+        },
+        {
+          "key": "project.board.actions.look",
+          "label": {
+            "en": "Close",
+            "de": "Abschließen"
+          },
+          "en": "Marks a task that is in review as done, right from the board.",
+          "de": "Markiert eine Aufgabe, die in Prüfung ist, direkt vom Board aus als erledigt."
+        },
+        {
+          "key": "project.board.elsewhere",
+          "label": {
+            "en": "{{count}} more things in this case wait for you",
+            "de": "{{count}} weitere Sachen in dieser Akte warten auf dich"
+          },
+          "en": "Shows the cards that wait for you but belong to no task on the board.",
+          "de": "Zeigt die Karten, die auf dich warten, aber zu keiner Aufgabe auf dem Board gehören."
         }
       ]
     },
@@ -579,11 +615,29 @@
         {
           "key": "project.side.back",
           "label": {
-            "en": "← Back to the tree",
-            "de": "← Zurück zum Baum"
+            "en": "‹ {{name}}",
+            "de": "‹ {{name}}"
           },
-          "en": "Closes the entry. Changes you have not saved are lost.",
-          "de": "Schließt den Eintrag. Änderungen, die du nicht gespeichert hast, gehen verloren."
+          "en": "Closes the entry and returns to the case. Changes you have not saved are lost.",
+          "de": "Schließt den Eintrag und führt zurück zur Akte. Änderungen, die du nicht gespeichert hast, gehen verloren."
+        },
+        {
+          "key": "project.side.previous",
+          "label": {
+            "en": "Previous entry",
+            "de": "Vorheriger Eintrag"
+          },
+          "en": "Opens the entry before this one, without going back first.",
+          "de": "Öffnet den Eintrag davor, ohne erst zurückzugehen."
+        },
+        {
+          "key": "project.side.next",
+          "label": {
+            "en": "Next entry",
+            "de": "Nächster Eintrag"
+          },
+          "en": "Opens the entry after this one, without going back first.",
+          "de": "Öffnet den Eintrag danach, ohne erst zurückzugehen."
         }
       ]
     },
@@ -1708,13 +1762,6 @@
     "project.calToday": "obvious",
     "project.calMonth": "obvious",
     "project.calWeek": "obvious",
-    "project.taskStatuses.blocked": "obvious",
-    "project.taskStatuses.done": "obvious",
-    "project.taskStatuses.dropped": "obvious",
-    "project.taskStatuses.in_progress": "obvious",
-    "project.taskStatuses.in_review": "obvious",
-    "project.taskStatuses.todo": "obvious",
-    "project.side.close": "obvious",
     "project.nodeTitle": "obvious",
     "chat.copied": "obvious",
     "changes.more": "obvious",

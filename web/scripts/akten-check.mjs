@@ -7,10 +7,10 @@
 // - in the window's opening size every title of the tree has room (0 px at 1280, 2026-12-23);
 // - there an entry stands right of the one it belongs to, and the desktop itself does not get longer;
 // - the "View" options cover no column of the board;
-// - with a card open the panel is wide enough to read, and the board beside it still shows the card
-//   that was clicked, in the visible part of the page and of the board;
-// - without "Planning" nothing of the calendar, Gantt, templates, reminders, estimates, start date or
-//   the column limits shows; with it all of it is there;
+// - an opened card takes the place of the tree and of the Akten, starts at the top and is wide enough
+//   to read; going back shows the card that was clicked again, in sight and with the focus (2026-12-28);
+// - without "Planning" nothing of the calendar, Gantt, templates, reminders, estimates or start date
+//   shows; with it all of it is there;
 // - the system's inbox project reads "Not assigned" / "Nicht zugeordnet";
 // - nothing scrolls the page sideways, no page error.
 // The desktop client's overlay first (`?overlay=1`, as overlay-check.mjs loads it), then the browser's
@@ -55,8 +55,8 @@ const MIN_PANEL_PX = 320; // narrower, the open entry's form is a strip
 // what the desktop client puts into the page before it starts (overlay-check.mjs, overlay.rs)
 const CLIENT = { version: "0.2.0", key: "ctrl+alt+Space", allKey: "AltGr+F", clipperKey: "ctrl+alt+C", effect: "blur", screens: 2 };
 const TEXTS = {
-  en: { board: "Board", inbox: "Not assigned", planning: ["Calendar", "Gantt", "Templates", "Save as template", "Column limit", "Reminders", "Estimate"] },
-  de: { board: "Board", inbox: "Nicht zugeordnet", planning: ["Kalender", "Gantt", "Vorlagen", "Als Vorlage speichern", "Höchstzahl je Spalte", "Erinnerungen", "Schätzung"] },
+  en: { board: "Board", inbox: "Not assigned", planning: ["Calendar", "Gantt", "Templates", "Save as template", "Reminders", "Estimate"] },
+  de: { board: "Board", inbox: "Nicht zugeordnet", planning: ["Kalender", "Gantt", "Vorlagen", "Als Vorlage speichern", "Erinnerungen", "Schätzung"] },
 };
 
 // --- an Akte of a real size -------------------------------------------------------------------------
@@ -139,34 +139,36 @@ function measureViewMenu() {
   };
 }
 
-/** Runs in the page: the panel of the open card, and the card on the board beside it. */
+/** Runs in the page: the opened entry and what it stands in place of. */
 function measureOpenCard() {
   const side = document.querySelector(".project-side");
-  const card = document.querySelector(".project-card.is-selected");
-  const board = document.querySelector(".project-board");
-  const tree = document.querySelector(".project-tree");
   if (!side) return null;
   let port = document.querySelector(".project").parentElement;
   while (port && !/(auto|scroll)/.test(getComputedStyle(port).overflowY)) port = port.parentElement;
   const view = (port ?? document.documentElement).getBoundingClientRect();
   const s = side.getBoundingClientRect();
-  const c = card?.getBoundingClientRect();
-  const b = board?.getBoundingClientRect();
+  const shown = (q) => getComputedStyle(document.querySelector(q)).display !== "none";
   return {
     // CSS size: the Schreibtisch look draws its windows scaled
     width: side.offsetWidth,
     top: Math.round(s.top - view.top),
     height: Math.round(view.height),
-    treeShown: getComputedStyle(tree).display !== "none",
-    boardWidth: board?.clientWidth ?? 0,
-    card: c && b && {
-      across: Math.min(c.right, b.right, s.left) - Math.max(c.left, b.left),
-      width: c.width,
-      above: Math.round(view.top - c.top),
-      below: Math.round(c.top - view.bottom),
-    },
-    // the panel's own lines that run out of it
+    listShown: shown(".project-tree") || shown(".project-projects"),
+    // the entry's own lines that run out of it
     out: side.scrollWidth - side.clientWidth,
+  };
+}
+
+/** Runs in the page, back on the board: the card that was open. */
+function measureCardAfter(number) {
+  const open = document.activeElement;
+  let port = document.querySelector(".project").parentElement;
+  while (port && !/(auto|scroll)/.test(getComputedStyle(port).overflowY)) port = port.parentElement;
+  const view = (port ?? document.documentElement).getBoundingClientRect();
+  const c = open?.closest(".project-card")?.getBoundingClientRect();
+  return {
+    focused: !!c && open.querySelector(".project-number")?.textContent === number,
+    inSight: !!c && c.bottom > view.top && c.top < view.bottom,
   };
 }
 
@@ -272,8 +274,9 @@ try {
       if (shown.toLowerCase().includes(word.toLowerCase())) fail(`${where} view`, `"${word}" shows without Planning`);
     await viewButton.click({ timeout: 1500 }).catch(() => undefined);
 
-    // a card far down in the last column but one: the panel is readable and the card stays in sight
-    const card = page.locator('.project-column[data-column="blocked"] .project-card').nth(9);
+    // a card far down in the person's column: the entry takes the page, and back shows the card again
+    const card = page.locator(".project-column.is-you .project-card").nth(9);
+    const number = await card.locator(".project-number").textContent({ timeout: 3000 }).catch(() => null);
     await card.locator(".project-open").click({ timeout: 3000 }).catch(() => fail(`${where} card`, "the card cannot be opened"));
     await page.waitForTimeout(350);
     await shot("card");
@@ -284,14 +287,7 @@ try {
       if (c.width < MIN_PANEL_PX) fail(`${where} card`, `the panel is ${c.width} px wide`);
       if (c.top < -1 || c.top > c.height / 2) fail(`${where} card`, `the panel starts at ${c.top} px of ${c.height}`);
       if (c.out > 1) fail(`${where} card`, `the panel's content runs ${c.out} px out of it`);
-      if (c.treeShown) {
-        if (c.boardWidth < 300) fail(`${where} card`, `the board beside the panel is ${c.boardWidth} px wide`);
-        if (!c.card) fail(`${where} card`, "the open card is not marked on the board");
-        else {
-          if (c.card.across < c.card.width * 0.9) fail(`${where} card`, "the open card is scrolled out of the board");
-          if (c.card.above > 0 || c.card.below > -20) fail(`${where} card`, "the open card is scrolled out of the page");
-        }
-      }
+      if (c.listShown) fail(`${where} card`, "the list still shows beside the opened entry");
       // of the dates only "due" is no planning function
       const dates = await page.locator(".project-side .project-extra input[type=datetime-local]").count();
       if (dates !== 1) fail(`${where} card`, `${dates} date fields without Planning`);
@@ -304,7 +300,12 @@ try {
     }
 
     // the next Akte is a list again
-    await page.locator(".project-side-back:visible, .project-side-close:visible").first().click({ timeout: 1500 }).catch(() => fail(`${where} card`, "the panel does not close"));
+    await page.locator(".project-side-bar button").first().click({ timeout: 1500 }).catch(() => fail(`${where} card`, "the panel does not close"));
+    await page.waitForTimeout(200);
+    const after = await page.evaluate(measureCardAfter, number);
+    runs++;
+    if (!after.focused) fail(`${where} back`, "the card that was open has not got the focus");
+    if (!after.inSight) fail(`${where} back`, "the card that was open is out of sight");
     await pick(page, "Haushalt").catch(() => undefined);
     await pick(page, "Topcoat").catch(() => undefined);
     const again = await page.evaluate(measureTree);

@@ -2876,7 +2876,7 @@
     "notAssigned": "Not assigned",
     "pageSettings": "Settings",
     "planningSwitch": "Planning",
-    "planningSwitchHelp": "Shows the calendar, Gantt, templates, reminders, estimates, start and end dates and column limits. Switched off, everything you entered is kept, and reminders already set still arrive.",
+    "planningSwitchHelp": "Shows the calendar, Gantt, templates, reminders, estimates and start and end dates. Switched off, everything you entered is kept, and reminders already set still arrive.",
     "dueFold": "Due date and priority",
     "title": "Cases",
     "loading": "Loading the areas and cases …",
@@ -3090,8 +3090,6 @@
       "elsewhere": "{{count}} more things in this case wait for you"
     },
     "boardEmpty": "No tasks",
-    "moveToColumn": "Move {{ref}} to",
-    "moveCard": "Move",
     "complete": "Mark done",
     "runNode": "Start",
     "runBatch": "Approve batch",
