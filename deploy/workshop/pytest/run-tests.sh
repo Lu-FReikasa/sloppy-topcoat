@@ -184,13 +184,16 @@ if [ -f "$WORK/node/go.mod" ] && [ -x /usr/local/go/bin/go ]; then
   { ( cd "$WORK/node" \
     && export HOME=/tmp GOCACHE=/tmp/go-build GOMODCACHE=/opt/gomod GOPROXY=off GOTOOLCHAIN=local \
          PATH="/usr/local/go/bin:$PATH" \
-    && unformatted=$(gofmt -l .) && echo "$unformatted" && [ -z "$unformatted" ] \
+    && unformatted=$(gofmt -l .) \
+    && { for f in $unformatted; do echo "gofmt: $f is not formatted (spacing only, see the diff)"; done; \
+         [ -z "$unformatted" ] || gofmt -d $unformatted | head -n 40; } \
     && echo "go vet (linux)" && go vet ./... && echo "go vet (windows)" && GOOS=windows go vet ./... \
-    && echo "go test" && go test ./... ); echo $? > /tmp/node-rc; } 2>&1 | tee /tmp/node.log | stdbuf -oL cut -c1-300
+    && echo "go test" && go test ./... && [ -z "$unformatted" ] ); echo $? > /tmp/node-rc; } 2>&1 | tee /tmp/node.log | stdbuf -oL cut -c1-300
   node=$(cat /tmp/node-rc 2>/dev/null)
   if [ "$node" != 0 ]; then
     # again and short, after the logs of the tests: the lines a repair needs
     echo "=== node failures (again)"
+    grep '^gofmt: ' /tmp/node.log | head -n 6 | cut -c1-200
     # which tests first, all of them, then the lines that say why
     grep -E '^ *--- FAIL|^FAIL|^panic:' /tmp/node.log | head -n 12 | cut -c1-200
     grep -E '_test\.go:[0-9]+:|\.go:[0-9]+:[0-9]+:' /tmp/node.log | head -n 12 | cut -c1-200

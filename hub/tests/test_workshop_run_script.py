@@ -53,10 +53,25 @@ class Image:
             'test) echo "web tests ran" ;; esac',
         )
 
+    def go(self, *, unformatted: str = "", tests: int = 0) -> None:
+        """A node/ folder, and stand-ins for ``go`` and ``gofmt``."""
+        (self.root / "work/node").mkdir(parents=True, exist_ok=True)
+        (self.root / "work/node/go.mod").write_text("module x", encoding="utf-8")
+        _program(
+            self.root / "go/bin/go",
+            f'[ "$1" = test ] || exit 0; [ {tests} = 0 ] && echo "ok x" || '
+            f'echo "    p_test.go:3: boom"; exit {tests}',
+        )
+        _program(
+            self.root / "go/bin/gofmt",
+            f'case "$1" in -l) printf "%s" "{unformatted}" ;; -d) echo "+fixed spacing" ;; esac',
+        )
+
     def run(self, *args: str) -> tuple[int, str]:
         text = SCRIPT.read_text(encoding="utf-8").replace("/usr/lib/postgresql", "/pg")
         text = re.sub(r"(?<![\w/$}\"])/(work|opt|tmp|pg)\b", rf"{self.root}/\1", text)
         text = re.sub(r"(?m)^export LD_PRELOAD=.*$", "", text)
+        text = text.replace("/usr/local/go/bin", f"{self.root}/go/bin")
         script = self.root / "run.sh"
         script.write_text(text, encoding="utf-8")
         done = subprocess.run(
@@ -140,3 +155,27 @@ def test_a_red_run_says_why_so_that_two_runs_can_be_compared(image: Image) -> No
     assert known_red.red_tests(live) == red and not known_red.new_errors(draft, live)
     other = suite(503)
     assert known_red.red_tests(other) == red and known_red.new_errors(other, live)
+
+
+def test_an_unformatted_go_file_is_named_and_hides_no_test(image: Image) -> None:
+    image.go(unformatted="internal/x/p_test.go", tests=1)
+    # the node's part is read from the last line, not from the exit code
+    _, out = image.run()
+    assert out.rstrip().endswith(fx.NODE_FAILED), out
+    # the run goes on to the tests, and the short list at the end says both
+    again = out[out.index("=== node failures (again)") :]
+    assert "gofmt: internal/x/p_test.go is not formatted" in again
+    assert "p_test.go:3: boom" in again
+    assert "+fixed spacing" in out
+
+
+def test_an_unformatted_go_file_alone_still_fails_the_node(image: Image) -> None:
+    image.go(unformatted="internal/x/p.go")
+    _, out = image.run()
+    assert out.rstrip().endswith(fx.NODE_FAILED), out
+
+
+def test_formatted_go_code_with_green_tests_passes(image: Image) -> None:
+    image.go()
+    rc, out = image.run()
+    assert rc == 0 and out.rstrip().endswith(fx.NODE_OK), out
