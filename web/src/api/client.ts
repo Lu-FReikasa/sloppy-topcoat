@@ -2252,6 +2252,13 @@ export class ApiClient {
     );
   }
 
+  withdrawFix(id: string): Promise<import("../project/types").IssueFix> {
+    return this.request(
+      "POST",
+      `/api/project/fixes/${encodeURIComponent(id)}/withdraw`,
+    );
+  }
+
   discardFix(id: string): Promise<import("../project/types").IssueFix> {
     return this.request(
       "POST",

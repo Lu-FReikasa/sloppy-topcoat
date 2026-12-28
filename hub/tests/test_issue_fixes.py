@@ -6,7 +6,7 @@ import asyncio
 import json
 import re
 import uuid
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -1844,3 +1844,51 @@ async def test_the_overview_leaves_out_a_passed_draft_whose_issue_has_a_live_fix
     finally:
         client.app.state.fixes = before
     assert all(f["issue_id"] != str(issue.id) for f in listed)
+
+
+async def _two_drafts(client: TestClient) -> tuple[fx.FixService, Any, Any]:
+    service = _service(client, FakeTools())
+    drafts = []
+    for _ in range(2):
+        issue = await _issue(client)
+        drafts.append(await service.create(USER, issue.id, None, "x", GOOD["edits"], GOOD["files"]))
+    return service, drafts[0], drafts[1]
+
+
+@pytest.mark.asyncio
+async def test_a_click_while_the_workshop_is_busy_waits_its_turn(client: TestClient) -> None:
+    service, first, second = await _two_drafts(client)
+    await service.apply(ADMIN, first.id)
+    queued = await service.apply(ADMIN, second.id)  # no refusal any more
+    assert queued.state == "waiting" and service.place(second.id) == 1
+    await settled(service)
+    assert (await service.get(USER, second.id)).state == "passed"
+    assert service.place(second.id) is None
+
+
+@pytest.mark.asyncio
+async def test_a_waiting_click_can_be_withdrawn(client: TestClient) -> None:
+    service, first, second = await _two_drafts(client)
+    await service.apply(ADMIN, first.id)
+    await service.apply(ADMIN, second.id)
+    assert (await service.withdraw(USER, second.id)).state == "draft"
+    await settled(service)
+    assert (await service.get(USER, second.id)).state == "draft"
+    with pytest.raises(fx.FixError):
+        await service.withdraw(USER, first.id)  # not waiting
+
+
+@pytest.mark.asyncio
+async def test_a_waiting_click_outlives_a_restart_but_not_a_day(client: TestClient) -> None:
+    service, first, second = await _two_drafts(client)
+    stale = datetime.now(UTC) - timedelta(hours=25)
+    for fix, at in ((first, datetime.now(UTC)), (second, stale)):
+        await service._set(
+            fix.id, state="waiting", decided_by=USER, tests={"queued_at": at.isoformat()}
+        )
+    restarted = _service(client, FakeTools())
+    await restarted.resume()
+    await settled(restarted)
+    assert (await restarted.get(USER, first.id)).state == "passed"
+    old = await restarted.get(USER, second.id)
+    assert old.state == "draft" and "24" in old.error

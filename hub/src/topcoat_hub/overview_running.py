@@ -36,7 +36,7 @@ from topcoat_hub.running_item import Running, ids
 from topcoat_hub.views import is_compute, node_summary
 from topcoat_hub.work_queues import DIGEST_WORK, Queues, work_of
 
-FIX_STATES = ("applying", "testing", "queued")
+FIX_STATES = ("applying", "testing", "queued", "waiting")
 CHAT_ORIGIN = "chat"  # a check an answer in the chat is based on
 ENDED_FOR = timedelta(seconds=30)  # how long a finished piece of work still stands there
 ENDS = {"done": "done", "failed": "failed", "canceled": "stopped"}

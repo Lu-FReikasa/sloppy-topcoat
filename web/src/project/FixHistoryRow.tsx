@@ -17,6 +17,7 @@ export function FixHistoryRow({
   onApply,
   onRollout,
   onDiscard,
+  onWithdraw,
 }: {
   row: FixRow;
   isAdmin: boolean;
@@ -24,6 +25,7 @@ export function FixHistoryRow({
   onApply: (id: string) => void;
   onRollout: (id: string, diffSha256: string) => void;
   onDiscard: (id: string) => void;
+  onWithdraw: (id: string) => void;
 }) {
   const { t } = useTranslation();
   const f = row.fix;
@@ -50,6 +52,11 @@ export function FixHistoryRow({
           )}{" "}
           {f.summary}
         </p>
+        {f.state === "waiting" && f.place ? (
+          <p className="small" data-testid="fix-place">
+            {t("issues.place", { place: f.place })}
+          </p>
+        ) : null}
         {(print || reason) && (
           <p className="small" data-testid="fix-why">
             {print && (
@@ -135,6 +142,11 @@ export function FixHistoryRow({
             )}
           </details>
           <div className="dialog-actions">
+            {isAdmin && f.state === "waiting" && (
+              <button type="button" disabled={busy} onClick={() => onWithdraw(f.id)}>
+                {t("issues.withdraw")}
+              </button>
+            )}
             {isAdmin && f.state === "draft" && (
               <button type="button" disabled={busy} onClick={() => onApply(f.id)}>
                 {t("issues.apply")}

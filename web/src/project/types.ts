@@ -183,7 +183,8 @@ export type IssueFixState =
   | "live"
   | "rolled_back"
   | "refused"
-  | "discarded";
+  | "discarded"
+  | "waiting";
 
 export interface IssueFix {
   id: string;
@@ -222,6 +223,8 @@ export interface IssueFix {
   error: string | null;
   /** of a failed fix (hub failure_print.py): equal prints in a row are the same failure */
   failure_print?: string | null;
+  /** place in line for the workshop (state "waiting") */
+  place?: number | null;
   created_at: string | null;
   updated_at: string | null;
 }
