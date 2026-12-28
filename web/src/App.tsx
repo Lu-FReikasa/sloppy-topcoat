@@ -17,6 +17,7 @@ import {
 import { announceHubMessage, parseHubMessage } from "./chat/hubMessage";
 import { announceProjectChanged, projectOfEvent } from "./project/liveProject";
 import { Login } from "./components/Login";
+import { NewBuildNotice } from "./components/NewBuildNotice";
 import { requestOpen } from "./layout/intent";
 import { routeToModule } from "./layout/modules/meta";
 import type { ModuleCtx } from "./layout/modules/render";
@@ -242,30 +243,37 @@ function AuthedApp({ token, onLogout, onUnauthorized }: AuthedProps) {
   const routeKey = route.view === "w" && !moveToWorkspace ? route.key : undefined;
   // the desktop client's corner window: only the assistant figure with the news of finished tasks
   if (heraldOf(window.location.search)) return <Herald api={api} />;
+  const newBuild = <NewBuildNotice tick={uiTick} />;
   if (nav)
     return (
-      <WebShell
+      <>
+        {newBuild}
+        <WebShell
+          api={api}
+          ctx={moduleCtx}
+          routeKey={routeKey}
+          uiTick={uiTick}
+          status={status}
+          onSaveLanguage={saveLanguage}
+          onLogout={onLogout}
+        />
+      </>
+    );
+  // the desktop stays mounted while another address moves to it: unmounting it for one render
+  // rebuilt every program (a flash, over the overlay's see-through page a flicker of everything)
+  return (
+    <>
+      {newBuild}
+      <Desktop
         api={api}
         ctx={moduleCtx}
         routeKey={routeKey}
+        moving={moveToWorkspace}
         uiTick={uiTick}
         status={status}
         onSaveLanguage={saveLanguage}
         onLogout={onLogout}
       />
-    );
-  // the desktop stays mounted while another address moves to it: unmounting it for one render
-  // rebuilt every program (a flash, over the overlay's see-through page a flicker of everything)
-  return (
-    <Desktop
-      api={api}
-      ctx={moduleCtx}
-      routeKey={routeKey}
-      moving={moveToWorkspace}
-      uiTick={uiTick}
-      status={status}
-      onSaveLanguage={saveLanguage}
-      onLogout={onLogout}
-    />
+    </>
   );
 }

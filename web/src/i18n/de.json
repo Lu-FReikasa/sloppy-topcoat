@@ -1,4 +1,8 @@
 {
+  "newBuild": {
+    "text": "Der Hub wurde aktualisiert. Lade neu, um die neue Version zu nutzen.",
+    "reload": "Neu laden"
+  },
   "app": {
     "loading": "Lade …"
   },
