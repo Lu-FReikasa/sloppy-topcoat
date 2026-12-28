@@ -1145,6 +1145,11 @@
   container-type: inline-size;
 }
 
+/* it only holds the focus for Esc and has nothing to press: no ring */
+.sheets-library-main:focus {
+  outline: none;
+}
+
 /* as high with the name as with its field, so the buttons below stay under the pointer */
 .setlist-wide .setlist-head {
   display: grid;

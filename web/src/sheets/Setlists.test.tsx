@@ -187,10 +187,10 @@ describe("Setlists in the library", () => {
   const list = [sheet("a", "Song A"), sheet("b", "Song B")];
   const gig: Setlist = { id: "L9", name: "Gig", items: [{ sheet_id: "b", newest: true }], updated_at: null, created_at: null };
 
-  function open() {
+  function open(start: Setlist = gig) {
     const sent: string[] = [];
     const api = {
-      setlists: () => Promise.resolve({ setlists: [gig] }),
+      setlists: () => Promise.resolve({ setlists: [start] }),
       setlistUpdate: (_id: string, patch: { items?: SetlistItem[]; name?: string }) => {
         sent.push(patch.name ?? (patch.items ?? []).map((i) => i.sheet_id).join(""));
         return Promise.resolve({ ...gig, ...patch });
@@ -275,6 +275,26 @@ describe("Setlists in the library", () => {
     expect(screen.getByText("all the songs")).toBeTruthy();
   });
 
+  it("keeps the focus in the setlist when a row moves or goes, so Esc still leads back", async () => {
+    window.localStorage.removeItem("topcoat.sheets.setlistView");
+    open({ ...gig, items: list.map((s) => ({ sheet_id: s.id, newest: true })) });
+    await choose();
+    const press = (row: string, name: RegExp) => {
+      const button = within(screen.getByRole("listitem", { name: row })).getByRole("button", { name });
+      button.focus();
+      fireEvent.click(button);
+    };
+    press("Song A", /^(Move down|Nach unten)$/);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("listitem", { name: "Song A" })));
+    while (screen.queryAllByRole("listitem").some((li) => li.matches(".setlist-item"))) {
+      const row = screen.getAllByRole("listitem").find((li) => li.matches(".setlist-item"))!;
+      press(row.getAttribute("aria-label")!, /^(Remove from the setlist|Aus der Setliste entfernen)$/);
+      expect(document.activeElement!.closest('[data-esc-first="focus"]')).toBeTruthy();
+    }
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(screen.getByText("all the songs")).toBeTruthy();
+  });
+
   it("offers a refused name again, and returns the focus to the button", async () => {
     window.localStorage.removeItem("topcoat.sheets.setlist");
     const onError = vi.fn();
@@ -291,5 +311,9 @@ describe("Setlists in the library", () => {
     await screen.findByRole("heading", { name: "Gig" });
     fireEvent.click(rename());
     expect(field().value).toBe("Xmas");
+    // Esc takes it back for good
+    fireEvent.keyDown(field(), { key: "Escape" });
+    fireEvent.click(rename());
+    expect(field().value).toBe("Gig");
   });
 });

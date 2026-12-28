@@ -209,6 +209,13 @@ export function Setlists({ api, list, openId, onOpen, onPlay, onPrint, onError, 
     return () => window.removeEventListener("keydown", onKey, true);
   }, [wide, chosen, backToAll]);
 
+  // the chosen setlist's place: it holds the focus when nothing in it does, so Esc still leads back
+  // (and does not hide the desktop overlay). Opened or back from the stage, it takes a free focus only
+  const place = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (wide && chosen && document.activeElement === document.body && inFront(root.current)) place.current?.focus({ preventScroll: true });
+  }, [wide, chosen]);
+
   const editor = current && (
     <SetlistEditor
       key={current.id}
@@ -216,6 +223,7 @@ export function Setlists({ api, list, openId, onOpen, onPlay, onPrint, onError, 
       list={list}
       openId={openId}
       wide={wide}
+      place={place}
       search={search}
       onChange={(patch) => change(current, patch)}
       onDelete={() => void remove(current)}
@@ -256,7 +264,9 @@ export function Setlists({ api, list, openId, onOpen, onPlay, onPrint, onError, 
           {newButton}
           {newForm}
         </aside>
-        <div className="sheets-library-main" data-esc-first={escFirst}>{loading ? null : (editor ?? library)}</div>
+        <div ref={place} className="sheets-library-main" tabIndex={chosen ? -1 : undefined} data-esc-first={escFirst}>
+          {loading ? null : (editor ?? library)}
+        </div>
       </section>
     );
   }
@@ -308,6 +318,7 @@ function SetlistEditor({
   list,
   openId,
   wide,
+  place,
   search,
   onChange,
   onDelete,
@@ -321,6 +332,8 @@ function SetlistEditor({
   openId?: string;
   /** In the library's main column: a table of the songs, renaming by button, adding from here. */
   wide: boolean;
+  /** What takes the focus in the library when the control that had it is gone. */
+  place: React.RefObject<HTMLElement | null>;
   search?: React.RefObject<HTMLInputElement | null>;
   onChange: (patch: { name?: string; items?: SetlistItem[] }) => Promise<boolean>;
   onDelete: () => void;
@@ -333,7 +346,7 @@ function SetlistEditor({
   const { t } = useTranslation();
   const [name, setName] = useState(setlist.name);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
-  const focusAt = useRef<number | null>(null);
+  const focusAt = useRef<{ row: number; byKey?: boolean } | null>(null);
   const rows = useRef<(HTMLLIElement | null)[]>([]);
   const entries = useMemo(() => resolveSetlist(setlist.items, list), [setlist.items, list]);
   const items = setlist.items;
@@ -348,12 +361,16 @@ function SetlistEditor({
   const shown = useMemo(() => viewOrder(entries, view, query), [entries, view, query]);
   const reorder = canReorder(view, query);
 
-  // a row moved by keys keeps the focus, so it can be moved again
+  // a moved row keeps the focus, so it can be moved again; a removed one leaves it to the next
   useEffect(() => {
     if (focusAt.current === null) return;
-    rows.current[focusAt.current]?.focus();
+    const { row: at, byKey } = focusAt.current;
+    const row = rows.current[at];
     focusAt.current = null;
-  }, [items]);
+    // after a click nothing scrolls: the next click must meet the row that is under the pointer
+    if (row) row.focus({ preventScroll: !byKey });
+    else if (wide) place.current?.focus({ preventScroll: true });
+  }, [items, wide, place]);
 
   // a name the hub refused, offered again by the next "Rename"
   const refused = useRef("");
@@ -376,14 +393,17 @@ function SetlistEditor({
     byKey.current = false;
     renameButton.current?.focus();
   }, [renaming]);
-  const move = (from: number, to: number, keepFocus = false) => {
+  const move = (from: number, to: number, byKey = false) => {
     if (!reorder) return;
     const next = moveItem(items, from, to);
     if (next === items) return;
     void onChange({ items: next });
-    if (keepFocus) focusAt.current = Math.max(0, Math.min(items.length - 1, to));
+    focusAt.current = { row: Math.max(0, Math.min(items.length - 1, to)), byKey };
   };
-  const drop = (i: number) => items.filter((_, k) => k !== i);
+  const drop = (i: number) => {
+    void onChange({ items: items.filter((_, k) => k !== i) });
+    focusAt.current = { row: Math.min(i, items.length - 2) };
+  };
 
   const open = openId ? list.find((s) => s.id === openId) : undefined;
   const playable = entries.some((e) => e.sheet);
@@ -405,6 +425,7 @@ function SetlistEditor({
         } else if (e.key === "Escape" && wide) {
           e.preventDefault();
           byKey.current = true;
+          refused.current = "";
           setName(setlist.name);
           setRenaming(false);
         }
@@ -565,7 +586,7 @@ function SetlistEditor({
                       </button>
                     </>
                   )}
-                  <button type="button" onClick={() => void onChange({ items: drop(i) })} className="setlist-edit" aria-label={t("sheets.setlists.remove")} title={t("sheets.setlists.remove")}>
+                  <button type="button" onClick={() => drop(i)} className="setlist-edit" aria-label={t("sheets.setlists.remove")} title={t("sheets.setlists.remove")}>
                     ×
                   </button>
                 </span>
