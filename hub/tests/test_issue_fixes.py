@@ -6,7 +6,7 @@ import asyncio
 import json
 import re
 import uuid
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -26,6 +26,12 @@ GOOD = {
     "edits": [{"path": "hub/src/topcoat_hub/x.py", "old": "a = 1\n", "new": "a = 2\n"}],
     "files": [{"path": "hub/tests/test_x.py", "content": "def test_x():\n    assert True\n"}],
 }
+
+
+def edit_no(n: int) -> list[dict[str, str]]:
+    """The edits of the ``n``th draft of an issue: a repair writes something new each round."""
+    return [{**GOOD["edits"][0], "new": f"a = {n + 2}\n"}]
+
 
 DIFF = (
     "diff --git a/hub/src/topcoat_hub/x.py b/hub/src/topcoat_hub/x.py\n"
@@ -560,7 +566,7 @@ async def test_the_repair_goes_on_through_more_failures_than_a_new_plan(client: 
     service = _service(client, tools)
     for n in range(3):
         tools.log = f"E   KeyError: 'k{n}x'\nFAILED hub/tests/test_x.py::test_{'abc'[n]}\n"
-        fix = await service.create(USER, issue.id, None, f"r{n}", GOOD["edits"], [])
+        fix = await service.create(USER, issue.id, None, f"r{n}", edit_no(n), [])
         await service.apply(ADMIN, fix.id)
         await settled(service)
     assert [s["program"] for s in service.runs.started] == ["issue_repair"] * 3
@@ -595,7 +601,7 @@ async def test_a_repair_round_that_did_not_fit_is_a_round_not_a_plan(client: Tes
     service = _service(client, tools)
     for n in range(2):
         tools.log = f"E   KeyError: 'k{n}x'\nFAILED hub/tests/test_x.py::test_{'ab'[n]}\n"
-        fix = await service.create(USER, issue.id, None, f"r{n}", GOOD["edits"], [])
+        fix = await service.create(USER, issue.id, None, f"r{n}", edit_no(n), [])
         await service.apply(ADMIN, fix.id)
         await settled(service)
     first, run = uuid.uuid4(), uuid.uuid4()
@@ -1130,7 +1136,7 @@ async def test_a_repeated_failure_stops_the_drafts_and_tells_the_inbox(
     await service.apply(ADMIN, second.id)
     await settled(service)
     assert len(service.runs.started) == 2  # a repair gets one more look at the same print
-    third = await service.create(USER, issue.id, None, "z", GOOD["edits"], [])
+    third = await service.create(USER, issue.id, None, "z", edit_no(2), [])
     await service.apply(ADMIN, third.id)
     await settled(service)
     assert len(service.runs.started) == 2  # the same failure a third time: no further draft
@@ -1179,8 +1185,8 @@ async def test_a_run_started_anew_starts_the_count_again(client: TestClient) -> 
                 parent_run_id=ids[i - 1] if i in (1, 2) else None,
             ))  # fmt: skip
         await db.commit()
-    for run_id, summary in zip(ids[:3], ("x", "y", "w"), strict=True):
-        fix = await service.create(USER, issue.id, run_id, summary, GOOD["edits"], [])
+    for n, run_id in enumerate(ids[:3]):
+        fix = await service.create(USER, issue.id, run_id, f"r{n}", edit_no(n), [])
         await service.apply(ADMIN, fix.id)
         await settled(service)
     assert len(service.runs.started) == 2  # the same failure 3 times in one row: stopped
@@ -1207,8 +1213,8 @@ async def test_a_blocked_sub_task_of_a_large_task_still_tells_the_inbox(
     )  # fmt: skip
     service = _service(client, FakeTools(test_state="failed", log=RED_LOG))
     before = len(await _blocked_items(client))
-    for summary in ("x", "y", "z"):
-        fix = await service.create(USER, issue.id, None, summary, GOOD["edits"], [])
+    for n in range(3):
+        fix = await service.create(USER, issue.id, None, f"r{n}", edit_no(n), [])
         await service.apply(ADMIN, fix.id)
         await settled(service)
     assert len(service.runs.started) == 2  # the drafts stopped as for any issue
@@ -1224,7 +1230,7 @@ async def test_another_failure_gets_its_next_draft(client: TestClient) -> None:
     await service.apply(ADMIN, first.id)
     await settled(service)
     tools.log = "E   KeyError: 'family'\nFAILED hub/tests/test_x.py::test_x - KeyError: 'family'\n"
-    second = await service.create(USER, issue.id, None, "y", GOOD["edits"], [])
+    second = await service.create(USER, issue.id, None, "y", edit_no(1), [])
     await service.apply(ADMIN, second.id)
     await settled(service)
     assert len(service.runs.started) == 2
@@ -1691,10 +1697,28 @@ async def test_the_self_test_scope_replaces_the_click_until_it_is_revoked(
         USER, issue.project_id, repo=fx.LIVE_REPO, push=False, days=fix_selftest.DAYS,
         branch=fix_selftest.selftest_branch(issue.number), actions=[fix_selftest.ACTION],
     )  # fmt: skip
+    # another draft takes the workshop while the self-test looks for its node: the draft does not
+    # stand in line, where a revoked scope would no longer be asked
+    find = service._workshop
+
+    async def taken(caller: Caller) -> uuid.UUID:
+        await service._lock.acquire()
+        return await find(caller)
+
+    service._workshop = taken  # type: ignore[method-assign]
+    assert await service.self_test() is None
+    assert (await service.get(USER, by_run.id)).state == "draft" and not service._line
+    service._workshop = find  # type: ignore[method-assign]
+    service._lock.release()
     applied = await service.self_test()
     assert applied is not None and applied.id == by_run.id
     await settled(service)
     assert (await service.get(USER, by_run.id)).state == "passed"
+    # a click the person took back is not made for them by the scope
+    back = await service.create(USER, issue.id, uuid.uuid4(), "z", GOOD["edits"], [])
+    await service._set(back.id, state="waiting", decided_by=USER, tests={"queued_at": "x"})
+    await service.withdraw(USER, back.id)
+    assert await service.self_test() is None
     by_hand = await service.create(USER, issue.id, None, "x", GOOD["edits"], [])
     assert await service.self_test() is None
     await service.discard(USER, by_hand.id)
@@ -1844,3 +1868,175 @@ async def test_the_overview_leaves_out_a_passed_draft_whose_issue_has_a_live_fix
     finally:
         client.app.state.fixes = before
     assert all(f["issue_id"] != str(issue.id) for f in listed)
+
+
+async def _two_drafts(client: TestClient) -> tuple[fx.FixService, Any, Any]:
+    service = _service(client, FakeTools())
+    drafts = []
+    for _ in range(2):
+        issue = await _issue(client)
+        drafts.append(await service.create(USER, issue.id, None, "x", GOOD["edits"], GOOD["files"]))
+    return service, drafts[0], drafts[1]
+
+
+@pytest.mark.asyncio
+async def test_a_click_while_the_workshop_is_busy_waits_its_turn(client: TestClient) -> None:
+    service, first, second = await _two_drafts(client)
+    await service.apply(ADMIN, first.id)
+    queued = await service.apply(ADMIN, second.id)  # no refusal any more
+    assert queued.state == "waiting" and service.place(second.id) == 1
+    await settled(service)
+    assert (await service.get(USER, second.id)).state == "passed"
+    assert service.place(second.id) is None
+
+
+@pytest.mark.asyncio
+async def test_a_waiting_click_can_be_withdrawn(client: TestClient) -> None:
+    service, first, second = await _two_drafts(client)
+    await service.apply(ADMIN, first.id)
+    await service.apply(ADMIN, second.id)
+    assert (await service.withdraw(USER, second.id)).state == "draft"
+    await settled(service)
+    assert (await service.get(USER, second.id)).state == "draft"
+    with pytest.raises(fx.FixError):
+        await service.withdraw(USER, first.id)  # not waiting
+
+
+@pytest.mark.asyncio
+async def test_a_waiting_click_outlives_a_restart_but_not_a_day(client: TestClient) -> None:
+    service, first, second = await _two_drafts(client)
+    stale = datetime.now(UTC) - timedelta(hours=25)
+    for fix, at in ((first, datetime.now(UTC)), (second, stale)):
+        await service._set(
+            fix.id, state="waiting", decided_by=USER, tests={"queued_at": at.isoformat()}
+        )
+    restarted = _service(client, FakeTools())
+    await restarted.resume()
+    await settled(restarted)
+    assert (await restarted.get(USER, first.id)).state == "passed"
+    old = await restarted.get(USER, second.id)
+    assert old.state == "draft" and "24" in old.error
+
+
+@pytest.mark.asyncio
+async def test_a_click_taken_back_as_its_turn_comes_is_never_applied_as_well(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The withdrawal has read "waiting", then the turn comes: it is refused, and the draft that
+    was applied is not a "draft" again afterwards."""
+    service, first, second = await _two_drafts(client)
+    await service.apply(ADMIN, first.id)
+    await service.apply(ADMIN, second.id)
+    read, me, held = service.get, asyncio.current_task(), False
+
+    async def then_the_turn_comes(user_id: uuid.UUID, fix_id: uuid.UUID) -> Any:
+        nonlocal held
+        row = await read(user_id, fix_id)
+        if asyncio.current_task() is me and not held:
+            held = True
+            await settled(service)
+        return row
+
+    monkeypatch.setattr(service, "get", then_the_turn_comes)
+    with pytest.raises(fx.FixError, match="this fix is passed"):
+        await service.withdraw(USER, second.id)
+    assert (await service.get(USER, second.id)).state == "passed"
+
+
+@pytest.mark.asyncio
+async def test_two_clicks_at_once_apply_a_draft_once(client: TestClient) -> None:
+    service, first, second = await _two_drafts(client)
+    for fix in (first, second):  # the workshop is free, then busy
+        clicks = [service.apply(ADMIN, fix.id) for _ in range(2)]
+        said = await asyncio.gather(*clicks, return_exceptions=True)
+        [refused] = [s for s in said if isinstance(s, BaseException)]
+        assert isinstance(refused, fx.FixError) and refused.code == "not_draft"
+    await settled(service)
+    assert [cap for _, cap, _ in service.tools.calls].count("repo.commit") == 2
+
+
+@pytest.mark.asyncio
+async def test_a_click_after_a_withdrawal_stands_in_line_anew(client: TestClient) -> None:
+    service, first, second = await _two_drafts(client)
+    third = await service.create(
+        USER, (await _issue(client)).id, None, "x", GOOD["edits"], GOOD["files"]
+    )
+    async with service._lock:  # an investigation's try has the workshop
+        for fix in (first, second, third):
+            assert (await service.apply(ADMIN, fix.id)).state == "waiting"
+        taken = await service.withdraw(USER, second.id)
+        assert not fx.tested(taken)  # it never was in the workshop
+        assert [service.place(f.id) for f in (first, second, third)] == [1, None, 2]
+        await service.apply(ADMIN, second.id)
+        # the turn of the click taken back is none, and it leaves the new click in line
+        old = SimpleNamespace(id=second.id, tests=taken.tests)
+        assert not await service._take_turn(ADMIN, old)
+        assert service.place(second.id) == 3
+    await settled(service)
+    states = [(await service.get(USER, f.id)).state for f in (first, second, third)]
+    assert states == ["passed"] * 3 and service._line == {}
+
+
+@pytest.mark.asyncio
+async def test_two_nodes_connecting_at_once_queue_a_click_once(client: TestClient) -> None:
+    service, first, second = await _two_drafts(client)
+    for fix in (first, second):
+        at = datetime.now(UTC).isoformat()
+        await service._set(fix.id, state="waiting", decided_by=USER, tests={"queued_at": at})
+    restarted = _service(client, FakeTools())
+    started: list[uuid.UUID] = []
+    start = restarted._start
+
+    def noted(caller: Caller, fix: Any, repo: str) -> None:
+        started.append(fix.id)
+        start(caller, fix, repo)
+
+    restarted._start = noted  # type: ignore[method-assign]
+    await asyncio.gather(restarted.resume(), restarted.resume())
+    await settled(restarted)
+    assert started == [first.id, second.id]
+
+
+@pytest.mark.asyncio
+async def test_a_turn_the_database_missed_comes_again_with_the_next_connect(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service, first, second = await _two_drafts(client)
+    await service.apply(ADMIN, first.id)
+    await service.apply(ADMIN, second.id)
+
+    async def away(*_: Any) -> bool:
+        raise OSError("the database is away")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(service, "_take_turn", away)
+        await settled(service)
+    assert (await service.get(USER, second.id)).state == "waiting"
+    assert service.place(second.id) is None  # nothing stands in line for it
+    await service.resume()
+    await settled(service)
+    assert (await service.get(USER, second.id)).state == "passed"
+
+
+@pytest.mark.asyncio
+async def test_the_page_shows_the_place_in_line_and_takes_the_click_back(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service, first, second = await _two_drafts(client)
+    monkeypatch.setattr(client.app.state, "fixes", service)
+    async with service._lock:
+        for fix in (first, second):
+            await service.apply(ADMIN, fix.id)
+        [shown] = client.get(f"/api/project/nodes/{second.issue_id}/fixes", headers=AUTH).json()[
+            "fixes"
+        ]
+        assert (shown["state"], shown["place"]) == ("waiting", 2)
+        url = f"/api/project/fixes/{second.id}/withdraw"
+        taken = client.post(url, headers=AUTH)
+        assert taken.status_code == 200 and taken.json()["state"] == "draft", taken.text
+        again = client.post(url, headers=AUTH)
+        assert again.status_code == 409 and again.json()["detail"]["code"] == "not_waiting"
+        with pytest.raises(fx.FixError, match="no such fix"):  # another person's
+            await service.withdraw(uuid.uuid4(), first.id)
+    await settled(service)
+    assert (await service.get(USER, second.id)).state == "draft"

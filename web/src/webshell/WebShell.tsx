@@ -10,6 +10,7 @@ import { DOC_MODULE } from "../desktop/docs";
 import { WorkCounter } from "../home/WorkCounter";
 import { navViews, programInfo, programTitle, viewTitle } from "../desktop/programs";
 import { placeOf, startKey, type ProgramView } from "../desktop/state";
+import { NewBuildNotice } from "../components/NewBuildNotice";
 import { allThemes, resolveTheme, safeCss } from "../desktop/theme";
 import { DEFAULT_HUE, themeTuning } from "../desktop/tune";
 import type { Language } from "../i18n";
@@ -294,6 +295,7 @@ export function WebShell({ api, ctx, routeKey, uiTick, status, onSaveLanguage, o
       >
         {css && <style data-testid="theme-css">{css}</style>}
         {tuning.css && <style data-testid="theme-tune">{tuning.css}</style>}
+        <NewBuildNotice tick={uiTick} />
         <header className="ws-top">
           {narrow && (
             <button

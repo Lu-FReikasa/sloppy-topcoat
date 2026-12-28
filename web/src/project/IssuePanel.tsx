@@ -16,7 +16,7 @@ import { ProbeScopeCard, SelfTestScopeCard } from "./IssueScopeCards";
 import type { IssueFix, IssuePlan, ProjectMandate, ProjectNode } from "./types";
 import { usePoll } from "../data/usePoll";
 
-const BUSY = new Set(["applying", "testing", "queued"]);
+const BUSY = new Set(["applying", "testing", "queued", "waiting"]);
 // the shape a plan has (hub fix_steps.parse_plan): what the person fills in when no plan exists yet
 const PLAN_TEMPLATE: IssuePlan = {
   summary: "",
@@ -263,6 +263,7 @@ export function IssuePanel({
               onApply={(id) => void act(() => api.applyFix(id))}
               onRollout={(id, digest) => void act(() => api.rolloutFix(id, digest))}
               onDiscard={(id) => void act(() => api.discardFix(id))}
+              onWithdraw={(id) => void act(() => api.withdrawFix(id))}
             />
           ))}
         </ol>

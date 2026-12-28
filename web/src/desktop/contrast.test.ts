@@ -275,7 +275,7 @@ describe("the status badges", () => {
   });
 
   it("give every state of an issue fix a colour of its card (P4 finding 2: white on paper before)", () => {
-    for (const state of ["draft", "applying", "testing", "passed", "failed", "queued", "live", "rolled_back", "refused", "discarded"]) {
+    for (const state of ["draft", "applying", "testing", "passed", "failed", "queued", "live", "rolled_back", "refused", "discarded", "waiting"]) {
       expect(TRUSTED_CSS, state).toMatch(new RegExp(`\\.trusted \\.fix-${state}[,\\s]`));
     }
   });
