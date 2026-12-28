@@ -513,10 +513,11 @@ each entry holds the thing itself under one field, in the shape its card reads.
 shows the first as a number and the second as a dot, never as a number.
 
 `GET /api/overview/turns/{project_id}` says whose turn it is on each task of one Akte, for its board
-(`turns.py`): `{"turns": {task id: {"turn", "waits_for"}}, "elsewhere": n}`. `turn` is the first that fits of
+(`turns.py`): `{"turns": {task id: {"turn", "waits_for", "entry"}}, "elsewhere": n}`. `turn` is the first that fits of
 `click` (a release, a proposal or a fix waits), `answer` (a question), `running`, `stuck` (blocked, and by no
 unfinished entry), `look` (in review), `idle` (`waits_for` names the number of the entry it waits for) and
-`done`. `elsewhere` counts what waits in the Akte and belongs to no task.
+`done`. `entry` is the id of the entry where the click or the answer is given (the message or question under the
+task, or the task itself), null for a proposal: its card is in "Waiting for you" only. `elsewhere` counts what waits in the Akte and belongs to no task.
 
 `GET /api/overview/running?language=` returns what runs now (`overview_running.py`, D153), asked for
 every few seconds by the open page and at once on the event `work` of `/api/stream` (a machine took up

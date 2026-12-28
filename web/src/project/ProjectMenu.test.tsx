@@ -194,6 +194,20 @@ describe("the open node as a side panel (#179)", () => {
     expect(side.getAttribute("data-esc-first")).toBe("focus");
   });
 
+  it("drops the second click of the double click that opened the entry", async () => {
+    const { api, side } = await openPlan();
+    fireEvent.click(within(side).getByRole("button", { name: "‹ Topcoat" }));
+    const at = { detail: 1, clientX: 300, clientY: 200 };
+    fireEvent.click(await screen.findByRole("button", { name: /Plan/ }), at);
+    const again = await screen.findByRole("complementary", { name: "Details" });
+    const done = within(again).getByRole("button", { name: "Mark done" });
+    fireEvent.click(done, at);
+    expect(api.completeProjectNode).not.toHaveBeenCalled();
+    // a click somewhere else is meant
+    fireEvent.click(done, { ...at, clientX: 40 });
+    expect(api.completeProjectNode).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps the way to the next entry when this one is marked done", async () => {
     const plan = node({ id: "t1", title: "Plan", number: "1" });
     const check = node({ id: "t2", title: "Check", number: "2" });
@@ -201,8 +215,12 @@ describe("the open node as a side panel (#179)", () => {
     api.projectProject.mockResolvedValue({
       project: project(), nodes: [{ ...plan, status: "done", revision: 2 }, check],
     });
-    fireEvent.click(within(side).getByRole("button", { name: "Mark done" }));
+    const done = within(side).getByRole("button", { name: "Mark done" });
+    done.focus();
+    fireEvent.click(done);
     await waitFor(() => expect((within(side).getByLabelText("Status") as HTMLSelectElement).value).toBe("done"));
+    // the button is gone, and Escape still goes back
+    expect(document.activeElement).toBe(side);
     fireEvent.click(within(side).getByRole("button", { name: "Next entry" }));
     expect(await within(side).findByRole("heading", { name: /Check/ })).toBeTruthy();
   });

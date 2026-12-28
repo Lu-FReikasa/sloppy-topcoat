@@ -7,6 +7,7 @@ export function EntryHead({
   node,
   nodes,
   akte,
+  place,
   order,
   onBack,
   onOpen,
@@ -14,6 +15,8 @@ export function EntryHead({
   node: ProjectNode;
   nodes: ProjectNode[];
   akte: string;
+  /** The entry of `order` this one belongs to: itself, or the task whose question it is. */
+  place: string;
   /** The ids of the list the entry was opened from, in its order. */
   order: string[];
   onBack: () => void;
@@ -29,7 +32,7 @@ export function EntryHead({
     const parent = up.parent_id;
     up = nodes.find((n) => n.id === parent);
   }
-  const at = order.indexOf(node.id);
+  const at = order.indexOf(place);
   const before = at > 0 ? order[at - 1] : undefined;
   const after = at >= 0 ? order[at + 1] : undefined;
   return (

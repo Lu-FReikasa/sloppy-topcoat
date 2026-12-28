@@ -333,8 +333,9 @@ export function useProjectTree(
   const filtering = !!(filter || sort);
   // what the table and the board show: the hub's answer to a filter, else the tasks of the tree
   const shown = filtering ? (found ?? []) : currentNodes;
-  const hits =
-    showDone || filterNamesDone(filter) ? (found ?? []) : withoutDone(found ?? [], asked);
+  // a filter that asks for finished work gets it, on the board in its own column
+  const doneColumn = showDone || (filtering && filterNamesDone(filter));
+  const hits = doneColumn ? (found ?? []) : withoutDone(found ?? [], asked);
   const tasks = (filtering ? hits : listed).filter((n) => n.kind === "task");
   // how many entries the switch keeps back, so an empty answer is not taken for "there is none"
   const hiddenDone = filtering
@@ -373,6 +374,7 @@ export function useProjectTree(
     hasReplaced,
     showDone,
     setShowDone,
+    doneColumn,
     pendingSets,
     filter,
     sort,

@@ -313,7 +313,7 @@ describe("finished work", () => {
 
   it("stays on the board while it waits for a click, and is asked about again when the inbox moves", async () => {
     const api = fakeApi({ project: project(), nodes: [DONE] });
-    api.projectTurns.mockResolvedValue({ turns: { d1: { turn: "click", waits_for: null } }, elsewhere: 0 });
+    api.projectTurns.mockResolvedValue({ turns: { d1: { turn: "click", waits_for: null, entry: "d1" } }, elsewhere: 0 });
     const page = (tick: number) => <ProjectPage api={api as unknown as ApiClient} project="p1" inboxTick={tick} />;
     const { rerender } = render(page(0));
     fireEvent.click(await screen.findByRole("button", { name: "Board" }));
@@ -353,8 +353,8 @@ describe("the board", () => {
   ];
   const turns = {
     turns: {
-      a: { turn: "click" as const, waits_for: null },
-      d: { turn: "idle" as const, waits_for: "3" },
+      a: { turn: "click" as const, waits_for: null, entry: "a" },
+      d: { turn: "idle" as const, waits_for: "3", entry: null },
     },
     elsewhere: 2,
   };
@@ -389,6 +389,59 @@ describe("the board", () => {
     expect(props.onOpen).toHaveBeenCalledWith("a");
     fireEvent.click(screen.getByRole("button", { name: "2 more things in this case wait for you" }));
     expect(props.onWaiting).toHaveBeenCalledOnce();
+  });
+
+  it("leads to what asks: the question under the task, or the list that holds a proposal", () => {
+    const asks = {
+      turns: {
+        a: { turn: "click" as const, waits_for: null, entry: null },
+        d: { turn: "answer" as const, waits_for: null, entry: "q" },
+      },
+      elsewhere: 0,
+    };
+    const props = show(cards, { turns: asks });
+    fireEvent.click(screen.getByRole("button", { name: /^Answer/ }));
+    expect(props.onOpen).toHaveBeenCalledWith("q");
+    fireEvent.click(screen.getByRole("button", { name: "To the approval: Topcoat 1" }));
+    expect(props.onWaiting).toHaveBeenCalledOnce();
+    expect(props.onOpen).toHaveBeenCalledOnce();
+  });
+
+  it("shows a task that was opened again, whatever an older answer said", () => {
+    show([node({ id: "e", title: "Again", number: "5" })], {
+      turns: { turns: { e: { turn: "done", waits_for: null, entry: null } }, elsewhere: 0 },
+    });
+    expect(column("Resting").getByText("Again")).toBeTruthy();
+  });
+
+  it("walks on from the task when the question under it is open, and shows what a filter for done finds", async () => {
+    const nodes = [
+      node({ id: "a", title: "Plan", number: "1" }),
+      node({ id: "q", title: "Which one?", number: "1.1", kind: "report", report_kind: "question", status: null, parent_id: "a" }),
+      node({ id: "b", title: "Check", number: "2" }),
+      node({ id: "d", title: "Old invoice", number: "3", status: "done" }),
+    ];
+    const api = fakeApi({ project: project(), nodes });
+    api.projectTurns.mockResolvedValue({
+      turns: { a: { turn: "answer", waits_for: null, entry: "q" } }, elsewhere: 0,
+    });
+    await open(api);
+    fireEvent.click(screen.getByRole("button", { name: "Board" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Answer/ }));
+    const side = await screen.findByRole("complementary", { name: "Details" });
+    // what is asked stands before the fields of the entry
+    const answer = within(side).getByRole("textbox", { name: "Answer" });
+    const title = within(side).getByLabelText("Title");
+    expect(answer.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(within(side).getByRole("button", { name: "Next entry" }));
+    expect(await within(side).findByRole("heading", { name: /Check/ })).toBeTruthy();
+    fireEvent.click(within(side).getByRole("button", { name: "‹ Topcoat" }));
+    api.searchProjectNodes.mockResolvedValue({ nodes: [{ ...node({ id: "d", title: "Old invoice", number: "3", status: "done" }), project_title: "Topcoat" }], total: 1, next_after: null });
+    const filter = screen.getByLabelText("Filter");
+    fireEvent.change(filter, { target: { value: "status = done" } });
+    fireEvent.submit(filter);
+    expect(await screen.findByRole("region", { name: "Done" })).toBeTruthy();
+    expect(screen.getByText("Old invoice")).toBeTruthy();
   });
 
   it("shows finished work in a column of its own when asked", () => {

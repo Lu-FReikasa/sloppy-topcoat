@@ -1369,7 +1369,7 @@ async def test_each_task_says_whose_turn_it_is(client: TestClient, store: Projec
     waits = await task("Comes later", "blocked")
     await mine.add_relation(DEV_ADMIN_ID, waits.id, idle.id, "blocked_by")
     asked = await task("Has a question", "in_review")
-    await store.with_actor(Actor("app", app="research")).create_node(
+    question = await store.with_actor(Actor("app", app="research")).create_node(
         DEV_ADMIN_ID, project.id, kind="report", report_kind="question",
         title="Which two tools?", parent_id=asked.id,
     )  # fmt: skip
@@ -1399,6 +1399,13 @@ async def test_each_task_says_whose_turn_it_is(client: TestClient, store: Projec
         "done": "done", "waits": "idle", "asked": "answer", "released": "click",
     }  # fmt: skip
     assert r.json()["turns"][str(waits.id)]["waits_for"] == idle.number
+    # the card of a task leads to the entry that asks, not to the task
+    assert r.json()["turns"][str(asked.id)]["entry"] == str(question.id)
+    place = await store.get_node(
+        DEV_ADMIN_ID, uuid.UUID(r.json()["turns"][str(released.id)]["entry"])
+    )
+    assert place.msg_state == "awaiting_click"
+    assert r.json()["turns"][str(look_at.id)]["entry"] is None
     assert r.json()["elsewhere"] == 1  # the order for the whole Akte
     _, member = make_user(TEST_DB_URL, f"m{uuid.uuid4().hex[:6]}")
     assert turns_of(client, project, member).status_code == 404

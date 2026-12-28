@@ -9,8 +9,8 @@ import type { ProjectNode } from "./types";
 const TOO_SOON_MS = 900;
 
 /** The board: by whose turn it is, not by status (lu, 2026-12-28). A card of the person's column
- *  says what is asked and has one button. "Close" finishes a task; every other button opens the
- *  entry, where the approval stands on its own card. */
+ *  says what is asked and has one button. "Close" finishes a task; every other button opens what
+ *  asks: the question, the message or the task, or "Waiting for you" for a proposal. */
 export function BoardView({
   tasks,
   turns,
@@ -87,7 +87,7 @@ export function BoardView({
                 <p className="project-muted">{t("project.boardEmpty")}</p>
               )}
               <ul>
-                {cards.map(({ task, turn, waits_for }, at) => (
+                {cards.map(({ task, turn, waits_for, entry }, at) => (
                   <li
                     key={task.id}
                     className={`project-card${task.id === selectedId ? " is-selected" : ""}`}
@@ -123,7 +123,9 @@ export function BoardView({
                           onClick={(e) =>
                             turn === "look"
                               ? close(task, (cards[at + 1] ?? cards[at - 1])?.task, e)
-                              : onOpen(task.id)
+                              : turn === "click" && !entry
+                                ? onWaiting()
+                                : onOpen(entry ?? task.id)
                           }
                         >
                           {t(`project.board.actions.${turn}`)}

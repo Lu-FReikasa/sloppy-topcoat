@@ -25854,6 +25854,17 @@
    "TaskTurn": {
     "additionalProperties": false,
     "properties": {
+     "entry": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Entry"
+     },
      "turn": {
       "enum": [
        "click",
@@ -25881,7 +25892,8 @@
     },
     "required": [
      "turn",
-     "waits_for"
+     "waits_for",
+     "entry"
     ],
     "title": "TaskTurn",
     "type": "object"

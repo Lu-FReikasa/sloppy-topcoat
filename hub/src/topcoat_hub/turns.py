@@ -84,6 +84,8 @@ async def turns(
 ) -> dict[str, Any]:
     """``waiting`` is the group of that name from :func:`overview.open_things`. A task gets the
     first that fits: ``click``, ``answer``, ``running``, ``stuck``, ``look``, ``idle``, ``done``.
+    ``entry`` is where a click or an answer is given: the message or question under the task, or the
+    task itself; None for a proposal, which has its card in "Waiting for you" only.
     ``elsewhere`` counts what waits in this Akte and belongs to none of its tasks."""
     nodes = {
         n.id: n
@@ -97,18 +99,19 @@ async def turns(
     }
     tasks = {n.id for n in nodes.values() if n.kind == "task"}
     by_run = {str(n.task_id): n.id for n in nodes.values() if n.task_id}
-    asks: dict[uuid.UUID, str] = {}
+    asks: dict[uuid.UUID, tuple[str, str | None]] = {}
     elsewhere = 0
     for entry in waiting:
         if (entry.akte or {}).get("id") != str(project_id):
             continue
-        task = _task_of(nodes, _entry_node(entry, by_run))
+        node_id = _entry_node(entry, by_run)
+        task = _task_of(nodes, node_id)
         if task is None:
             elsewhere += 1
         elif entry.kind in _ANSWERS:
-            asks.setdefault(task, "answer")
-        else:
-            asks[task] = "click"
+            asks.setdefault(task, ("answer", str(node_id)))
+        elif task not in asks or asks[task][0] == "answer":  # the newest click, before any answer
+            asks[task] = ("click", None if entry.kind == "proposal" else str(node_id))
     fixing = set(
         await db.scalars(
             select(IssueFix.issue_id).where(
@@ -122,9 +125,9 @@ async def turns(
     out: dict[str, dict[str, str | None]] = {}
     for task in tasks:
         node = nodes[task]
-        waits_for = None
+        waits_for = place = None
         if task in asks:
-            turn = asks[task]
+            turn, place = asks[task]
         elif node.status in _FINISHED:
             turn = "done"
         elif task in fixing or node.next_iteration is not None or node.status == "in_progress":
@@ -135,5 +138,5 @@ async def turns(
             turn = "look"
         else:
             turn, waits_for = "idle", blocked_by.get(task)
-        out[str(task)] = {"turn": turn, "waits_for": waits_for}
+        out[str(task)] = {"turn": turn, "waits_for": waits_for, "entry": place}
     return {"turns": out, "elsewhere": elsewhere}

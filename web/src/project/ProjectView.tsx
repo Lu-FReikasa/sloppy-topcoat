@@ -106,6 +106,7 @@ export function ProjectView({
     hasReplaced,
     showDone,
     setShowDone,
+    doneColumn,
     hiddenDone,
     pendingSets,
     filter,
@@ -682,7 +683,7 @@ export function ProjectView({
             <BoardView
               tasks={tasks}
               turns={turns}
-              showDone={showDone}
+              showDone={doneColumn}
               selectedId={nodeId}
               now={now}
               zone={zone}

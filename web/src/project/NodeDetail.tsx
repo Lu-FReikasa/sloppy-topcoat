@@ -1,4 +1,5 @@
 import { MessageBlock } from "./MessageBlock";
+import { waitsForClick } from "./MessageCards";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
@@ -146,6 +147,38 @@ export function NodeDetail({
   const canComplete =
     isTask && node.status !== "done" && node.status !== "dropped";
 
+  // what this entry asks of the person stands first; answered or decided, it goes below the rest
+  const asks =
+    (node.report_kind === "question" && !node.answer) ||
+    (!!node.message && waitsForClick(node.message));
+  const question = node.kind === "report" && node.report_kind === "question" && (
+    <form
+      className="project-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (answer.trim()) onAnswer(answer.trim());
+      }}
+    >
+      <p>
+        {node.answer
+          ? `${t("project.answer")}: ${node.answer}`
+          : t("project.unanswered")}
+      </p>
+      <input
+        aria-label={t("project.answer")}
+        placeholder={t("project.answerPlaceholder")}
+        value={answer}
+        onChange={(e) => setAnswer(e.target.value)}
+      />
+      <button type="submit" disabled={!answer.trim()}>
+        {t("project.answer")}
+      </button>
+    </form>
+  );
+  const message = (
+    <MessageBlock api={api} node={node} onChanged={onChanged} onError={onError} />
+  );
+
   return (
     <div className="project-detail" aria-label={t("project.detail")}>
       <div className="project-detail-main">
@@ -154,6 +187,8 @@ export function NodeDetail({
         <AppBadge application={node.application} mode={node.mode} />
       </h3>
       <p className="project-muted">{nodeRef(node, projects, t)}</p>
+      {asks && question}
+      {asks && message}
       {/* A5 (2026-12-18d): first the action that is due now, then the text, then planning and
           execution folded away */}
       {isIssue(node) ? (
@@ -476,41 +511,13 @@ export function NodeDetail({
         </button>
       </div>
 
-      {node.kind === "report" && node.report_kind === "question" && (
-        <form
-          className="project-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (answer.trim()) onAnswer(answer.trim());
-          }}
-        >
-          <p>
-            {node.answer
-              ? `${t("project.answer")}: ${node.answer}`
-              : t("project.unanswered")}
-          </p>
-          <input
-            aria-label={t("project.answer")}
-            placeholder={t("project.answerPlaceholder")}
-            value={answer}
-            onChange={(e) => setAnswer(e.target.value)}
-          />
-          <button type="submit" disabled={!answer.trim()}>
-            {t("project.answer")}
-          </button>
-        </form>
-      )}
+      {!asks && question}
 
       {node.kind === "report" && node.report_kind === "document" && (
         <WikiTakeOver key={`wiki-${node.revision}`} api={api} nodeId={node.id} onError={onError} />
       )}
 
-      <MessageBlock
-        api={api}
-        node={node}
-        onChanged={onChanged}
-        onError={onError}
-      />
+      {!asks && message}
       </div>
     </div>
   );

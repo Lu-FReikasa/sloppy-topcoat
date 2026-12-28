@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, type ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
@@ -18,7 +18,7 @@ import type { ProjectNode, ProjectTaskStatus } from "./types";
 import "./project.css";
 import { askConfirm } from "../components/askConfirm";
 import { EntryHead } from "./EntryHead";
-import { boardColumns } from "./turns";
+import { boardColumns, placeIn } from "./turns";
 import { scrollParent } from "./scrollport";
 import { useProjectDetail } from "./useProjectDetail";
 import {
@@ -31,6 +31,11 @@ import {
 } from "./useProjectTree";
 
 export { visibleNodes } from "./useProjectTree";
+
+/** An opened entry takes the place of the list, so the second click of a double click would land on
+ *  whatever stands there now, an approval among it. */
+const TOO_SOON_MS = 900;
+const SAME_SPOT_PX = 10;
 
 interface Props {
   api: ApiClient;
@@ -245,6 +250,18 @@ export function ProjectPage({
   const rememberScroll = () => {
     scrolled.current = scrollParent(rootRef.current)?.scrollTop ?? 0;
   };
+  const lastClick = useRef<{ x: number; y: number; at: number } | null>(null);
+  const rememberClick = (e: MouseEvent) => {
+    rememberScroll();
+    lastClick.current = e.detail > 0 ? { x: e.clientX, y: e.clientY, at: e.timeStamp } : null;
+  };
+  const dropSecondClick = (e: MouseEvent) => {
+    const last = lastClick.current;
+    if (!last || e.detail === 0 || e.timeStamp - last.at > TOO_SOON_MS) return;
+    if (Math.hypot(e.clientX - last.x, e.clientY - last.y) > SAME_SPOT_PX) return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
   const sideId = sideNode?.id;
   // a save's outcome belongs to the visit: another node, or this one opened again, starts clean
   const [noticeVisit, setNoticeVisit] = useState(nodeId);
@@ -270,10 +287,14 @@ export function ProjectPage({
     sideRef.current?.scrollIntoView?.({ block: "start" });
     sideRef.current?.focus({ preventScroll: true });
   }, [sideId]);
-  const closeSide = () => {
-    returnTo.current = nodeId;
-    setNodeId(null);
-  };
+  // a button that goes away with its click ("Mark done") leaves the focus on the page, where Escape
+  // hides the desktop overlay instead of going back
+  const lastFocus = useRef<Element | null>(null);
+  useEffect(() => {
+    const gone = lastFocus.current !== null && !lastFocus.current.isConnected;
+    if (sideId && gone && document.activeElement === document.body)
+      sideRef.current?.focus({ preventScroll: true });
+  });
 
   // leaving the entry drops what was typed and not saved: only after a yes
   const unsaved = useRef(false);
@@ -300,18 +321,24 @@ export function ProjectPage({
     tree.layout === "list"
       ? tree.listRows.map((r) => r.node)
       : tree.layout === "board"
-        ? boardColumns(tree.tasks, tree.turns, tree.showDone).flatMap((c) =>
+        ? boardColumns(tree.tasks, tree.turns, tree.doneColumn).flatMap((c) =>
             c.cards.map(({ task }) => task),
           )
         : tree.tasks
   ).map((n) => n.id);
   // an entry that is marked done leaves the list, but not its place between the other two
   const [lastOrder, setLastOrder] = useState<string[]>([]);
-  const inList = !!sideId && listOrder.includes(sideId);
+  const place = sideId ? placeIn(listOrder, nodes, sideId) : "";
+  const inList = listOrder.includes(place);
   if (inList && listOrder.join() !== lastOrder.join()) setLastOrder(listOrder);
   const order = inList
     ? listOrder
-    : lastOrder.filter((id) => id === sideId || listOrder.includes(id));
+    : lastOrder.filter((id) => id === place || listOrder.includes(id));
+
+  const closeSide = () => {
+    returnTo.current = place;
+    setNodeId(null);
+  };
 
   // A task's run (project_runs.py): start it, approve a batch of the open tasks; the tree keeps
   // the page current while a run is in progress.
@@ -461,7 +488,7 @@ export function ProjectPage({
         aria-label={t("project.tree")}
         tabIndex={-1}
         ref={treeRef}
-        onClickCapture={rememberScroll}
+        onClickCapture={rememberClick}
         onKeyDownCapture={rememberScroll}
       >
         {selected === TEMPLATES && planning ? (
@@ -613,12 +640,17 @@ export function ProjectPage({
           // in the desktop overlay Esc hides the overlay unless what has the focus asks for it
           // first (desktop/client.ts)
           data-esc-first="focus"
+          onFocusCapture={(e) => {
+            lastFocus.current = e.target;
+          }}
           onKeyDown={escape}
+          onClickCapture={dropSecondClick}
         >
           <EntryHead
             node={sideNode}
             nodes={nodes}
             akte={projectName(current!, t)}
+            place={place}
             order={order}
             onBack={() => void leave(closeSide)}
             onOpen={(id) => void leave(() => setNodeId(id))}

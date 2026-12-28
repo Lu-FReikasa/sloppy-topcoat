@@ -7,6 +7,9 @@ export interface TaskTurn {
   turn: Turn;
   /** the number of the unfinished entry an idle task waits for */
   waits_for: string | null;
+  /** the entry where a click or an answer is given; none for a proposal, whose card is in "Waiting
+   *  for you" only */
+  entry: string | null;
 }
 
 export interface CaseTurns {
@@ -20,7 +23,9 @@ export interface CaseTurns {
 export function turnOf(task: ProjectNode, known: CaseTurns | null): TaskTurn {
   const told = known?.turns[task.id];
   const finished = task.status === "done" || task.status === "dropped";
-  if (told && (!finished || told.turn === "click" || told.turn === "answer")) return told;
+  const asks = told?.turn === "click" || told?.turn === "answer";
+  // "done" about a task that was opened again is an older answer too
+  if (told && (asks || (!finished && told.turn !== "done"))) return told;
   const turn: Turn = finished
     ? "done"
     : task.status === "in_progress"
@@ -30,7 +35,21 @@ export function turnOf(task: ProjectNode, known: CaseTurns | null): TaskTurn {
         : task.status === "in_review"
           ? "look"
           : "idle";
-  return { turn, waits_for: null };
+  return { turn, waits_for: null, entry: null };
+}
+
+/** The entry of the list `sideId` belongs to: itself, or the nearest one it stands under or answers
+ *  (a question is opened from the card of its task). */
+export function placeIn(list: string[], nodes: ProjectNode[], sideId: string): string {
+  const seen = new Set<string>();
+  let at: string | null | undefined = sideId;
+  while (at && !seen.has(at)) {
+    if (list.includes(at)) return at;
+    seen.add(at);
+    const node = nodes.find((n) => n.id === at);
+    at = node?.message?.in_reply_to ?? node?.parent_id;
+  }
+  return sideId;
 }
 
 /** The tasks that wait for the person's click or answer, whatever their status says. */
