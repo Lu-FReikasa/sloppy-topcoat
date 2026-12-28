@@ -16,6 +16,7 @@ VALUE = "Zx9mQ2wLr7Tk"
         ("Authorization: Basic dXNlcjpaeDltUTJ3", "dXNlcjpaeDltUTJ3"),
         ("curl with Basic dXNlcjpwYXNzd29yZA== works", "dXNlcjpwYXNzd29yZA"),
         ("authorization: basic abcdefg", "abcdefg"),
+        ("Authorization: Basic dXNlcjpwdw==\\n> GET /", "dXNlcjpwdw"),  # reads like "…pwd…="
         (f"Cookie: lang=de; sid={VALUE}", VALUE),
         (f"Set-Cookie: a=b; Path=/; HttpOnly; sid={VALUE}", VALUE),
         (json.dumps({"head": json.dumps({"Cookie": f"a=b; sid={VALUE}"})}), VALUE),
@@ -27,6 +28,15 @@ VALUE = "Zx9mQ2wLr7Tk"
         (f"const dbPassword: string | null = '{VALUE}';", VALUE),
         (f'api_key: Optional[str] = "{VALUE}"', VALUE),
         (f'password: bytes = b"{VALUE}"', VALUE),
+        (f'let password: &str = "{VALUE}";', VALUE),
+        (f"password: string = `{VALUE}`", VALUE),
+        (f'password: str = "/{VALUE}"', VALUE),
+        (json.dumps({"code": f'password: str = "{VALUE}"'}), VALUE),
+        (f"<password><![CDATA[{VALUE}]]></password>", VALUE),
+        (f"<password>ab{{{VALUE}</password>", VALUE),
+        (f"Authorization: Basic admin:{VALUE}", VALUE),
+        (f"Cookie: flag; sid={VALUE}", VALUE),
+        (f'Cookie: a=b; sid="{VALUE}"', VALUE),
     ],
 )
 def test_the_value_goes_wherever_it_stands(text: str, gone: str) -> None:
@@ -45,12 +55,26 @@ def test_the_value_goes_wherever_it_stands(text: str, gone: str) -> None:
         "<tokens>4096</tokens>",
         '<PasswordHint>{t("settings.hint")}</PasswordHint>',
         "write <password> here, <b>not</b> there",
+        "<PasswordLabel>Neues Passwort</PasswordLabel>",
         "see https://hub.example.lan:8443/x@y",
     ],
 )
 def test_what_only_looks_alike_stays(text: str) -> None:
     assert memory_filter.scrub(text) == (text, [])
     assert memory_filter.check(text) is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"Cookie: a=b; password: {VALUE}",
+        f"Cookie: a=1 login admin / {VALUE}",
+        f'password: str = "sshpass" -p {VALUE}',
+        f"Authorization: Basic abcd password: {VALUE}",
+    ],
+)
+def test_a_removed_value_does_not_hide_the_next_one(text: str) -> None:
+    assert VALUE not in memory_filter.scrub(text)[0]
 
 
 def test_basic_and_elements_are_refused_as_well_as_removed() -> None:
