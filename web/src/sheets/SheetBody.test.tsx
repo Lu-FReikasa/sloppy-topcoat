@@ -17,4 +17,9 @@ describe("a line of a sheet", () => {
     expect(container.querySelector(".sheet-word")).toBeNull();
     expect(container.querySelectorAll(".sheet-seg")).toHaveLength(2);
   });
+
+  it("draws no joining rule between a chord without a syllable and the next word", () => {
+    const { container } = render(<Line line={{ segments: [{ chord: "C", text: "" }, { chord: "G", text: "Hel" }, { chord: "D", text: "lo" }] }} />);
+    expect([...container.querySelectorAll(".is-joined .sheet-text")].map((t) => t.textContent)).toEqual(["Hel"]);
+  });
 });

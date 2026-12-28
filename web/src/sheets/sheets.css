@@ -436,12 +436,10 @@
   flex-direction: column;
 }
 
+/* the later words of a piece have no chord: they stand on the line's bottom edge, and a wrapped row
+   without any chord takes no room for one */
 .sheet-chord:empty {
-  padding-right: 0;
-}
-
-.sheet-chord:empty::before {
-  content: "\00a0";
+  display: none;
 }
 
 /* a chord wider than its syllable leaves a gap inside the word: a thin rule shows it is one word
@@ -959,7 +957,16 @@
   gap: 0.25rem;
   list-style: none;
   margin: 0 0 0.5rem;
-  padding: 0;
+  /* room for the ring around the chosen one: the list scrolls (below) */
+  padding: 2px;
+}
+
+/* above the songs (a narrow page) many setlists must not push them off the screen */
+@container (max-width: 899.98px) {
+  .setlist-picker {
+    max-height: 9rem;
+    overflow-y: auto;
+  }
 }
 
 .setlist-picker button {
@@ -1136,6 +1143,13 @@
   margin-top: 0;
   grid-template-columns: minmax(0, 1fr);
   container-type: inline-size;
+}
+
+/* as high with the name as with its field, so the buttons below stay under the pointer */
+.setlist-wide .setlist-head {
+  display: grid;
+  align-items: center;
+  min-height: 2.6rem;
 }
 
 .setlist-wide .setlist-head h2 {

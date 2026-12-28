@@ -136,18 +136,23 @@ export function Setlists({ api, list, openId, onOpen, onPlay, onPrint, onError, 
     reload();
   };
 
-  const change = (s: Setlist, patch: { name?: string; items?: SetlistItem[] }) => {
+  /** Answers whether the hub took the change. */
+  const change = (s: Setlist, patch: { name?: string; items?: SetlistItem[] }): Promise<boolean> => {
     replace({ ...s, ...patch });
     const before = sending.current;
-    const send = async (): Promise<void> => {
+    const send = async (): Promise<boolean> => {
       await before;
       try {
         await api.setlistUpdate(s.id, patch);
+        return true;
       } catch (e) {
         failed(e);
+        return false;
       }
     };
-    sending.current = send();
+    const sent = send();
+    sending.current = sent.then(() => undefined);
+    return sent;
   };
   const remove = async (s: Setlist) => {
     if (!window.confirm(markDirections(t("sheets.setlists.deleteConfirm", { name: s.name })))) return;
@@ -155,6 +160,7 @@ export function Setlists({ api, list, openId, onOpen, onPlay, onPrint, onError, 
       await api.setlistDelete(s.id);
       forgetView(s.id);
       setSetlists((all) => (all ?? []).filter((x) => x.id !== s.id));
+      setFocusAsk((n) => n + 1);
       setSelected("");
     } catch (e) {
       failed(e);
@@ -165,6 +171,7 @@ export function Setlists({ api, list, openId, onOpen, onPlay, onPrint, onError, 
     try {
       const s = await api.setlistCreate({ name });
       setSetlists((all) => [s, ...(all ?? [])]);
+      setFocusAsk((n) => n + 1);
       setSelected(s.id);
       setCreating(false);
     } catch (e) {
@@ -172,22 +179,35 @@ export function Setlists({ api, list, openId, onOpen, onPlay, onPrint, onError, 
     }
   };
 
-  // in the library Esc leads from a setlist back to all songs (a field or a dialog keeps its Esc)
   const root = useRef<HTMLElement>(null);
+  // the control that was used goes with the view it led out of: the focus moves on to the choice
+  const [focusAsk, setFocusAsk] = useState(0);
+  const backToAll = useCallback(() => {
+    setFocusAsk((n) => n + 1);
+    setSelectedState("");
+    rememberSetlist("");
+  }, []);
+  useEffect(() => {
+    if (focusAsk) root.current?.querySelector<HTMLElement>('.setlist-picker [aria-pressed="true"]')?.focus();
+  }, [focusAsk]);
+
+  // in the library Esc leads from a setlist back to all songs (a field or a dialog keeps its Esc).
+  // The desktop client gives its overlay's Esc to the page only inside data-esc-first; the form for
+  // a new setlist is outside of it, so what is typed there stays
   const wide = library !== undefined;
   const chosen = current !== null;
+  const escFirst = chosen ? "focus" : undefined;
   useEffect(() => {
     if (!wide || !chosen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented || typing(e) || !inFront(root.current) || shellPopupOpen(root.current)) return;
       e.preventDefault();
-      setSelectedState("");
-      rememberSetlist("");
+      backToAll();
     };
     // capture: before the desktop shell's own Esc (minimise the window)
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [wide, chosen]);
+  }, [wide, chosen, backToAll]);
 
   const editor = current && (
     <SetlistEditor
@@ -199,6 +219,7 @@ export function Setlists({ api, list, openId, onOpen, onPlay, onPrint, onError, 
       search={search}
       onChange={(patch) => change(current, patch)}
       onDelete={() => void remove(current)}
+      onLeave={backToAll}
       onOpen={onOpen}
       onPlay={(from) => onPlay(current, from)}
       onPrint={() => onPrint(current)}
@@ -218,7 +239,7 @@ export function Setlists({ api, list, openId, onOpen, onPlay, onPrint, onError, 
       <section ref={root} className="sheets-setlists sheets-library-body" aria-label={t("sheets.setlists.title")} data-testid="setlists">
         <aside className="sheets-library-side">
           <h2>{t("sheets.setlists.title")}</h2>
-          <ul className="setlist-picker">
+          <ul className="setlist-picker" data-esc-first={escFirst}>
             <li>
               <button type="button" aria-pressed={!current} onClick={() => setSelected("")}>
                 {t("sheets.setlists.all")} <span className="muted">({groupSheets(list).length})</span>
@@ -235,7 +256,7 @@ export function Setlists({ api, list, openId, onOpen, onPlay, onPrint, onError, 
           {newButton}
           {newForm}
         </aside>
-        <div className="sheets-library-main">{loading ? null : (editor ?? library)}</div>
+        <div className="sheets-library-main" data-esc-first={escFirst}>{loading ? null : (editor ?? library)}</div>
       </section>
     );
   }
@@ -290,6 +311,7 @@ function SetlistEditor({
   search,
   onChange,
   onDelete,
+  onLeave,
   onOpen,
   onPlay,
   onPrint,
@@ -300,8 +322,10 @@ function SetlistEditor({
   /** In the library's main column: a table of the songs, renaming by button, adding from here. */
   wide: boolean;
   search?: React.RefObject<HTMLInputElement | null>;
-  onChange: (patch: { name?: string; items?: SetlistItem[] }) => void;
+  onChange: (patch: { name?: string; items?: SetlistItem[] }) => Promise<boolean>;
   onDelete: () => void;
+  /** Back to all songs (in the library). */
+  onLeave: () => void;
   onOpen: () => void;
   onPlay: (from: number) => void;
   onPrint: () => void;
@@ -331,17 +355,32 @@ function SetlistEditor({
     focusAt.current = null;
   }, [items]);
 
+  // a name the hub refused, offered again by the next "Rename"
+  const refused = useRef("");
   const rename = () => {
     setRenaming(false);
+    refused.current = "";
     const n = name.trim();
-    if (n && n !== setlist.name) onChange({ name: n });
+    if (n && n !== setlist.name)
+      void onChange({ name: n }).then((ok) => {
+        if (!ok) refused.current = n;
+      });
     else setName(setlist.name);
   };
+  // the name field goes on Enter and Esc: the focus returns to the button that opened it
+  const renameButton = useRef<HTMLButtonElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const byKey = useRef(false);
+  useEffect(() => {
+    if (renaming || !byKey.current) return;
+    byKey.current = false;
+    renameButton.current?.focus();
+  }, [renaming]);
   const move = (from: number, to: number, keepFocus = false) => {
     if (!reorder) return;
     const next = moveItem(items, from, to);
     if (next === items) return;
-    onChange({ items: next });
+    void onChange({ items: next });
     if (keepFocus) focusAt.current = Math.max(0, Math.min(items.length - 1, to));
   };
   const drop = (i: number) => items.filter((_, k) => k !== i);
@@ -351,16 +390,21 @@ function SetlistEditor({
 
   // a new item plays the version in use of its song; newest: true keeps the stored item honest for
   // a hub or an older page that still reads it
-  const add = (sheetId: string) => onChange({ items: [...items, { sheet_id: sheetId, newest: true }] });
+  const add = (sheetId: string) => void onChange({ items: [...items, { sheet_id: sheetId, newest: true }] });
   const nameField = (
     <input
       value={name}
       onChange={(e) => setName(e.target.value)}
       onBlur={rename}
       onKeyDown={(e) => {
-        if (e.key === "Enter") rename();
-        else if (e.key === "Escape" && wide) {
+        if (e.key === "Enter") {
+          // the key's own click would go to the button that takes the focus, and open the field again
+          if (wide) e.preventDefault();
+          byKey.current = wide;
+          rename();
+        } else if (e.key === "Escape" && wide) {
           e.preventDefault();
+          byKey.current = true;
           setName(setlist.name);
           setRenaming(false);
         }
@@ -370,6 +414,10 @@ function SetlistEditor({
       autoFocus={wide}
     />
   );
+  const closePicking = () => {
+    setPicking(false);
+    addButton.current?.focus();
+  };
   const keyOf = (s: SheetSummary) => [s.key, s.capo ? t("sheets.capoN", { n: s.capo }) : ""].filter(Boolean).join(" · ");
 
   return (
@@ -390,10 +438,18 @@ function SetlistEditor({
         </button>
         {wide && (
           <>
-            <button type="button" onClick={() => setPicking(true)} data-testid="setlist-add-songs">
+            <button ref={addButton} type="button" onClick={() => setPicking(true)} data-testid="setlist-add-songs">
               {t("sheets.setlists.addSongs")}
             </button>
-            <button type="button" className="link-button small" onClick={() => setRenaming(true)}>
+            <button
+              ref={renameButton}
+              type="button"
+              className="link-button small"
+              onClick={() => {
+                setName(refused.current || setlist.name);
+                setRenaming(true);
+              }}
+            >
               {t("sheets.setlists.rename")}
             </button>
           </>
@@ -406,7 +462,16 @@ function SetlistEditor({
         <p className="muted small">{t("sheets.setlists.empty")}</p>
       ) : (
         <>
-          <div className="sheets-row setlist-view">
+          <div
+            className="sheets-row setlist-view"
+            onKeyDown={(e) => {
+              // Esc empties the search first, then leads back like everywhere else in the setlist
+              if (!wide || e.key !== "Escape") return;
+              e.preventDefault();
+              if (query) setQuery("");
+              else onLeave();
+            }}
+          >
             <input
               ref={search}
               type="search"
@@ -500,7 +565,7 @@ function SetlistEditor({
                       </button>
                     </>
                   )}
-                  <button type="button" onClick={() => onChange({ items: drop(i) })} className="setlist-edit" aria-label={t("sheets.setlists.remove")} title={t("sheets.setlists.remove")}>
+                  <button type="button" onClick={() => void onChange({ items: drop(i) })} className="setlist-edit" aria-label={t("sheets.setlists.remove")} title={t("sheets.setlists.remove")}>
                     ×
                   </button>
                 </span>
@@ -520,7 +585,7 @@ function SetlistEditor({
         ) : (
           <p className="muted small">{t("sheets.setlists.addHint")}</p>
         ))}
-      {picking && <AddSongs list={list} items={items} onAdd={add} onClose={() => setPicking(false)} />}
+      {picking && <AddSongs list={list} items={items} onAdd={add} onClose={closePicking} />}
     </div>
   );
 }

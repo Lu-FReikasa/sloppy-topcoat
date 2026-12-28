@@ -250,4 +250,46 @@ describe("Setlists in the library", () => {
     await waitFor(() => expect(sent).toEqual(["Xmas"]));
     expect(screen.getByRole("heading", { name: "Xmas" })).toBeTruthy();
   });
+
+  // the desktop client gives the overlay's Esc to the page only inside data-esc-first
+  it("takes the overlay's Esc in the setlist, and leaves it alone among all songs", async () => {
+    open();
+    const first = () => document.activeElement!.closest('[data-esc-first="focus"]');
+    await choose();
+    screen.getByRole("listitem", { name: "Song B" }).focus();
+    expect(first()).toBeTruthy();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(screen.getByText("all the songs")).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /^(All songs|Alle Lieder)/ }));
+    expect(first()).toBeNull();
+  });
+
+  it("empties the search with the first Esc and leads back with the second", async () => {
+    open();
+    await choose();
+    const search = screen.getByTestId<HTMLInputElement>("setlist-search");
+    fireEvent.change(search, { target: { value: "song" } });
+    fireEvent.keyDown(search, { key: "Escape" });
+    expect(search.value).toBe("");
+    fireEvent.keyDown(search, { key: "Escape" });
+    expect(screen.getByText("all the songs")).toBeTruthy();
+  });
+
+  it("offers a refused name again, and returns the focus to the button", async () => {
+    window.localStorage.removeItem("topcoat.sheets.setlist");
+    const onError = vi.fn();
+    const api = { setlists: () => Promise.resolve({ setlists: [gig] }), setlistUpdate: () => Promise.reject(new Error("no")) } as unknown as ApiClient;
+    render(<Setlists api={api} list={list} library={<p>all the songs</p>} onOpen={() => undefined} onPlay={() => undefined} onPrint={() => undefined} onError={onError} />);
+    await choose();
+    const rename = () => screen.getByRole("button", { name: /^(Rename|Umbenennen)$/ });
+    fireEvent.click(rename());
+    const field = () => screen.getByRole<HTMLInputElement>("textbox", { name: /Name/ });
+    fireEvent.change(field(), { target: { value: "Xmas" } });
+    expect(fireEvent.keyDown(field(), { key: "Enter" })).toBe(false); // or the browser clicks the button next
+    expect(document.activeElement).toBe(rename());
+    await waitFor(() => expect(onError).toHaveBeenCalled());
+    await screen.findByRole("heading", { name: "Gig" });
+    fireEvent.click(rename());
+    expect(field().value).toBe("Xmas");
+  });
 });

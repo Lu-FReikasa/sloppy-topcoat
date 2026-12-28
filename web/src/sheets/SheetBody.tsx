@@ -91,7 +91,7 @@ export function Line({ line }: { line: SheetLine }) {
         : words(segs).map((word, i) => (
             <span key={i} className="sheet-word">
               {word.map((g, k) => (
-                <Seg key={k} {...g} joined={k < word.length - 1} />
+                <Seg key={k} {...g} joined={g.text !== "" && k < word.length - 1} />
               ))}
             </span>
           ))}
@@ -110,8 +110,8 @@ function Seg({ chord, text, joined = false }: { chord: string | null; text: stri
 }
 
 /** The segments regrouped into words, so a line wraps between words and never inside one. The
- *  chord stays on the first piece of its segment; the other pieces get an empty one (its height
- *  comes from the style, so the lyrics stay one run of text). */
+ *  chord stays on the first piece of its segment; the other pieces get an empty one, which
+ *  the style leaves out. */
 function words(segs: readonly { chord: string | null; text: string }[]) {
   const out: { chord: string | null; text: string }[][] = [[]];
   for (const g of segs) {
