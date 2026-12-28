@@ -21,10 +21,11 @@ from urllib.parse import quote, unquote, urlsplit
 from topcoat_hub import memory_filter
 
 # what stands where a secret was. Its own words, not the memory filter's "[REDACTED]", which also
-# stands in real files: a write that carries this one would put it into the code (:func:`holds_hidden`)
+# stands in real files: a write that carries it would put it into the code (:func:`holds_hidden`)
 HIDDEN = "«hidden" + "-secret»"
 # the memory filter writes its own marker; set the ones a text already had aside while it works
 _KEPT = "\x00kept-marker\x00"
+REDACTED = memory_filter.REDACTED  # written by the rules, turned into HIDDEN at the end
 _MIN_KNOWN = 8  # shorter values would blank out ordinary words
 
 _known: set[str] = set()
