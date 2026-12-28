@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError, type ApiClient } from "../api/client";
 import { filterNamesDone, storedShowDone, storeShowDone, withoutDone } from "./done";
 import { onProjectChanged } from "./liveProject";
-import { isForYou, type CaseTurns } from "./turns";
+import { askedTasks, isForYou, type CaseTurns } from "./turns";
 import type {
   Project,
   ProjectDetail,
@@ -44,11 +44,13 @@ interface TreeRow {
  *  are folded, the layout, the filter and sort rule with the hub's answer, saved views and, for the
  *  board, whose turn it is. Without `planning` the calendar and Gantt are not offered (a saved view
  *  of one opens as a list). Keeps the loaded project current (live changes, a
- *  running task, pending change sets). `fail` shows an error on the page. */
+ *  running task, pending change sets). `inboxTick` moves when something new waits for the person or
+ *  was decided. `fail` shows an error on the page. */
 export function useProjectTree(
   api: ApiClient,
   fail: (err: unknown) => void,
   planning: boolean,
+  inboxTick = 0,
 ) {
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -223,8 +225,7 @@ export function useProjectTree(
     setClosed((prev) => new Set(prev).add(id));
   };
 
-  /** Select an entry of the left column; the tree starts afresh: a list, its folds, no filter,
-   *  no limits. */
+  /** Select an entry of the left column; the tree starts afresh: a list, its folds, no filter. */
   const select = (id: string) => {
     setSelected(id);
     setLayout("list");
@@ -290,19 +291,20 @@ export function useProjectTree(
     running && !!selected && isProject,
   );
 
-  // the board is ordered by whose turn it is; asked again whenever the entries were read again.
-  // Without an answer the board goes by the status alone
+  // the board is ordered by whose turn it is; asked again whenever the entries were read again
+  // or something waits that did not. Until the first answer the board goes by the status alone; a
+  // later one that fails changes nothing, or every card would move
   useEffect(() => {
     if (!isProject || !selected || layout !== "board") return;
     let alive = true;
     api.projectTurns(selected).then(
       (r) => alive && setTurns({ ...r, project: selected }),
-      () => alive && setTurns(null),
+      () => undefined,
     );
     return () => {
       alive = false;
     };
-  }, [api, isProject, selected, layout, nodes, tick]);
+  }, [api, isProject, selected, layout, nodes, tick, inboxTick]);
 
   // a report that was replaced by a newer one is greyed and left out unless asked for
   const currentNodes = useMemo(
@@ -310,10 +312,16 @@ export function useProjectTree(
     [nodes, showReplaced],
   );
   const hasReplaced = nodes.some((n) => n.current === false);
-  // finished work is out of the way unless asked for (lu, 2026-12-28)
+  const known = turns && turns.project === selected ? turns : null;
+  // finished work is out of the way unless asked for (lu, 2026-12-28); on the board what waits for a
+  // click stays, finished or not
+  const asked = useMemo(
+    () => (layout === "board" ? askedTasks(known) : undefined),
+    [layout, known],
+  );
   const listed = useMemo(
-    () => (showDone ? currentNodes : withoutDone(currentNodes)),
-    [currentNodes, showDone],
+    () => (showDone ? currentNodes : withoutDone(currentNodes, asked)),
+    [currentNodes, showDone, asked],
   );
   const visible = useMemo(
     () => visibleNodes(listed, collapsed),
@@ -326,8 +334,12 @@ export function useProjectTree(
   // what the table and the board show: the hub's answer to a filter, else the tasks of the tree
   const shown = filtering ? (found ?? []) : currentNodes;
   const hits =
-    showDone || filterNamesDone(filter) ? (found ?? []) : withoutDone(found ?? []);
+    showDone || filterNamesDone(filter) ? (found ?? []) : withoutDone(found ?? [], asked);
   const tasks = (filtering ? hits : listed).filter((n) => n.kind === "task");
+  // how many entries the switch keeps back, so an empty answer is not taken for "there is none"
+  const hiddenDone = filtering
+    ? (found?.length ?? 0) - hits.length
+    : currentNodes.length - listed.length;
   const listRows: TreeRow[] = filtering
     ? hits.map((n) => ({
         node: n,
@@ -369,7 +381,8 @@ export function useProjectTree(
     views,
     setViews,
     pickView,
-    turns: turns && turns.project === selected ? turns : null,
+    hiddenDone,
+    turns: known,
     shown,
     tasks,
     listRows,

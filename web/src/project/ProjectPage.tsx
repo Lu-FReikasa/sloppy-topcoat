@@ -16,7 +16,9 @@ import { TodayView } from "./TodayView";
 import { browserZone, formatDue } from "./time";
 import type { ProjectNode, ProjectTaskStatus } from "./types";
 import "./project.css";
+import { askConfirm } from "../components/askConfirm";
 import { EntryHead } from "./EntryHead";
+import { boardColumns } from "./turns";
 import { scrollParent } from "./scrollport";
 import { useProjectDetail } from "./useProjectDetail";
 import {
@@ -107,7 +109,7 @@ export function ProjectPage({
     }
   };
 
-  const tree = useProjectTree(api, fail, planning);
+  const tree = useProjectTree(api, fail, planning, inboxTick);
   const {
     projects,
     selected,
@@ -261,6 +263,8 @@ export function ProjectPage({
       (row ?? treeRef.current).focus({ preventScroll: true });
       const port = scrollParent(rootRef.current);
       if (port) port.scrollTop = scrolled.current;
+      // after "next" it is another row than the one the list was left from
+      row?.scrollIntoView?.({ block: "nearest" });
       return;
     }
     sideRef.current?.scrollIntoView?.({ block: "start" });
@@ -271,17 +275,43 @@ export function ProjectPage({
     setNodeId(null);
   };
 
-  // Escape goes back, unless a field or a menu has the key
-  const escape = (e: KeyboardEvent<HTMLElement>) => {
-    if (e.key !== "Escape" || e.defaultPrevented) return;
-    if ((e.target as HTMLElement).closest("input,textarea,select,[role=dialog]")) return;
-    e.preventDefault();
-    closeSide();
+  // leaving the entry drops what was typed and not saved: only after a yes
+  const unsaved = useRef(false);
+  const onTyped = useCallback((is: boolean) => {
+    unsaved.current = is;
+  }, []);
+  const leave = async (go: () => void) => {
+    const focused = document.activeElement as HTMLElement | null;
+    if (!unsaved.current || (await askConfirm(t("project.side.confirmLeave")))) go();
+    else focused?.focus({ preventScroll: true });
   };
-  // previous and next walk the entries in the order the person came from
-  const order = (
-    tree.layout === "list" ? tree.listRows.map((r) => r.node) : tree.tasks
+
+  // Escape goes back. From a field it goes to the entry first, so one press too many loses nothing
+  const escape = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.key !== "Escape" || e.defaultPrevented || e.nativeEvent.isComposing) return;
+    const from = e.target as HTMLElement;
+    if (from.closest("[role=dialog]")) return;
+    e.preventDefault();
+    if (from.closest("input,textarea,select")) sideRef.current?.focus({ preventScroll: true });
+    else void leave(closeSide);
+  };
+  // previous and next walk the entries in the order the person came from: the board column by column
+  const listOrder = (
+    tree.layout === "list"
+      ? tree.listRows.map((r) => r.node)
+      : tree.layout === "board"
+        ? boardColumns(tree.tasks, tree.turns, tree.showDone).flatMap((c) =>
+            c.cards.map(({ task }) => task),
+          )
+        : tree.tasks
   ).map((n) => n.id);
+  // an entry that is marked done leaves the list, but not its place between the other two
+  const [lastOrder, setLastOrder] = useState<string[]>([]);
+  const inList = !!sideId && listOrder.includes(sideId);
+  if (inList && listOrder.join() !== lastOrder.join()) setLastOrder(listOrder);
+  const order = inList
+    ? listOrder
+    : lastOrder.filter((id) => id === sideId || listOrder.includes(id));
 
   // A task's run (project_runs.py): start it, approve a batch of the open tasks; the tree keeps
   // the page current while a run is in progress.
@@ -580,6 +610,9 @@ export function ProjectPage({
           aria-label={t("project.detail")}
           tabIndex={-1}
           ref={sideRef}
+          // in the desktop overlay Esc hides the overlay unless what has the focus asks for it
+          // first (desktop/client.ts)
+          data-esc-first="focus"
           onKeyDown={escape}
         >
           <EntryHead
@@ -587,8 +620,8 @@ export function ProjectPage({
             nodes={nodes}
             akte={projectName(current!, t)}
             order={order}
-            onBack={closeSide}
-            onOpen={setNodeId}
+            onBack={() => void leave(closeSide)}
+            onOpen={(id) => void leave(() => setNodeId(id))}
           />
           {notices}
           <NodeDetail
@@ -650,6 +683,7 @@ export function ProjectPage({
               bump();
             }}
             onError={fail}
+            onTyped={onTyped}
           />
         </aside>
       )}

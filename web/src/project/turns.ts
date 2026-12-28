@@ -33,6 +33,43 @@ export function turnOf(task: ProjectNode, known: CaseTurns | null): TaskTurn {
   return { turn, waits_for: null };
 }
 
+/** The tasks that wait for the person's click or answer, whatever their status says. */
+export function askedTasks(known: CaseTurns | null): Set<string> {
+  return new Set(
+    Object.entries(known?.turns ?? {})
+      .filter(([, told]) => told.turn === "click" || told.turn === "answer")
+      .map(([id]) => id),
+  );
+}
+
+export type Column = "you" | "running" | "resting" | "done";
+
+const COLUMN_OF: Record<Turn, Column> = {
+  click: "you",
+  answer: "you",
+  stuck: "you",
+  look: "you",
+  running: "running",
+  idle: "resting",
+  done: "done",
+};
+
+/** The order in the person's column: what a click releases first, what is only to be read last. */
+const URGENCY: readonly Turn[] = ["click", "answer", "stuck", "look"];
+
+/** The columns of the board with their cards, both in the order they are shown. */
+export function boardColumns(tasks: ProjectNode[], turns: CaseTurns | null, showDone: boolean) {
+  const cards = tasks.map((task) => ({ task, ...turnOf(task, turns) }));
+  const names: Column[] = ["you", "running", "resting"];
+  if (showDone) names.push("done");
+  return names.map((name) => ({
+    name,
+    cards: cards
+      .filter((c) => COLUMN_OF[c.turn] === name)
+      .sort((a, b) => URGENCY.indexOf(a.turn) - URGENCY.indexOf(b.turn)),
+  }));
+}
+
 /** The built-in view "Waiting for an answer" is the board: its filter only knew unanswered
  *  questions, and so it showed nothing of what waits for the person. */
 export function isForYou(view: ProjectSavedView): boolean {

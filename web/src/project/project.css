@@ -84,7 +84,8 @@
 }
 
 .project-side-path {
-  flex: 1;
+  /* a line of its own when there is no room, never one letter per line */
+  flex: 1 1 10rem;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -94,6 +95,11 @@
 .project-detail-more {
   max-width: 52rem;
   min-width: 0;
+}
+
+/* one long word is no reason to scroll a phone sideways */
+.project-detail h3 {
+  overflow-wrap: anywhere;
 }
 
 /* the entry has the room: the text grows with what is in it instead of a five-line window */
@@ -675,6 +681,10 @@ label + .project-actions {
   gap: 0.3rem 0.5rem;
 }
 
+.project-column:focus {
+  outline: none;
+}
+
 .project-column h3 {
   margin: 0;
 }
@@ -685,29 +695,6 @@ label + .project-actions {
   padding: 0;
   display: grid;
   gap: 0.4rem;
-}
-
-/* A6: the column limits sit in the "View" options */
-.project-wip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1rem;
-  margin: 0.25rem 0 0;
-  padding: 0.4rem 0.5rem;
-  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
-  border-radius: 4px;
-  font-size: 0.8rem;
-}
-
-.project-wip label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-
-.project-wip input {
-  width: 3.6rem;
 }
 
 /* A2: one head row for an Akte: "+ New" · search · "View ▾" */

@@ -1,22 +1,12 @@
+import { useEffect, useRef, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { DueText, LabelChips, PriorityMark } from "./parts";
-import { turnOf, type CaseTurns, type Turn } from "./turns";
+import { boardColumns, type CaseTurns } from "./turns";
 import type { ProjectNode } from "./types";
 
-type Column = "you" | "running" | "resting" | "done";
-
-const COLUMN_OF: Record<Turn, Column> = {
-  click: "you",
-  answer: "you",
-  stuck: "you",
-  look: "you",
-  running: "running",
-  idle: "resting",
-  done: "done",
-};
-
-/** The order in the person's column: what a click releases first, what is only to be read last. */
-const URGENCY: readonly Turn[] = ["click", "answer", "stuck", "look"];
+/** A closed card makes room for the next one, so a second click of the pointer this soon after a
+ *  "Close" would finish a task nobody looked at. */
+const TOO_SOON_MS = 900;
 
 /** The board: by whose turn it is, not by status (lu, 2026-12-28). A card of the person's column
  *  says what is asked and has one button. "Close" finishes a task; every other button opens the
@@ -44,10 +34,30 @@ export function BoardView({
   onWaiting: () => void;
 }) {
   const { t } = useTranslation();
-  const columns: Column[] = ["you", "running", "resting"];
-  if (showDone) columns.push("done");
-  const cards = tasks.map((task) => ({ task, ...turnOf(task, turns) }));
+  const columns = boardColumns(tasks, turns, showDone);
   const elsewhere = turns?.elsewhere ?? 0;
+
+  // a closed card is gone with its button: the focus goes to the card that takes its place, or to
+  // the column, never to the page
+  const board = useRef<HTMLDivElement>(null);
+  const closed = useRef<{ id: string; at: number; next: string | null } | null>(null);
+  useEffect(() => {
+    const last = closed.current;
+    if (!last?.id || document.activeElement !== document.body) return;
+    const cards = [...(board.current?.querySelectorAll<HTMLElement>("[data-node-id]") ?? [])];
+    if (cards.some((el) => el.dataset.nodeId === last.id)) return;
+    last.id = "";
+    const next = cards.find((el) => el.dataset.nodeId === last.next);
+    (next ?? board.current?.querySelector<HTMLElement>(".project-column"))?.focus({
+      preventScroll: true,
+    });
+  }, [tasks, turns]);
+  const close = (task: ProjectNode, next: ProjectNode | undefined, click: MouseEvent) => {
+    const at = click.timeStamp;
+    if (click.detail > 0 && closed.current && at - closed.current.at < TOO_SOON_MS) return;
+    closed.current = { id: task.id, at, next: next?.id ?? null };
+    onClose(task);
+  };
 
   return (
     <div className="project-board-wrap">
@@ -58,24 +68,26 @@ export function BoardView({
           </button>
         </p>
       )}
-      <div className="project-board">
-        {columns.map((column) => {
-          const inColumn = cards.filter((c) => COLUMN_OF[c.turn] === column);
-          if (column === "you")
-            inColumn.sort((a, b) => URGENCY.indexOf(a.turn) - URGENCY.indexOf(b.turn));
+      <div className="project-board" ref={board}>
+        {columns.map(({ name: column, cards }) => {
           const name = t(`project.board.columns.${column}`);
           return (
-            <section key={column} className={`project-column is-${column}`} aria-label={name}>
+            <section
+              key={column}
+              className={`project-column is-${column}`}
+              aria-label={name}
+              tabIndex={-1}
+            >
               <header>
                 <h3>
-                  {name} <span className="project-muted">({inColumn.length})</span>
+                  {name} <span className="project-muted">({cards.length})</span>
                 </h3>
               </header>
-              {inColumn.length === 0 && (
+              {cards.length === 0 && (
                 <p className="project-muted">{t("project.boardEmpty")}</p>
               )}
               <ul>
-                {inColumn.map(({ task, turn, waits_for }) => (
+                {cards.map(({ task, turn, waits_for }, at) => (
                   <li
                     key={task.id}
                     className={`project-card${task.id === selectedId ? " is-selected" : ""}`}
@@ -108,7 +120,11 @@ export function BoardView({
                           type="button"
                           className="project-turn-action"
                           aria-label={`${t(`project.board.actions.${turn}`)}: ${task.ref}`}
-                          onClick={() => (turn === "look" ? onClose(task) : onOpen(task.id))}
+                          onClick={(e) =>
+                            turn === "look"
+                              ? close(task, (cards[at + 1] ?? cards[at - 1])?.task, e)
+                              : onOpen(task.id)
+                          }
                         >
                           {t(`project.board.actions.${turn}`)}
                         </button>

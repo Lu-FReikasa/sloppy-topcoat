@@ -106,6 +106,7 @@ export function ProjectView({
     hasReplaced,
     showDone,
     setShowDone,
+    hiddenDone,
     pendingSets,
     filter,
     sort,
@@ -595,9 +596,28 @@ export function ProjectView({
               {t("project.showReplaced")}
             </label>
           )}
+          {(layout === "list" || layout === "table" || layout === "board") &&
+            hiddenDone > 0 &&
+            (filter || (layout === "list" ? listRows : tasks).length === 0) && (
+              <p className="project-bar">
+                <span className="project-muted">
+                  {t("project.hiddenDone", { count: hiddenDone })}
+                </span>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    // the line goes away with its button
+                    e.currentTarget.closest<HTMLElement>(".project-tree")?.focus({ preventScroll: true });
+                    setShowDone(true);
+                  }}
+                >
+                  {t("project.showDone")}
+                </button>
+              </p>
+            )}
           {layout === "list" &&
             (listRows.length === 0 ? (
-              <p className="project-muted">{t("project.noNodes")}</p>
+              hiddenDone === 0 && <p className="project-muted">{t("project.noNodes")}</p>
             ) : (
               <ListView
                 rows={listRows}

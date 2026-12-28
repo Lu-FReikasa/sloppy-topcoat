@@ -152,6 +152,61 @@ describe("the open node as a side panel (#179)", () => {
     expect(screen.queryByRole("complementary", { name: "Details" })).toBeNull();
   });
 
+  const openPlan = async (nodes = [node({ id: "t1", title: "Plan", number: "1" }), node({ id: "t2", title: "Check", number: "2" })]) => {
+    const api = fakeApi({ project: project(), nodes });
+    const page = render(<ProjectPage api={api as unknown as ApiClient} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Topcoat/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Plan/ }));
+    return { api, page, side: await screen.findByRole("complementary", { name: "Details" }) };
+  };
+
+  it("asks before it drops what was typed, whichever way the entry is left", async () => {
+    const { side } = await openPlan();
+    const title = () => within(side).getByLabelText("Title") as HTMLInputElement;
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
+    fireEvent.change(title(), { target: { value: "Plan the move" } });
+    const ways = [
+      () => fireEvent.click(within(side).getByRole("button", { name: "‹ Topcoat" })),
+      () => fireEvent.click(within(side).getByRole("button", { name: "Next entry" })),
+      () => fireEvent.keyDown(side, { key: "Escape" }),
+    ];
+    for (const [i, go] of ways.entries()) {
+      go();
+      await waitFor(() => expect(ask).toHaveBeenCalledTimes(i + 1));
+      expect(title().value).toBe("Plan the move");
+    }
+    ask.mockReturnValue(true);
+    fireEvent.click(within(side).getByRole("button", { name: "Next entry" }));
+    await waitFor(() => expect(title().value).toBe("Check"));
+    // nothing typed there: no question
+    ask.mockClear();
+    fireEvent.click(within(side).getByRole("button", { name: "‹ Topcoat" }));
+    await waitFor(() => expect(screen.queryByRole("complementary", { name: "Details" })).toBeNull());
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it("takes Escape in a field to the entry first, and before the desktop overlay does", async () => {
+    const { side } = await openPlan();
+    const title = within(side).getByLabelText("Title");
+    title.focus();
+    fireEvent.keyDown(title, { key: "Escape" });
+    expect(document.activeElement).toBe(side);
+    expect(side.getAttribute("data-esc-first")).toBe("focus");
+  });
+
+  it("keeps the way to the next entry when this one is marked done", async () => {
+    const plan = node({ id: "t1", title: "Plan", number: "1" });
+    const check = node({ id: "t2", title: "Check", number: "2" });
+    const { api, side } = await openPlan([plan, check]);
+    api.projectProject.mockResolvedValue({
+      project: project(), nodes: [{ ...plan, status: "done", revision: 2 }, check],
+    });
+    fireEvent.click(within(side).getByRole("button", { name: "Mark done" }));
+    await waitFor(() => expect((within(side).getByLabelText("Status") as HTMLSelectElement).value).toBe("done"));
+    fireEvent.click(within(side).getByRole("button", { name: "Next entry" }));
+    expect(await within(side).findByRole("heading", { name: /Check/ })).toBeTruthy();
+  });
+
   it("gives the focus to the tree when the open node goes to the trash", async () => {
     const task = node({ id: "t1", title: "Plan", number: "1" });
     const api = fakeApi({ project: project(), nodes: [task] });

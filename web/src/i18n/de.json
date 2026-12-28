@@ -2876,7 +2876,7 @@
     "notAssigned": "Nicht zugeordnet",
     "pageSettings": "Einstellungen",
     "planningSwitch": "Planung",
-    "planningSwitchHelp": "Zeigt Kalender, Gantt, Vorlagen, Erinnerungen, Schätzungen, Beginn und Ende sowie Spaltenlimits. Ausgeschaltet bleibt alles Eingetragene gespeichert, und schon gesetzte Erinnerungen kommen weiter an.",
+    "planningSwitchHelp": "Zeigt Kalender, Gantt, Vorlagen, Erinnerungen, Schätzungen sowie Beginn und Ende. Ausgeschaltet bleibt alles Eingetragene gespeichert, und schon gesetzte Erinnerungen kommen weiter an.",
     "dueFold": "Fälligkeit und Priorität",
     "title": "Akten",
     "loading": "Ablagen und Akten werden geladen …",
@@ -3090,8 +3090,6 @@
       "elsewhere": "{{count}} weitere Sachen in dieser Akte warten auf dich"
     },
     "boardEmpty": "Keine Aufgaben",
-    "moveToColumn": "{{ref}} verschieben nach",
-    "moveCard": "Verschieben",
     "complete": "Als erledigt markieren",
     "runNode": "Starten",
     "runBatch": "Batch freigeben",
@@ -3248,6 +3246,8 @@
     "replaced": "ersetzt",
     "showReplaced": "Ersetzte Berichte zeigen",
     "showDone": "Erledigtes anzeigen",
+    "hiddenDone_one": "{{count}} erledigter Eintrag ist nicht zu sehen.",
+    "hiddenDone": "{{count}} erledigte Einträge sind nicht zu sehen.",
     "changeSetsEmpty": "Keine Änderungssätze.",
     "changeSetHint": "Der Agent hat diese Änderungen vorbereitet. Noch ist nichts passiert: Nimm den Haken weg, was du nicht willst, und wende den Rest mit einem Klick an.",
     "applySelected": "Angehakte anwenden",
@@ -3420,7 +3420,8 @@
     "side": {
       "back": "‹ {{name}}",
       "previous": "Vorheriger Eintrag",
-      "next": "Nächster Eintrag"
+      "next": "Nächster Eintrag",
+      "confirmLeave": "Du hast hier etwas getippt, das nicht gespeichert ist. Den Eintrag ohne es verlassen?"
     },
     "run": {
       "legend": "Ausführung",

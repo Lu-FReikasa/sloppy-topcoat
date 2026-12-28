@@ -1392,13 +1392,44 @@ async def test_each_task_says_whose_turn_it_is(client: TestClient, store: Projec
         t: told[str(n.id)]
         for t, n in [
             ("idle", idle), ("look", look_at), ("stuck", stuck), ("running", running),
-            ("done", done), ("waits", waits), ("asked", asked),
+            ("done", done), ("waits", waits), ("asked", asked), ("released", released),
         ]
     } == {
         "idle": "idle", "look": "look", "stuck": "stuck", "running": "running",
-        "done": "done", "waits": "idle", "asked": "answer",
+        "done": "done", "waits": "idle", "asked": "answer", "released": "click",
     }  # fmt: skip
     assert r.json()["turns"][str(waits.id)]["waits_for"] == idle.number
-    assert r.json()["elsewhere"] >= 1
+    assert r.json()["elsewhere"] == 1  # the order for the whole Akte
     _, member = make_user(TEST_DB_URL, f"m{uuid.uuid4().hex[:6]}")
     assert turns_of(client, project, member).status_code == 404
+
+
+async def test_a_fix_that_waits_its_turn_runs_and_one_that_passed_waits_for_the_click(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    issue = await _issue(client)
+    (tmp_path / "request").mkdir()
+    service = _service(client, FakeTools(), spool=tmp_path)
+    fix = await service.create(DEV_ADMIN_ID, issue.id, None, "x", GOOD["edits"], GOOD["files"])
+    monkeypatch.setattr(client.app.state, "fixes", service)
+    monkeypatch.setattr(issue_fixes.build_info, "BUILD", "643dde6-overlay")
+
+    def turn() -> str:
+        return str(
+            turns_of(client, SimpleNamespace(id=issue.project_id)).json()["turns"][str(issue.id)][
+                "turn"
+            ]
+        )
+
+    for state in ("waiting", "queued", "applying", "testing"):
+        async with client.app.state.sessionmaker() as db:
+            row = await db.get(IssueFix, fix.id)
+            row.state = state
+            await db.commit()
+        assert turn() == "running", state
+    async with client.app.state.sessionmaker() as db:
+        (await db.get(IssueFix, fix.id)).state = "draft"
+        await db.commit()
+    await service.apply(ADMIN, fix.id)
+    await asyncio.gather(*service._tasks)
+    assert turn() == "click"

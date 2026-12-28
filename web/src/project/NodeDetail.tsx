@@ -1,5 +1,5 @@
 import { MessageBlock } from "./MessageBlock";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { Markdown } from "../chat/Markdown";
@@ -79,6 +79,7 @@ export function NodeDetail({
   onChanged,
   onRestored,
   onError,
+  onTyped,
 }: {
   api: ApiClient;
   node: ProjectNode;
@@ -99,6 +100,8 @@ export function NodeDetail({
   onTrash: () => void;
   onChanged: () => void;
   onRestored: () => void;
+  /** Whether the entry holds something typed that is not saved. */
+  onTyped: (unsaved: boolean) => void;
   onError: (err: unknown) => void;
 }) {
   const { t } = useTranslation();
@@ -113,6 +116,14 @@ export function NodeDetail({
     setAnswered(node.answer);
     if (answer.trim() === node.answer) setAnswer("");
   }
+  const unsaved =
+    answer.trim() !== "" ||
+    draft.parent !== (node.parent_id ?? "") ||
+    Object.keys(patchOf(draft, node, zone)).length > 0;
+  useEffect(() => {
+    onTyped(unsaved);
+    return () => onTyped(false);
+  }, [onTyped, unsaved]);
   const movable = nodes.filter((n) => n.kind !== "report" && n.id !== node.id);
   const isTask = node.kind === "task";
   // the task whose iterations this node shows: itself, or the task a result belongs to

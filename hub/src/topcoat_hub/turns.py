@@ -16,8 +16,8 @@ from topcoat_hub.models import IssueFix, ProjectNode, ProjectRelation
 from topcoat_hub.overview import Waiting
 from topcoat_hub.project_base import owned
 
-# a fix in one of these states is being worked on by a machine
-_FIX_RUNS = ("applying", "testing", "queued")
+# a fix in one of these states is being worked on by a machine, or has its click and waits in line
+_FIX_RUNS = ("applying", "testing", "queued", "waiting")
 _FINISHED = ("done", "dropped")
 # the card of what waits -> what the person has to do
 _ANSWERS = ("question",)

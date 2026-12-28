@@ -107,7 +107,7 @@ There is no separate schema file: the hub clamps what comes in to this shape (`s
 `hub/src/topcoat_hub/ui/prefs.py`).
 
 `planning` (false by default) shows the planning functions of the Akten page: calendar, Gantt, templates,
-reminders, estimates, start dates and column limits. The person switches it on the page under *Settings*. Off
+reminders, estimates and start dates. The person switches it on the page under *Settings*. Off
 only hides them; what is stored stays.
 
 ## 4. Look

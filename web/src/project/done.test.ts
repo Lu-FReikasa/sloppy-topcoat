@@ -35,6 +35,17 @@ describe("withoutDone", () => {
   });
 });
 
+describe("withoutDone with what waits for the person", () => {
+  it("keeps a finished task the hub says waits for a click, and what it stands under", () => {
+    const nodes = [
+      node({ id: "a", status: "done" }),
+      node({ id: "b", status: "done", parent_id: "a" }),
+      node({ id: "c", status: "done" }),
+    ];
+    expect(ids(withoutDone(nodes, new Set(["b"])))).toEqual(["a", "b"]);
+  });
+});
+
 describe("filterNamesDone", () => {
   it("knows a filter that asks about the status", () => {
     expect(filterNamesDone("status = done")).toBe(true);

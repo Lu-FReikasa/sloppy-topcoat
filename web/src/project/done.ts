@@ -34,8 +34,12 @@ const unfinished = (n: ProjectNode) =>
   n.message?.state === "awaiting_click";
 
 /** The nodes without the finished tasks and what hangs under them (results, answers). A finished
- *  task with something unfinished below it stays, so nothing open disappears with it. */
-export function withoutDone(nodes: ProjectNode[]): ProjectNode[] {
+ *  task with something unfinished below it stays, so nothing open disappears with it; so does one
+ *  in `asked`, the tasks the hub says wait for the person. */
+export function withoutDone(
+  nodes: ProjectNode[],
+  asked: ReadonlySet<string> = new Set(),
+): ProjectNode[] {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const above = (n: ProjectNode): ProjectNode[] => {
     const out: ProjectNode[] = [];
@@ -49,8 +53,8 @@ export function withoutDone(nodes: ProjectNode[]): ProjectNode[] {
       out.push(at);
     }
   };
-  const needed = new Set<string>();
-  for (const n of nodes) if (unfinished(n)) for (const up of above(n)) needed.add(up.id);
+  const needed = new Set<string>(asked);
+  for (const n of nodes) if (unfinished(n) || asked.has(n.id)) for (const up of above(n)) needed.add(up.id);
   const gone = new Set(nodes.filter((n) => finished(n) && !needed.has(n.id)).map((n) => n.id));
   return nodes.filter(
     (n) => !gone.has(n.id) && (unfinished(n) || !above(n).some((up) => gone.has(up.id))),

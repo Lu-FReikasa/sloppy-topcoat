@@ -298,6 +298,35 @@ describe("ProjectPage views", () => {
   });
 });
 
+describe("finished work", () => {
+  const DONE = node({ id: "d1", title: "Old invoice", number: "9", status: "done" });
+
+  it("says that something is hidden instead of that there is nothing, and shows it on a click", async () => {
+    const api = fakeApi({ project: project(), nodes: [DONE] });
+    await open(api);
+    expect(screen.queryByText("Old invoice")).toBeNull();
+    expect(screen.queryByText(/Nothing here yet/)).toBeNull();
+    expect(screen.getByText("1 finished entry is not shown.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show done" }));
+    expect(screen.getByText("Old invoice")).toBeTruthy();
+  });
+
+  it("stays on the board while it waits for a click, and is asked about again when the inbox moves", async () => {
+    const api = fakeApi({ project: project(), nodes: [DONE] });
+    api.projectTurns.mockResolvedValue({ turns: { d1: { turn: "click", waits_for: null } }, elsewhere: 0 });
+    const page = (tick: number) => <ProjectPage api={api as unknown as ApiClient} project="p1" inboxTick={tick} />;
+    const { rerender } = render(page(0));
+    fireEvent.click(await screen.findByRole("button", { name: "Board" }));
+    expect(await screen.findByRole("button", { name: /^To the approval/ })).toBeTruthy();
+    const before = api.projectTurns.mock.calls.length;
+    api.projectTurns.mockRejectedValue(new ApiError(503, "away", "away"));
+    rerender(page(1));
+    await waitFor(() => expect(api.projectTurns.mock.calls.length).toBe(before + 1));
+    // an answer that fails moves no card
+    expect(screen.getByRole("button", { name: /^To the approval/ })).toBeTruthy();
+  });
+});
+
 describe("the board", () => {
   const show = (tasks: ReturnType<typeof node>[], over: Partial<Parameters<typeof BoardView>[0]> = {}) => {
     const props = {
@@ -337,6 +366,19 @@ describe("the board", () => {
     expect(column("Running").getByText("At work")).toBeTruthy();
     expect(column("Resting").getByText("waits for 3")).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Done" })).toBeNull();
+  });
+
+  it("closes one card per click, also when the next one slides under a double click", () => {
+    const review = [1, 2].map((i) =>
+      node({ id: `r${i}`, title: `Result ${i}`, number: `${i}`, ref: `Topcoat ${i}`, status: "in_review" }),
+    );
+    const props = show(review);
+    fireEvent.click(screen.getByRole("button", { name: "Close: Topcoat 1" }), { detail: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "Close: Topcoat 2" }), { detail: 1 });
+    expect(props.onClose).toHaveBeenCalledTimes(1);
+    // the keyboard has no such slip
+    fireEvent.click(screen.getByRole("button", { name: "Close: Topcoat 2" }), { detail: 0 });
+    expect(props.onClose).toHaveBeenCalledTimes(2);
   });
 
   it("closes a finished piece of work from its card and opens everything else", () => {
