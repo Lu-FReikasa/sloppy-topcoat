@@ -4,13 +4,13 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -104,9 +104,8 @@ func TestDockerRunnerAsksForASealedContainer(t *testing.T) {
 		host["MemorySwap"] != host["Memory"] || host["NanoCpus"].(float64) != 1.5e9 {
 		t.Fatalf("container: %v", c)
 	}
-	if dns, search := toStrings(host["Dns"]), toStrings(host["DnsSearch"]); !slices.Equal(dns, []string{"127.0.0.1"}) ||
-		!slices.Equal(search, []string{"."}) {
-		t.Fatalf("resolver: %v, search %v", dns, search)
+	if got := fmt.Sprint(host["Dns"], host["DnsSearch"]); got != "[127.0.0.1] [.]" {
+		t.Fatalf("resolver and search domain: %s", got)
 	}
 	if caps := host["CapDrop"].([]any); len(caps) != 1 || caps[0] != "ALL" {
 		t.Fatalf("capabilities: %v", caps)
