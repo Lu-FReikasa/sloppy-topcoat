@@ -15,6 +15,8 @@ interface BoundaryProps {
 /** One page that fails must not take the whole workspace down with it. */
 class Boundary extends Component<BoundaryProps, { error: Error | null }> {
   state = { error: null as Error | null };
+  /** clicks on retry that drew this window's page again */
+  retries = 0;
 
   static getDerivedStateFromError(error: Error) {
     return { error };
@@ -25,10 +27,19 @@ class Boundary extends Component<BoundaryProps, { error: Error | null }> {
   }
 
   /** A page whose chunk could not be fetched after a hub update stays missing: reload the GUI
-   *  (the desktop state is on the hub). Other failures draw the page again. */
+   *  (the desktop state is on the hub). Other failures draw the page again once; a window that
+   *  fails a second time reloads the GUI too, which may be older than the hub. */
   retry() {
-    if (this.state.error instanceof PageLoadError) reloadGui();
-    else this.setState({ error: null });
+    if (this.state.error instanceof PageLoadError) {
+      reloadGui();
+      return;
+    }
+    this.retries++;
+    if (this.retries > 1) {
+      reloadGui();
+      return;
+    }
+    this.setState({ error: null });
   }
 
   render() {
