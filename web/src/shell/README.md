@@ -17,7 +17,8 @@ only what is drawn outside that root is out of a theme's reach. Where each part 
   issue's tries and self-tests (`project/IssueScopeCards.tsx`).
   Prepared changes (`ChangeSetCard`, `SingleChanges`) and the form that deletes for good
   (`project/PurgeForm.tsx`) stand in it too, and so does a request, proposal or order of an application that waits
-  for a click (`project/MessageCards.tsx`), with its message.
+  for a click (`project/MessageCards.tsx`), with its message, and a fix with its roll-out: the row in an
+  issue's history (`project/FixHistoryRow.tsx`) and the card on Home (`home/FixCard.tsx`).
   In all of them a character that turns the reading direction is written as its number, `[U+202E]`
   (`directionMarks.ts`). A card that is drawn outside the surface takes the same ref, `showDirections`,
   with a row in `directionCards.test.tsx`; a question asked with `askConfirm` is written that way too.
