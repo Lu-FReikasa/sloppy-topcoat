@@ -43,7 +43,7 @@ def _forget() -> None:
 def test_secrets_by_shape_are_removed(text: str) -> None:
     out = prompt_filter.mask_text(text)
     assert PASS not in out and KEY not in out and "hunter" not in out
-    assert "[REDACTED" in out
+    assert prompt_filter.HIDDEN in out
 
 
 @pytest.mark.parametrize(
@@ -143,7 +143,7 @@ def test_the_hubs_own_credentials_are_known(tmp_path: Path) -> None:
         )
     )
     out = prompt_filter.mask_text("dev-token-value db-pass-value oidc-secret-value", shapes=False)
-    assert out == "[REDACTED] [REDACTED] [REDACTED]"
+    assert out == " ".join([prompt_filter.HIDDEN] * 3)
 
 
 async def test_the_gateway_masks_before_a_request_leaves() -> None:
@@ -158,3 +158,17 @@ async def test_the_gateway_masks_before_a_request_leaves() -> None:
     await Gateway.forward(fake, "m", "POST", "/v1/chat/completions", payload)
     assert PASS not in json.dumps(seen[0])
     assert PASS in json.dumps(payload)
+
+
+def test_a_marker_already_in_a_file_stays_as_it_is() -> None:
+    text = f'return "[REDACTED]"  # [REDACTED:password]\npassword: {PASS}'
+    out = prompt_filter.mask_text(text)
+    assert out.startswith('return "[REDACTED]"  # [REDACTED:password]')
+    assert PASS not in out
+
+
+def test_a_change_that_carries_the_placeholder_is_recognised() -> None:
+    shown = prompt_filter.mask_text(f"DB_PASSWORD={PASS}")
+    assert prompt_filter.holds_hidden({"repo": "r", "content": "a\n" + shown})
+    assert prompt_filter.holds_hidden({"edits": [{"old": shown}]})
+    assert not prompt_filter.holds_hidden({"content": 'x = "[REDACTED]"'})

@@ -33,6 +33,7 @@ from topcoat_hub import (
     memory_filter,
     node_actions,
     place_proposals,
+    prompt_filter,
     screen_look,
     screen_reads,
     search_gate,
@@ -113,6 +114,14 @@ def _strings(value: Any) -> list[str]:
     if isinstance(value, list):
         return [t for v in value for t in _strings(v)]
     return []
+
+
+# the model saw a placeholder where the file holds a secret (prompt_filter); written back, the
+# placeholder would replace the real value
+HIDDEN_VALUE = (
+    f"the change holds {prompt_filter.HIDDEN}, which stands for a value hidden from you and is not "
+    "the file's text: change other lines with repo.edit, with old text that does not include it"
+)
 
 
 class ToolError(Exception):
@@ -660,6 +669,8 @@ class ToolService:
 
         if (other := work_repo.refusal(capability, tool_input)) is not None:
             raise await refuse(403, "other_repo", other)
+        if capability in WORKSHOP_EDITS and prompt_filter.holds_hidden(tool_input):
+            raise await refuse(422, "hidden_value", HIDDEN_VALUE)
         if not granted(caller, grants, capability):
             # not even "it exists here": a user without a grant learns nothing about the node
             raise await refuse(403, "not_granted", f"you may not use {capability} on this node")
@@ -942,6 +953,8 @@ class ToolService:
 
         if (other := work_repo.refusal(capability, tool_input)) is not None:
             raise await refuse(403, "other_repo", other)
+        if capability in WORKSHOP_EDITS and prompt_filter.holds_hidden(tool_input):
+            raise await refuse(422, "hidden_value", HIDDEN_VALUE)
         if caller.via != "gui" or not (caller.admin or capability in grants):
             raise await refuse(403, "not_granted", f"you may not run {capability} on this node")
         if EXECUTE not in config.get("allowed_actions", []):

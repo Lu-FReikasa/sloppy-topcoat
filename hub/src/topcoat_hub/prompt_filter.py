@@ -20,7 +20,11 @@ from urllib.parse import quote, unquote, urlsplit
 
 from topcoat_hub import memory_filter
 
-REDACTED = memory_filter.REDACTED
+# what stands where a secret was. Its own words, not the memory filter's "[REDACTED]", which also
+# stands in real files: a write that carries this one would put it into the code (:func:`holds_hidden`)
+HIDDEN = "«hidden" + "-secret»"
+# the memory filter writes its own marker; set the ones a text already had aside while it works
+_KEPT = "\x00kept-marker\x00"
 _MIN_KNOWN = 8  # shorter values would blank out ordinary words
 
 _known: set[str] = set()
@@ -62,7 +66,7 @@ def _without_known(text: str) -> str:
         return text
     if _known_re is None:
         _known_re = re.compile("|".join(map(re.escape, sorted(_known, key=len, reverse=True))))
-    return _known_re.sub(REDACTED, text)
+    return _known_re.sub(HIDDEN, text)
 
 
 # names that only describe a secret: "password_file", "token_type", "max_tokens"
@@ -118,7 +122,9 @@ def _is_value(name: str, raw: str) -> bool:
     # the opening of a string in code (``f"Bearer {token}"``), not a value of its own
     if re.match(r"[rbuf]{1,2}[\"']", value) or value.lower() in _TYPE_WORDS:
         return False
-    if len(value) < 4 or value.startswith(("[REDACTED", "«masked:", "/", "http://", "https://")):
+    if len(value) < 4 or value.startswith(
+        ("[REDACTED", "«masked:", "«hidden", "/", "http://", "https://")
+    ):
         return False
     if value.lower() in memory_filter._NOT_A_VALUE or memory_filter._PLACEHOLDER.fullmatch(value):
         return False
@@ -182,10 +188,25 @@ def _by_shape(text: str) -> str:
     return text
 
 
+def holds_hidden(tool_input: Any) -> bool:
+    """Whether a text in a tool call carries the placeholder of a hidden secret."""
+    if isinstance(tool_input, str):
+        return HIDDEN in tool_input
+    if isinstance(tool_input, dict):
+        return any(holds_hidden(v) for v in tool_input.values())
+    if isinstance(tool_input, list):
+        return any(holds_hidden(v) for v in tool_input)
+    return False
+
+
 def mask_text(text: str, shapes: bool = True) -> str:
     """``text`` as a model may see it. ``shapes=False`` removes only the known secrets."""
     text = _without_known(text)
-    return _by_shape(text) if shapes else text
+    if not shapes:
+        return text
+    masked = _by_shape(text.replace("[REDACTED", _KEPT))
+    masked = memory_filter._MARKER.sub(HIDDEN, masked)
+    return masked.replace(_KEPT, "[REDACTED")
 
 
 def mask_payload(payload: dict[str, Any], shapes: bool = True) -> dict[str, Any]:
