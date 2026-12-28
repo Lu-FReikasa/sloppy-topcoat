@@ -11,8 +11,13 @@ const serve = (body: string, ok = true) =>
 
 describe("NewBuildNotice", () => {
   let script: HTMLScriptElement;
+  let now = 0;
+  /** the first moment, in which a click does not count, is over */
+  const settle = () => (now += 1000);
 
   beforeEach(() => {
+    now = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
     script = document.createElement("script");
     script.type = "module";
     script.setAttribute("src", "/assets/index-old.js");
@@ -22,6 +27,7 @@ describe("NewBuildNotice", () => {
     cleanup();
     script.remove();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
     vi.mocked(reloadGui).mockReset();
   });
 
@@ -30,8 +36,26 @@ describe("NewBuildNotice", () => {
     render(<NewBuildNotice tick={0} />);
     const button = await screen.findByRole("button", { name: "Neu laden" });
     expect(reloadGui).not.toHaveBeenCalled();
+    settle();
     fireEvent.click(button);
     expect(reloadGui).toHaveBeenCalledOnce();
+  });
+
+  it("ignores a click that was already on its way to the button under it", async () => {
+    serve(page("/assets/index-new.js"));
+    render(<NewBuildNotice tick={0} />);
+    const button = await screen.findByRole("button", { name: "Neu laden" });
+    fireEvent.click(button);
+    fireEvent.click(screen.getByRole("button", { name: "Später" }));
+    expect(reloadGui).not.toHaveBeenCalled();
+    expect(screen.queryByRole("status")).not.toBeNull();
+  });
+
+  it("leaves the focus where someone is writing", async () => {
+    serve(page("/assets/index-new.js"));
+    render(<NewBuildNotice tick={0} />);
+    // false: the browser's own answer to the press, moving the focus, does not happen
+    expect(fireEvent.mouseDown(await screen.findByRole("button", { name: "Später" }))).toBe(false);
   });
 
   it.each([
@@ -58,7 +82,9 @@ describe("NewBuildNotice", () => {
   it("goes away on 'Later' and comes back only for the next build", async () => {
     serve(page("/assets/index-new.js"));
     const view = render(<NewBuildNotice tick={0} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Später" }));
+    const later = await screen.findByRole("button", { name: "Später" });
+    settle();
+    fireEvent.click(later);
     expect(screen.queryByRole("status")).toBeNull();
     expect(reloadGui).not.toHaveBeenCalled();
 
