@@ -1833,6 +1833,8 @@ def unimported_web_files(files: Mapping[str, str], new: set[str] | frozenset[str
     for path in sorted(new):
         if not path.startswith("web/src/") or not path.endswith(_WEB_CODE):
             continue
+        if is_test_file(path):
+            continue  # nothing imports a test: vitest finds it by its name
         stem = path.rsplit("/", 1)[-1].rsplit(".", 1)[0]
         imported = re.compile(
             r"""(?:from|import)\s*\(?\s*["'][^"']*/"""

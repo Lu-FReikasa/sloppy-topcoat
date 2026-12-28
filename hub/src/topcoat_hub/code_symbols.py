@@ -153,7 +153,7 @@ def _python_lines(text: str) -> list[Symbol]:
 
 # --- TS / TSX / JS --------------------------------------------------------------------------------
 
-_TS_DECL = re.compile(
+TS_DECL = re.compile(
     r"^(\s*)(?:export\s+)?(?:default\s+)?(?:declare\s+)?(?:abstract\s+)?(?:async\s+)?"
     r"(function\*?|class|interface|type|enum|const|let|var)\s+(\w+)"
 )
@@ -226,7 +226,7 @@ def _ts(text: str) -> list[Symbol]:
     out: list[Symbol] = []
     owners: list[tuple[int, int, str]] = []  # (start, end, name) of classes and components
     for i, line in enumerate(lines):
-        m = _TS_DECL.match(line)
+        m = TS_DECL.match(line)
         if not m:
             continue
         indent, word, name = len(m.group(1)), m.group(2), m.group(3)
