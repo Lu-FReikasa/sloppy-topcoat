@@ -96,6 +96,13 @@
   min-width: 0;
 }
 
+/* the entry has the room: the text grows with what is in it instead of a five-line window */
+.project-side .project-bodyfield textarea {
+  field-sizing: content;
+  min-height: 8rem;
+  max-height: 70vh;
+}
+
 @container project (min-width: 75rem) {
   .project-side .project-detail {
     display: grid;
