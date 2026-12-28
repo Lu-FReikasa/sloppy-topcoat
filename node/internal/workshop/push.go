@@ -6,10 +6,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/url"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 
 	"topcoat/node/internal/providers/capability"
+	"topcoat/node/internal/tools"
 )
 
 const maxMessageBytes = 2000
@@ -19,14 +21,29 @@ func diffHash(diff string) string {
 	return hex.EncodeToString(h[:])
 }
 
+// noTextDiff is how git prints a changed file whose lines it does not show.
+var noTextDiff = regexp.MustCompile(`(?m)^Binary files .* differ$`)
+
 // secretsIn counts the values in the staged change that look like secrets, as repo.diff shows them.
-// diff is the whole change that git printed; one that git's output limit cut is refused.
+// diff is the whole change that git printed; one that git's output limit cut is refused. Every
+// changed file is read as text, also one that git prints without its lines.
 func (w *Workshop) secretsIn(ctx context.Context, dir, diff string) (int, error) {
+	if noTextDiff.MatchString(diff) {
+		var err error
+		diff, err = w.git(ctx, dir, nil, "", "diff", "--cached", "--text", "--irreversible-delete", "--no-color", "--no-ext-diff", "--no-textconv", "HEAD")
+		if err != nil {
+			return 0, err
+		}
+	}
 	if len(diff) >= gitOutputLimit {
 		return 0, inputErr("the change is larger than %d MB, too large to be checked: make it smaller", gitOutputLimit>>20)
 	}
 	_, n, err := w.maskDiff(ctx, dir, diff)
-	return n, err
+	if err != nil || n > 0 || !strings.Contains(diff, "\x00") {
+		return n, err
+	}
+	_, n = tools.Mask(strings.ReplaceAll(diff, "\x00", "")) // text with two bytes for a character
+	return n, nil
 }
 
 // capPush is the one step that leaves the workshop (D52). The hub runs it only for a proposal the
