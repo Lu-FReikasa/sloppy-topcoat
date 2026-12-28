@@ -13,27 +13,33 @@ import (
 // the first line of a key), so the text around the part is looked at too.
 
 const (
-	// partBefore and partAfter are how much of a file is looked at around a part of it. The largest
-	// private keys in use have about 13 KiB.
+	// partBefore and partAfter are how much of a file is looked at around a part of it. Most private
+	// keys are smaller; where the text before the part is all body of a key, it is up to keyBefore.
 	partBefore = 32 << 10
 	partAfter  = 4 << 10
+	keyBefore  = 1 << 20
 	// linesBefore is how many lines before a line can belong to it.
 	linesBefore = 20
 	lineBefore  = 4 << 10 // looked at of each, its end
-	// maxKeyLines ends a private key that has no last line.
+	// maxKeyLines ends a private key that has no last line. Lines that look like its body do not count.
 	maxKeyLines = 400
 )
 
 // readAround returns the text of a file around the part from start to end. It begins at a line, if
 // there is one in reach.
 func readAround(f io.ReaderAt, start, end int64) (before, after []byte) {
-	if from := max(0, start-partBefore); from < start {
+	for reach := int64(partBefore); start > 0; reach *= 2 {
+		from := max(0, start-reach)
 		before = make([]byte, start-from)
 		n, _ := f.ReadAt(before, from)
 		before = before[:n]
+		if from > 0 && reach < keyBefore && allKeyBody(before[min(lineBefore, n):]) {
+			continue // the first line of the key stands further up
+		}
 		if i := bytes.IndexByte(before, '\n'); from > 0 && i >= 0 {
 			before = before[i+1:]
 		}
+		break
 	}
 	after = make([]byte, partAfter)
 	n, _ := f.ReadAt(after, end)
@@ -42,6 +48,23 @@ func readAround(f io.ReaderAt, start, end int64) (before, after []byte) {
 		after = after[:i]
 	}
 	return before, after
+}
+
+// keyBody is a line of the body of a key.
+var keyBody = regexp.MustCompile(`^\s*[A-Za-z0-9+/=]{40,}\s*$`)
+
+// allKeyBody says that the whole lines in text are all body of a key.
+func allKeyBody(text []byte) bool {
+	lines := bytes.Split(text, []byte("\n"))
+	if len(lines) < 3 {
+		return false
+	}
+	for _, l := range lines[1 : len(lines)-1] { // the first and the last one can be cut
+		if !keyBody.Match(l) {
+			return false
+		}
+	}
+	return true
 }
 
 // maskPart masks part, which stands between before and after in its file, and returns it with the
@@ -115,13 +138,31 @@ func cutMasked(raw, masked string, from, to int) string {
 	return b.String()
 }
 
-// keyLines are keyKinds for a file that is read line by line.
-var keyLines = func() (kinds [len(keyKinds)]struct{ start, stop *regexp.Regexp }) {
+// keyStops are the last lines of keyKinds for a file that is read line by line.
+var keyStops = func() (stops [len(keyKinds)]*regexp.Regexp) {
 	for i, k := range keyKinds {
-		kinds[i].start, kinds[i].stop = regexp.MustCompile(k.start), regexp.MustCompile(k.stop)
+		stops[i] = regexp.MustCompile(k.stop)
 	}
-	return kinds
+	return stops
 }()
+
+// openKey returns the last line of the private key that starts in line and does not end in it.
+func openKey(line string) *regexp.Regexp {
+	keys := PrivateKey.FindAllStringIndex(line, -1)
+	if keys == nil {
+		return nil
+	}
+	last := line[keys[len(keys)-1][0]:]
+	for i, k := range keyKinds {
+		if strings.HasPrefix(last, k.first) {
+			if keyStops[i].MatchString(last) {
+				return nil
+			}
+			return keyStops[i]
+		}
+	}
+	return nil
+}
 
 // valueOpen says that the value of a secret in line can stand in the next one.
 func valueOpen(line string) bool {
@@ -148,7 +189,7 @@ func (m *lineMasker) read(line string) {
 		m.key = 0
 	}
 	m.keyLine, m.keyEnds, m.keyNew = m.key > 0, false, false
-	if m.key > 0 {
+	if m.key > 0 && !keyBody.MatchString(line) {
 		m.key--
 	}
 	if strings.Contains(line, "---- ") || strings.Contains(line, "-----") || strings.Contains(line, "Private-") {
@@ -159,11 +200,10 @@ func (m *lineMasker) read(line string) {
 				return
 			}
 			m.keyEnds, m.endAt, rest = true, at[1], line[at[1]:]
+			m.before, m.open = nil, 0
 		}
-		for _, k := range keyLines { // the line is masked from there on by itself
-			if at := k.start.FindStringIndex(rest); at != nil && !k.stop.MatchString(rest[at[1]:]) {
-				m.key, m.stop, m.keyNew = maxKeyLines, k.stop, true
-			}
+		if stop := openKey(rest); stop != nil { // the line is masked from there on by itself
+			m.key, m.stop, m.keyNew = maxKeyLines, stop, true
 		}
 	}
 }

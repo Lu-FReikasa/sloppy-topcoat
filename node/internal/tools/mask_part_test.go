@@ -209,3 +209,49 @@ func TestMaskKnowsTheFormatsOfPrivateKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestALongKeyIsMaskedToItsEnd(t *testing.T) {
+	body := strings.Repeat("KeyBody+"+strings.Repeat("A", 56)+"\n", 3000) // about 190 KiB
+	file := "first\n-----BEGIN PGP PRIVATE KEY BLOCK-----\n\n" + body + "=ab12\n-----END PGP PRIVATE KEY BLOCK-----\nlast"
+	var m lineMasker
+	for _, l := range strings.Split(file, "\n") {
+		m.read(l)
+		if got := m.mask(l); strings.Contains(got, "KeyBody") || l == "last" && got != l {
+			t.Fatalf("%q", got)
+		}
+		m.done(l)
+	}
+	for from := 1000; from < len(file); from += 7001 {
+		to := min(from+5000, len(file))
+		before, after := readAround(strings.NewReader(file), int64(from), int64(to))
+		got, _ := maskPart(string(before), file[from:to], string(after))
+		if strings.Contains(got, "AAAA") {
+			t.Fatalf("from %d: %q", from, got[:80])
+		}
+	}
+	public := strings.ReplaceAll(file, "PRIVATE", "PUBLIC")
+	before, after := readAround(strings.NewReader(public), 100000, 105000)
+	if got, n := maskPart(string(before), public[100000:105000], string(after)); n != 0 || got != public[100000:105000] {
+		t.Errorf("%d: %q", n, got[:80])
+	}
+}
+
+func TestKeysThatShareALine(t *testing.T) {
+	const whole = "-----BEGIN PRIVATE KEY-----A-----END PRIVATE KEY----- "
+	for _, first := range []string{
+		whole + "-----BEGIN PRIVATE KEY-----",
+		whole + "Private-Lines: 1 x Private-MAC: 00 -----BEGIN PRIVATE KEY-----",
+		"-----BEGIN PRIVATE KEY----- Private-Lines: 1",
+	} {
+		var m lineMasker
+		var got []string
+		for _, l := range []string{first, "KeyBody", "Private-MAC: 00", "KeyBody", "-----END PRIVATE KEY-----", "after"} {
+			m.read(l)
+			got = append(got, m.mask(l))
+			m.done(l)
+		}
+		if all := strings.Join(got, "\n"); strings.Contains(all, "KeyBody") || !strings.HasSuffix(all, "\nafter") {
+			t.Errorf("%s: %q", first, all)
+		}
+	}
+}
