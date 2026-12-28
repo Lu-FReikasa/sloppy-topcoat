@@ -776,6 +776,29 @@ def merge_new_files(steps: list[Step]) -> tuple[list[Step], int]:
     return kept, len(steps) - len(kept)
 
 
+_NEW_CODE = ("new", "before", "after", "end", "file")
+_CONSTANT = re.compile(r"[A-Z][A-Z0-9_]{2,}")
+_NO_BEHAVIOUR = (".css", ".json", ".md")  # styling, texts, documents
+
+
+def _uncovered(plan: "Plan", test: str) -> str:
+    """Why the existing test cannot stand for a new one, or "". It can for a new entry of a list
+    it names (with the new code that entry needs) and for styling and texts; a change inside
+    existing code is behaviour it was not written for (live 2026-12-28, issue 2.86)."""
+    if not plan.test_covered:
+        return ""
+    for step in plan.steps:
+        if step.path.endswith(_NO_BEHAVIOUR) or step.where in _NEW_CODE:
+            continue
+        listed = _CONSTANT.fullmatch(step.symbol)
+        if not listed or not re.search(rf"\b{step.symbol}\b", test):
+            return (
+                f"step {step.n} changes existing code ({step.path}, {step.symbol}): "
+                f'{plan.test_path} does not cover that; plan a new test without "covered"'
+            )
+    return ""
+
+
 def plan_problems(plan: Plan, files: dict[str, str | None]) -> list[str]:
     """What is wrong with the plan held against the live code: a file that is not there, a symbol
     that does not name exactly one place in it, a "new" test file that exists."""
@@ -826,6 +849,8 @@ def plan_problems(plan: Plan, files: dict[str, str | None]) -> list[str]:
             f"the test file {plan.test_path} does not exist, so it covers nothing: name an "
             'existing test, or a new one without "covered"'
         )
+    elif exists and (uncovered := _uncovered(plan, files.get(plan.test_path) or "")):
+        problems.append(uncovered)
     elif exists and not plan.test_covered:
         problems.append(f"the test file {plan.test_path} exists already; name a new one")
     return problems
