@@ -992,21 +992,43 @@ def _ts_exports(text: str, name: str) -> bool | None:
 
 
 WEB_PACKAGES = "web/package.json"
-_NODE_BUILTINS = frozenset({"fs", "path", "url"})
-# the specifier of an import or re-export, a side-effect import and ``import("x")``
+# Node's own modules, which need no "node:" in front ("fs/promises" counts by its first part)
+_NODE_BUILTINS = {
+    "assert", "async_hooks", "buffer", "child_process", "cluster", "console", "constants",
+    "crypto", "dgram", "diagnostics_channel", "dns", "domain", "events", "fs", "http", "http2",
+    "https", "inspector", "module", "net", "os", "path", "perf_hooks", "process", "punycode",
+    "querystring", "readline", "repl", "stream", "string_decoder", "sys", "timers", "tls",
+    "trace_events", "tty", "url", "util", "v8", "vm", "wasi", "worker_threads", "zlib",
+}  # fmt: skip
+# comments and template literals (they may quote code), and strings, so that neither is looked
+# for inside a string
+_TS_QUIET = re.compile(
+    r"""//[^\n]*|/\*.*?\*/|`(?:\\.|[^`\\])*`|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'""",
+    re.DOTALL,
+)
+# the specifier of an import or re-export, a side-effect import and ``import("x")``. Between the
+# word and ``from`` stands only what a clause may hold: text of a component says "from" too
 _TS_SPECIFIER = re.compile(
-    r"""^[ \t]*(?:import|export)\b[^'";]*?\bfrom\s*['"]([^'"\n]+)['"]"""
+    r"""^[ \t]*import\b(?:[\w$\s,*]|\{[^{}'"]*\})*?\bfrom\s*['"]([^'"\n]+)['"]"""
+    r"""|^[ \t]*export\s*(?:type\s*)?(?:\*(?:\s*as\s+[\w$]+)?|\{[^{}'"]*\})\s*"""
+    r"""from\s*['"]([^'"\n]+)['"]"""
     r"""|^[ \t]*import\s*['"]([^'"\n]+)['"]"""
-    r"""|^(?:(?!//)[^\n'"`])*?\bimport\(\s*['"]([^'"\n]+)['"]""",
+    r"""|^[^\n'"]*?\bimport\(\s*['"]([^'"\n]+)['"]""",
     re.MULTILINE,
 )
 
 
+def _ts_code(text: str) -> str:
+    """``text`` with its comments and template literals blanked, every line where it was."""
+    return _TS_QUIET.sub(lambda m: m[0] if m[0][0] in "'\"" else re.sub(r"[^\n]", " ", m[0]), text)
+
+
 def _package_of(spec: str) -> str | None:
-    """The npm package a specifier names; ``None``: a file of the repository or one of Node's."""
-    if spec.startswith((".", "/", "node:", "virtual:")) or spec in _NODE_BUILTINS:
-        return None
+    """The npm package a specifier names; ``None``: a file of the repository, one of Node's
+    modules or an address (``node:fs``, ``virtual:x``, ``https://…``)."""
     parts = spec.split("?")[0].split("/")
+    if spec.startswith((".", "/")) or ":" in parts[0] or parts[0] in _NODE_BUILTINS:
+        return None
     return "/".join(parts[:2]) if spec.startswith("@") else parts[0]
 
 
@@ -1025,11 +1047,12 @@ async def package_problems(path: str, text: str, read: Read) -> list[str]:
     if not (path.startswith("web/") and path.endswith(TS_EXTENSIONS)):
         return []
     found = []
-    for m in _TS_SPECIFIER.finditer(text):
+    code = _ts_code(text)
+    for m in _TS_SPECIFIER.finditer(code):
         group = m.lastindex or 0
         package = _package_of(m.group(group))
         if package:
-            found.append((text.count("\n", 0, m.start(group)) + 1, package))
+            found.append((code.count("\n", 0, m.start(group)) + 1, package))
     if not found:
         return []
     listed = _listed_packages((await read([WEB_PACKAGES])).get(WEB_PACKAGES))
@@ -1043,10 +1066,34 @@ async def package_problems(path: str, text: str, read: Read) -> list[str]:
     ]
 
 
+_IMPORT_ERRORS = frozenset({"ImportError", "ModuleNotFoundError", "Exception", "BaseException"})
+
+
+def _may_fail(node: ast.AST) -> list[ast.stmt]:
+    """The statements in which an import may fail: the body of a ``try`` that catches it, and of
+    ``with pytest.raises(ImportError)`` or ``suppress(ImportError)``."""
+
+    def catches(kinds: list[ast.expr]) -> bool:
+        named = [n for kind in kinds for n in ast.walk(kind)]
+        return any(isinstance(n, ast.Name) and n.id in _IMPORT_ERRORS for n in named)
+
+    if isinstance(node, ast.Try):
+        caught = any(h.type is None or catches([h.type]) for h in node.handlers)
+        return node.body if caught else []
+    if isinstance(node, (ast.With, ast.AsyncWith)):
+        calls = [i.context_expr for i in node.items if isinstance(i.context_expr, ast.Call)]
+        return node.body if any(catches(c.args) for c in calls) else []
+    return []
+
+
 def _imported_modules(tree: ast.AST) -> list[tuple[str, int]]:
-    """``(module, line)`` of every import of the repository's own Python packages."""
+    """``(module, line)`` of every import of the repository's own Python packages that has to
+    work."""
     out: list[tuple[str, int]] = []
+    optional = {id(n) for w in ast.walk(tree) for part in _may_fail(w) for n in ast.walk(part)}
     for node in ast.walk(tree):
+        if id(node) in optional:
+            continue
         if isinstance(node, ast.Import):
             out += [(alias.name, node.lineno) for alias in node.names]
         elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:

@@ -458,7 +458,9 @@ async def _apply(
     async def read_now(want: list[str]) -> dict[str, str | None]:
         fresh = [p for p in want if p not in standing]
         got = await read(fresh) if fresh else {}
-        return {p: standing[p] if p in standing else got.get(p) for p in want}
+        return {
+            p: standing[p] if p in standing else got[p] for p in want if p in standing or p in got
+        }
 
     for path, text in standing.items():
         problems += draft_checks.file_problems(

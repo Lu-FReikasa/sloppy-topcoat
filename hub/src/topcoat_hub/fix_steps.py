@@ -1276,12 +1276,13 @@ def _stack_note(path: str) -> str:
 
 
 def _over(read: Read, state: dict[str, Any]) -> Read:
-    """``read`` with the files as the steps left them (a step may add to web/package.json)."""
+    """``read`` with the files as the steps left them. A file that could not be read stays left
+    out: ``None`` says that there is no such file."""
 
     async def standing(paths: list[str]) -> dict[str, str | None]:
         fresh = [p for p in paths if p not in state]
         live = await read(fresh) if fresh else {}
-        return {p: state[p] if p in state else live.get(p) for p in paths}
+        return {p: state[p] if p in state else live[p] for p in paths if p in state or p in live}
 
     return standing
 
@@ -1348,7 +1349,7 @@ async def unknown_names(
     async def read_now(paths: list[str]) -> dict[str, str | None]:
         fresh = [p for p in paths if p not in after]
         live = await read(fresh) if fresh else {}
-        return {p: after[p] if p in after else live.get(p) for p in paths}
+        return {p: after[p] if p in after else live[p] for p in paths if p in after or p in live}
 
     try:
         files = {path: text}
@@ -1413,7 +1414,7 @@ async def settle_static(
     async def read_now(paths: list[str]) -> dict[str, str | None]:
         fresh = [p for p in paths if p not in state]
         live = await read(fresh) if fresh else {}
-        return {p: state[p] if p in state else live.get(p) for p in paths}
+        return {p: state[p] if p in state else live[p] for p in paths if p in state or p in live}
 
     async def problems_of(files: dict[str, str]) -> list[str]:
         found = await draft_checks.attribute_problems(files, read_now, before=original)
@@ -1547,7 +1548,7 @@ async def clean_base_files(
         live = await read(sorted({*paths, *(e["path"] for e in edits)}))
         _, misfit, after = check_edits(edits, live)
         texts = {**(live if misfit else after), **{f["path"]: f["content"] for f in files}}
-        return {p: texts.get(p) for p in paths}
+        return {p: texts[p] for p in paths if p in texts}
 
     kept = []
     for f in files:
@@ -1778,7 +1779,7 @@ async def run_steps(
         # the files as the steps left them, else the live code
         fresh = [p for p in paths if p not in state]
         live = await read(fresh) if fresh else {}
-        return {p: state[p] if p in state else live.get(p) for p in paths}
+        return {p: state[p] if p in state else live[p] for p in paths if p in state or p in live}
 
     async def check_test(answer: str) -> tuple[Any, list[str]]:
         edits, new_files, bad = read_answer(answer, plan.test_path)

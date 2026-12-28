@@ -724,3 +724,59 @@ async def test_a_hub_module_that_does_not_exist_is_refused() -> None:
         "hub/tests/test_new.py:1: there is no module 'topcoat_hub.settings'",
         "hub/tests/test_new.py:3: there is no module 'topcoat_hub.nowhere'",
     ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "text",
+    [
+        'import { createHash } from "crypto";\nimport { readFile } from "fs/promises";\n',
+        'export const Hint = () => (\n  <p>\n    Copied from "Inbox"\n  </p>\n);\n',
+        'export const LIMIT = 5 // taken from "vue"\n',
+        '/*\nimport { ref } from "vue";\n*/\n',
+        '/**\n * Like import("vue") elsewhere\n */\n',
+        'const code = `\nimport { ref } from "vue";\n`;\n',
+    ],
+)
+async def test_text_that_names_no_package_of_the_gui_is_no_import(text: str) -> None:
+    """Node's own modules, and "from" in a component's text, a comment or a template literal."""
+    read = _reader({"web/package.json": '{"dependencies": {"react": "1"}}'})
+    assert await dc.package_problems("web/src/a.tsx", text, read) == []
+
+
+@pytest.mark.asyncio
+async def test_every_form_of_an_import_is_seen_past_comments() -> None:
+    read = _reader({"web/package.json": '{"dependencies": {"react": "1"}}'})
+    text = (
+        'import{a}from "one";\n'
+        'import B, * as C from "two";\n'
+        "import {\n  d, // it's here\n  type E,\n} from 'three';\n"
+        'export * from "four"; // from "react"\n'
+        'export type { F } from "five";\n'
+        'type G = import("six").G;\n'
+    )
+    found = await dc.package_problems("web/src/a.ts", text, read)
+    assert [p.split(" here")[0] for p in found] == [
+        f"web/src/a.ts:{line}: there is no package '{name}'"
+        for line, name in [
+            (1, "one"),
+            (2, "two"),
+            (6, "three"),
+            (7, "four"),
+            (8, "five"),
+            (9, "six"),
+        ]
+    ]
+
+
+@pytest.mark.asyncio
+async def test_an_import_that_may_fail_is_not_refused() -> None:
+    read = _reader({"hub/src/topcoat_hub/__init__.py": ""})
+    text = (
+        "try:\n    import topcoat_hub.gone\nexcept ImportError:\n    pass\n"
+        "with pytest.raises(ModuleNotFoundError):\n    import topcoat_hub.gone\n"
+        "try:\n    import topcoat_hub.away\nexcept ValueError:\n    pass\n"
+    )
+    assert await dc.missing_modules({"hub/tests/test_new.py": text}, read) == [
+        "hub/tests/test_new.py:8: there is no module 'topcoat_hub.away'"
+    ]
