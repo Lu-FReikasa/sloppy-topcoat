@@ -123,6 +123,7 @@ export function colours(c: Palette): string {
 }
 .trusted .fix-draft,
 .trusted .fix-queued,
+.trusted .fix-waiting,
 .trusted .fix-discarded {
   color: ${c.muted};
 }

@@ -58,8 +58,9 @@ def named(name: Any) -> str:
 
 def tested(tests: Mapping[str, Any] | None) -> bool:
     """Whether the ``tests`` of a fix (``IssueFix.tests``) say anything of a test: a measuring
-    case's draft names its repository there from the start, and that alone is none."""
-    return bool(set(tests or {}) - {"repo"})
+    case's draft names its repository there from the start, and a click that waited for the
+    workshop its time and whether it was taken back; that alone is none."""
+    return bool(set(tests or {}) - {"repo", "queued_at", "withdrawn"})
 
 
 def kept(before: Any, given: Any, run: dict[str, Any] | None) -> dict[str, Any] | None:
