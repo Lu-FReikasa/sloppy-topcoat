@@ -137,6 +137,24 @@ def repeats(prints: Sequence[str]) -> int:
     return n
 
 
+# how the error of a repair round begins that got no answer from a model (fix_repair.py)
+NO_ANSWER = "die Reparatur bekam keine Antwort: "
+
+
+def unanswered(fix: Any) -> bool:
+    """Whether ``fix`` stands for a repair round no model answered (its node was away, its places
+    were taken). It holds the draft before it unchanged and says nothing about it."""
+    return str(getattr(fix, "error", "") or "").startswith(NO_ANSWER)
+
+
+def judged(drafts: Sequence[Any]) -> list[Any]:
+    """The red drafts that count (``drafts``: newest first): without the rounds no model answered.
+    When the last two were such rounds the repair has ended, and every draft counts as before."""
+    if len(drafts) > 1 and unanswered(drafts[0]) and unanswered(drafts[1]):
+        return list(drafts)
+    return [d for d in drafts if not unanswered(d)]
+
+
 # where a finding stands moves with every line a draft adds, also a second place it names
 # ("x.py:9: f is defined 2 times, also at x.py:4; ..."); what is kept is the file's extension
 _LINE = re.compile(r"(\.\w+)(?::\d+)+\b|:\d+(?=:)|\blines? \d+(?:-\d+)?", re.I)

@@ -6,6 +6,7 @@ from typing import Any
 import pytest
 
 from topcoat_hub import fix_repair
+from topcoat_hub.failure_print import NO_ANSWER
 
 SOURCE = "hub/src/topcoat_hub/shapes.py"
 TEST = "hub/tests/test_shapes.py"
@@ -210,3 +211,36 @@ async def test_a_block_that_changes_nothing_does_not_throw_away_the_others() -> 
     )
     assert out.failed == ""
     assert "Shape(1, 2).a == 1" in out.files[0]["content"]
+
+
+@pytest.mark.asyncio
+async def test_a_round_without_any_model_answer_says_so_and_one_misfit_does_not() -> None:
+    gone = "(the run of fix_repair failed: the model request failed: node-amd is away)"
+    asked: list[str] = []
+
+    def ask(*answers: tuple[str, str]) -> Any:
+        left = list(answers)
+
+        async def one(_name: str, inputs: dict[str, Any]) -> tuple[str, str]:
+            asked.append(inputs["hint"])
+            return left.pop(0)
+
+        return one
+
+    async def failed(*answers: tuple[str, str]) -> str:
+        out = await fix_repair.run_repair(ask(*answers), read, "t", "s", EDITS, FILES, "red", "")
+        assert out.edits == EDITS and out.files == FILES
+        return out.failed
+
+    assert await failed((gone, ""), ("", "")) == NO_ANSWER + "no free place for the run"
+    assert NO_ANSWER + gone == await failed(("", ""), (gone, ""))
+    assert asked == [""] * 4  # nothing was refused, so nothing is said to be
+    # one answer that did not fit makes it a judged round, whichever of the two it was
+    assert (await failed((gone, ""), ("nonsense", "m"))).startswith("die Reparatur passte")
+    assert "no edit block" in await failed(("nonsense", "m"), (gone, ""))
+    # a model that wrote nothing usable did answer
+    assert (await failed(("", "m"), ("", "m"))).startswith("die Reparatur passte")
+    out = await fix_repair.run_repair(
+        ask((gone, ""), (GOOD, "m")), read, "t", "s", EDITS, FILES, "red", OUTPUT
+    )
+    assert out.failed == ""
