@@ -612,7 +612,7 @@ def test_nodes_run_side_by_side_and_a_failed_lane_stops_no_other() -> None:
 
 
 def test_no_lane_starts_on_a_node_that_still_works_for_the_one_before(monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    states = ["testing", "failed"]
+    states = ["waiting", "testing", "failed"]
     monkeypatch.setattr(runner, "POLL", 0)
     monkeypatch.setattr(runner, "run_busy", lambda run_id: False)
     monkeypatch.setattr(runner, "api", lambda *a: {"fixes": [{"state": states.pop(0)}]})

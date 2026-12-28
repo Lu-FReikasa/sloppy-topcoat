@@ -286,6 +286,9 @@ async def test_a_fix_in_the_workshop_runs_until_its_tests_end(
     [entry] = look(client)["running"]
     assert entry["title"] == f"Test the fix for {issue.number} Fenster springt"
     assert entry["stop"] is None and entry["application"] == "dev"
+    await service._set(fix.id, state="waiting")  # in line for the workshop: nothing runs yet
+    [entry] = look(client)["running"]
+    assert entry["step"]["code"] == "queued" and entry["reason"] == {"code": "machine"}
     await service._set(fix.id, state="draft")
     await service.apply(ADMIN, fix.id)
     await asyncio.gather(*service._tasks)

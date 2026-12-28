@@ -2004,7 +2004,10 @@ async def list_fixes(
     except ProjectError as exc:
         raise _refused(exc) from exc
     return {
-        "fixes": [fix_view(f) for f in await fixes.of_issue(user.uuid, node_id)],
+        "fixes": [
+            {**fix_view(f), "place": fixes.place(f.id)}
+            for f in await fixes.of_issue(user.uuid, node_id)
+        ],
         "plan": plan,
         "probe_mandate": probes,
         "probe_scope": scope,
@@ -2074,6 +2077,20 @@ async def apply_fix(
 
     try:
         fix = await services(request).fixes.apply(Caller.of(user), fix_id)
+    except FixError as exc:
+        raise _fix_refused(exc) from exc
+    return fix_view(fix)
+
+
+@router.post("/fixes/{fix_id}/withdraw", response_model=FixOut, response_model_exclude_unset=True)
+async def withdraw_fix(
+    fix_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
+) -> dict[str, Any]:
+    """A click that waits for the workshop is taken back; the draft waits for a new one."""
+    from topcoat_hub.issue_fixes import FixError, fix_view
+
+    try:
+        fix = await services(request).fixes.withdraw(user.uuid, fix_id)
     except FixError as exc:
         raise _fix_refused(exc) from exc
     return fix_view(fix)
