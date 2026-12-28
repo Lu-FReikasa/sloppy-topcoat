@@ -183,13 +183,13 @@ node=""
 if [ -f "$WORK/node/go.mod" ] && [ -x /usr/local/go/bin/go ]; then
   echo "=== node: gofmt, vet, test"
   rm -rf /tmp/pgdata /tmp/gate /tmp/mypy-cache /tmp/ruff-cache
-  rm -f /tmp/node-rc
+  rm -f /tmp/node-rc /tmp/gofmt.diff
   { ( cd "$WORK/node" \
     && export HOME=/tmp GOCACHE=/tmp/go-build GOMODCACHE=/opt/gomod GOPROXY=off GOTOOLCHAIN=local \
          PATH="/usr/local/go/bin:$PATH" \
     && unformatted=$(gofmt -l .) \
-    && { for f in $unformatted; do echo "gofmt: $f is not formatted (spacing only, see the diff)"; done; \
-         [ -z "$unformatted" ] || gofmt -d $unformatted | head -n 40; } \
+    && { for f in $unformatted; do echo "gofmt: $f is not formatted (its layout, not its code)"; done; \
+         [ -z "$unformatted" ] || gofmt -d $unformatted | head -n 40 > /tmp/gofmt.diff; } \
     && echo "go vet (linux)" && go vet ./... && echo "go vet (windows)" && GOOS=windows go vet ./... \
     && echo "go test" && go test ./... && [ -z "$unformatted" ] ); echo $? > /tmp/node-rc; } 2>&1 | tee /tmp/node.log | stdbuf -oL cut -c1-300
   node=$(cat /tmp/node-rc 2>/dev/null)
@@ -200,6 +200,9 @@ if [ -f "$WORK/node/go.mod" ] && [ -x /usr/local/go/bin/go ]; then
     # which tests first, all of them, then the lines that say why
     grep -E '^ *--- FAIL|^FAIL|^panic:' /tmp/node.log | head -n 12 | cut -c1-200
     grep -E '_test\.go:[0-9]+:|\.go:[0-9]+:[0-9]+:' /tmp/node.log | head -n 12 | cut -c1-200
+    # what gofmt would change. Marked, so that a line of Go in it is not read as an error of the run
+    # (fix_repair.failure_text), and here, because the packages' lines would push it out of what is kept
+    [ ! -s /tmp/gofmt.diff ] || sed 's/^/gofmt| /' /tmp/gofmt.diff | cut -c1-200
   fi
 fi
 [ "$rc" -eq 0 ] || say_again

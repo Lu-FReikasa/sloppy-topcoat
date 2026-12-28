@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
+from topcoat_hub import fix_repair, known_red
 from topcoat_hub import issue_fixes as fx
-from topcoat_hub import known_red
 
 SCRIPT = Path(__file__).resolve().parents[2] / "deploy" / "workshop" / "pytest" / "run-tests.sh"
 TS = "src/lib/i18n.ts(3,1): error TS2769: No overload matches this call."
@@ -66,7 +66,9 @@ class Image:
         )
         _program(
             self.root / "go/bin/gofmt",
-            f'case "$1" in -l) printf "%s" "{unformatted}" ;; -d) echo "+fixed spacing" ;; esac',
+            f'case "$1" in -l) printf "%s" "{unformatted}" ;; -d) echo "+\treturn error"; '
+            # like the real one when there is something to change
+            "exit 1 ;; esac",
         )
 
     def run(self, *args: str) -> tuple[int, str]:
@@ -178,7 +180,11 @@ def test_an_unformatted_go_file_is_named_and_hides_no_test(image: Image) -> None
     again = out[out.index("=== node failures (again)") :]
     assert "gofmt: internal/x/p_test.go is not formatted" in again
     assert "p_test.go:3: boom" in again
-    assert "+fixed spacing" in out
+    assert "gofmt| +\treturn error" in again
+    # and the repair is told all three; a line of Go in the diff does not stand for the failure
+    told = fix_repair.failure_text("red", out)
+    assert "gofmt: internal/x/p_test.go is not formatted" in told
+    assert "p_test.go:3: boom" in told and "gofmt| +\treturn error" in told
 
 
 def test_an_unformatted_go_file_alone_still_fails_the_node(image: Image) -> None:

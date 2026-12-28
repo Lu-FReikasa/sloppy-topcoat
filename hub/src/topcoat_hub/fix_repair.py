@@ -60,10 +60,11 @@ MAX_NAMES = 8
 
 # --- the failure ---------------------------------------------------------------------------------
 
-# lines of a test log that say what broke (pytest, ruff, mypy, tsc, eslint, vitest)
+# lines of a test log that say what broke (pytest, ruff, mypy, tsc, eslint, vitest, gofmt, go)
 _TELLING = re.compile(
     r"^(?:FAILED|ERROR)\s|^E\s|Error\b|Exception\b|^\S+\.(?:py|tsx?):\d+(?::\d+)?:|"
-    r"\berror\b|^\s*(?:×|FAIL)\s|^>\s|assert",  # noqa: RUF001 (vitest)
+    r"\berror\b|^\s*(?:×|FAIL)\s|^>\s|assert|"  # noqa: RUF001 (vitest)
+    r"^gofmt(?:: |\|)|^\s*--- FAIL: |^panic: |^\s*(?:vet: )?[\w./-]+\.go:\d+(?::\d+)?: ",
 )
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 # records the code under test logged, not what broke
@@ -74,11 +75,13 @@ def failure_text(why: str, output: str) -> str:
     """What the repair is told about the failure: the reason and the lines of the output that
     say what broke (in their order, without repeats), else the end of the output."""
     lines = [_ANSI.sub("", ln).rstrip() for ln in (output or "").splitlines()]
-    telling = list(
-        dict.fromkeys(
-            ln for ln in lines if ln.strip() and _TELLING.search(ln) and not _LOG_RECORD.match(ln)
-        )
-    )
+    telling: list[str] = []
+    for ln in lines:
+        if not ln.strip() or not _TELLING.search(ln) or _LOG_RECORD.match(ln):
+            continue
+        # the diff of gofmt (run-tests.sh) needs its equal lines: two "}" are two lines of it
+        if ln not in telling or ln.startswith("gofmt|"):
+            telling.append(ln)
     body = "\n".join(telling) if telling else "\n".join(lines[-60:])
     text = f"{why}\n\n{body}".strip()
     if len(text) > FAILURE_CHARS:
