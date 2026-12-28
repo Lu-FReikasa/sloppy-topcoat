@@ -104,7 +104,8 @@ edits applied to the live text), the plan and their diffs. Beside its place it s
 whole (not one with `## ` lines); when the prompt does not fit the model's context, that whole file is shortened or
 left out first. Its edits are checked on that state; a refused step runs once more with the reason and the real lines.
 All edits together (at most 30, 300 000 characters) are the **draft**, which the hub checks against the live code like
-any other.
+any other. A name the draft defines twice in one file (Python, TypeScript, Go) refuses a step's answer, a repair's
+answer and the draft itself before any test run, and the reason names both places (`doubled_definitions.py`).
 
 With the issue's **self-test scope** (one click on its card, three days, revocable) the hub applies and tests the drafts of
 its runs itself; the roll-out stays a click ([D144](decisions/D144.md)).
