@@ -1190,7 +1190,8 @@ ISSUE_STEPS: dict[str, Any] = {
                 "tested by a Python test). The test file must be "
                 "NEW (not one of the files read). Only when an existing test already checks the "
                 "change (one more entry of a list it loops over, styling, texts), name THAT file, "
-                'add "covered": true and say in "do" what it checks: then no test is written.'
+                'add "covered": true and say in "do" what it checks: then no test is written. '
+                "Never for new behaviour (a click, a state, an error path): write a new test."
             ),
             "out": "draft",
         },
@@ -1376,7 +1377,8 @@ INVESTIGATE_ROUND: dict[str, Any] = {
                 "GUI; then the test is web/src/<dir>/<name>.test.tsx) or node/ (the Go agent; "
                 "then the test is node/<dir>/<name>_test.go, and a change of node/ only is "
                 "never tested by a Python test); the test file is new, unless an existing test "
-                'already checks the change: then name it, add "covered": true and write no new one.'
+                'already checks the change: then name it, add "covered": true and write no new one '
+                "(never for new behaviour)."
             ),
             "out": "draft",
         },
