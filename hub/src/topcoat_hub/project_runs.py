@@ -1690,7 +1690,7 @@ class RunService:
         # every program of the issue run reads the project's results: a marked project starts
         # each of them marked, like the task run itself (D131, #456)
         marked = await self._project_marked(user_id, node.project_id)
-        from topcoat_hub.issue_investigation import NO_PLACE, PROBES
+        from topcoat_hub.issue_investigation import NO_PLACE, PROBES, RUN_FAILED
 
         async def ask(name: str, inputs: dict[str, Any]) -> tuple[str, str]:
             program, note = await self._program(name)
@@ -1716,7 +1716,7 @@ class RunService:
                 log.info("program run %s crashed", name, exc_info=True)
             res = run.result
             if res.status != "ok":
-                return f"(the run of {name} failed: {res.error or res.status})", ""
+                return f"{RUN_FAILED}{name} failed: {res.error or res.status})", ""
             draft = str(res.vars.get("draft") or "")
             if (
                 not draft.strip()

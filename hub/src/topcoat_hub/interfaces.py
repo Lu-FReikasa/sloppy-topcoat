@@ -347,13 +347,15 @@ def agents_paths(path: str) -> list[str]:
     return ["/".join([*parts[:i], AGENTS_FILE]) for i in range(len(parts), -1, -1)]
 
 
-def agents_rules(text: str) -> str:
-    """The sections of an ``AGENTS.md`` a writer needs (:data:`AGENTS_SECTIONS`), headings kept."""
+def agents_rules(text: str, hub: bool = True) -> str:
+    """The sections of an ``AGENTS.md`` a writer needs (:data:`AGENTS_SECTIONS`), headings kept.
+    Without ``hub`` a section whose heading names the hub is left out (live 2026-12-28: a step in
+    a TypeScript file was given the Python code rules)."""
     kept: list[str] = []
     keep = False
     for line in text.splitlines():
         if line.startswith("## "):
-            keep = line[3:].startswith(AGENTS_SECTIONS)
+            keep = line[3:].startswith(AGENTS_SECTIONS) and (hub or "hub" not in line)
         elif line.startswith("# "):
             keep = False
         if keep:
@@ -370,7 +372,7 @@ async def house_rules(path: str, read: Read) -> str:
     got = await read(paths)
     parts: list[str] = []
     for where in paths:
-        rules = agents_rules(got.get(where) or "")
+        rules = agents_rules(got.get(where) or "", hub=path.startswith("hub/"))
         if rules:
             parts.append(f"### House rules ({where})\n{rules}")
     text = "\n\n".join(parts)

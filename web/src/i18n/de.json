@@ -3696,6 +3696,7 @@
       "review_plan": "Zweiter Blick auf den Plan eines Issues: die richtigen Stellen für das, was die Prüfungen verlangen?",
       "probe_dev": "Eine Frage einer Issue-Untersuchung in Entwicklung beantworten",
       "probe_admin": "Eine Frage einer Issue-Untersuchung in Verwaltung beantworten",
+      "probe_research": "Beispiele für eine Issue-Untersuchung in Recherche nachschlagen",
       "probe_read": "Den Code finden, den der Test einer Untersuchung aufrufen muss",
       "probe_test": "Einen kleinen Test schreiben, der eine Vermutung einer Untersuchung ausprobiert",
       "issue_plan": "Den beschlossenen Plan eines Issues Schritt für Schritt ausführen",
@@ -4822,6 +4823,7 @@
     "running": "Ein Lauf arbeitet an diesem Issue.",
     "changes": "Änderungen ({{count}})",
     "newFile": "neue Datei",
+    "coveredTest": "vorhandener Test",
     "tests": "Tests: {{state}}",
     "testState": {
       "running": "laufen",

@@ -219,7 +219,7 @@ export function IssuePanel({
               </li>
             ))}
             <li>
-              <code>{plan.test.path}</code> ({t("issues.newFile")}): {plan.test.do}
+              <code>{plan.test.path}</code> ({t(plan.test.covered ? "issues.coveredTest" : "issues.newFile")}): {plan.test.do}
             </li>
           </ol>
           {isAdmin && (

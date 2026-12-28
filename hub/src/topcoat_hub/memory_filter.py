@@ -7,6 +7,7 @@ costs much more. The model check that complements this filter is part of the ext
 consolidation prompts (:mod:`topcoat_hub.memory`).
 """
 
+import base64
 import re
 from collections.abc import Callable
 
@@ -26,6 +27,12 @@ _IS = (
 )
 _PASSWORD_CLAUSE = rf"\b{_CREDENTIAL_WORD}\b{_QUALIFIER}\W{{0,3}}{_IS}\W{{0,3}}[^\s]{{3,}}"
 
+# "https://" and the like, from where its run of characters starts: each run is read once
+_SCHEME = (
+    r"(?<![a-zA-Z0-9+.\-])(?>(?<!\w)(?=[a-zA-Z])|[a-zA-Z0-9+.\-]*?[+.\-](?=[a-zA-Z]))"
+    r"[a-zA-Z0-9+.\-]*+://"
+)
+
 # name -> compiled pattern; the first that matches names the block.
 _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
     (name, re.compile(pattern))
@@ -41,7 +48,7 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
         ("api_key", r"\btc_[A-Za-z0-9_\-]{20,}"),  # this hub's own API keys
         ("token", r"\beyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}"),  # JWT
         ("token", r"(?i)\bbearer\s+[A-Za-z0-9._~+/\-]{16,}=*"),
-        ("url_credentials", r"\b[a-zA-Z][a-zA-Z0-9+.\-]*://[^\s:/@]+:[^\s@/]+@"),
+        ("url_credentials", _SCHEME + r"[^\s:/@]+:[^\s@/]+@"),
     )
 )
 _IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?\b")
@@ -249,6 +256,94 @@ _SHOWN: tuple[tuple[re.Pattern[str], int, bool], ...] = tuple(
         ),
     )
 )
+# The whole name of an element or a variable that holds a secret; the look ahead finds the word.
+# "password_label" and "token_type" name something about it
+_ABOUT = (
+    r"(?![\w.\-]{0,80}(?:label|placeholder|hint|name|type|field|url|uri|file|path|text|title)"
+    r"(?![\w.\-]))"
+)
+_LOGIN_NAME = (
+    _ABOUT + r"(?=[\w.\-]{0,60}?(?:passw(?:or[dt]|d)|passphrase|kennwort|pwd))[\w.\-]{1,80}"
+)
+_KEY_NAME = (
+    _ABOUT + r"(?=[\w.\-]{0,60}?(?:secret|token(?!s|i)|(?:api|access|private)[_\-]?key))"
+    r"[\w.\-]{1,80}"
+)
+_NO_PLACE = r"(?![\\\"'`]{0,9}(?:https?:|/))"  # an address or a path is where something is, no key
+# a string in code, whole, also where its quotes are escaped because the code stands in JSON
+_LITERAL = (
+    r"\"(?:\\[^\n]|[^\"\\\n]){3,200}\"|'(?:\\[^\n]|[^'\\\n]){3,200}'|`[^`\n]{3,200}`"
+    r"|\\{1,8}\"[^\"\n]{3,200}\"|\\{1,8}'[^'\n]{3,200}'"
+)
+_CDATA, _CDATA_END = r"(?:<!\[CDATA\[\s{0,20})?", r"\s{0,20}(?:\]\]>\s{0,20})?</"
+
+
+def _element(name: str, value: str) -> str:
+    """``<name>VALUE</name>``, with or without attributes."""
+    return (
+        rf"<(?P<tag>(?:[\w\-]{{1,40}}:)?{name})(?:\s[^<>]{{0,200}})?>\s{{0,20}}{_CDATA}"
+        rf"(?P<value>{value})(?={_CDATA_END}(?P=tag)\s{{0,20}}>)"
+    )
+
+
+def _typed(name: str, but: str = "") -> str:
+    """``name: type = "VALUE"``, a declaration in code."""
+    return (
+        rf"(?<![\w.\-]){name}{_BLANK}{{0,8}}\??:{_BLANK}{{0,8}}[a-z_&*]"
+        rf"[\w.\[\]|<>, \t\"'?&*]{{0,80}}?=(?!=){_BLANK}{{0,8}}"
+        rf"(?:[rbuf]{{1,2}}(?=[\\\"']))?(?P<value>{but}(?:{_LITERAL}))"
+    )
+
+
+# where the value of an element and of a declaration stands, whatever its name
+_IN_ELEMENT = re.compile(
+    rf"[>\]]\s{{0,20}}{_CDATA}(?P<value>[^<>{{}}\s][^<>\n]{{0,399}}?)(?={_CDATA_END})"
+)
+_ASSIGNED = re.compile(rf"=[ \t]{{0,8}}(?:[rbufRBUF]{{1,2}}(?=[\\\"']))?(?P<value>{_LITERAL})")
+# Forms that hold the secret apart from its name: (pattern, what counts as a value, where it stands)
+_APART: tuple[tuple[re.Pattern[str], int, re.Pattern[str]], ...] = tuple(
+    (re.compile("(?i)" + pattern), counts, place)
+    for pattern, counts, place in (
+        (
+            _element(_LOGIN_NAME, r"[^<>{}\s](?:[^<>{}\n]{2,199}?|[^<>\s]{2,199}?)"),
+            _COMMAND,
+            _IN_ELEMENT,
+        ),
+        (_element(_KEY_NAME, _NO_PLACE + r"[^<>{}\s][^<>\s]{7,399}?"), _LOOK, _IN_ELEMENT),
+        (_typed(_LOGIN_NAME), _COMMAND, _ASSIGNED),
+        (_typed(_KEY_NAME, _NO_PLACE), _LOOK, _ASSIGNED),
+    )
+)
+# "Basic <base64 of user:password>" anywhere, and whatever follows "Basic" in the header
+_BASIC = re.compile(r"(?ia)\bbasic[ \t]{1,8}(?P<value>[a-z0-9+/_\-]{4,400})={0,2}")
+_HEADER_IS = r"[\\\"']{0,4}[ \t]{0,8}[:=][ \t]{0,8}[\\\"']{0,4}"
+_BASIC_HEADER = re.compile(
+    rf"(?i)\bauthorization{_HEADER_IS}basic[ \t]{{1,8}}(?P<value>[^\s,;\"'\\=]{{4,400}})"
+)
+_BASE64 = re.compile(r"[A-Za-z0-9+/_\-]{4,400}")
+# right behind "Basic" or what took its place: the same word elsewhere in the text is none
+_BASIC_VALUE = re.compile(r"(?i)(?:\bbasic|\])[ \t]{1,8}(?P<value>[^\s,;\"'\\=]{4,400})={0,2}")
+# every value of a cookie header; the rule for "name: value" has taken the first one by then
+_COOKIE_NAME = r"[^\s=;,\"'\\]{1,100}"
+_COOKIE_VALUE = r"=(?:\\{0,4}\"[^\"\r\n;]*\"|\\{0,4}'[^'\r\n;]*'|[^\s;\"'\\]*)"
+_COOKIES = re.compile(
+    rf"(?i)(?P<head>\b(?:set-)?cookie{_HEADER_IS})"
+    rf"(?P<first>\[REDACTED[:\w]{{0,30}}\]{{1,2}}(?P<rest>,[^;\"'\\\r\n]{{0,200}}\\{{0,4}}[\"'](?=[\s;]|$))?"
+    rf"|(?:{_COOKIE_NAME};[ \t]{{0,8}}){{0,8}}{_COOKIE_NAME}{_COOKIE_VALUE})"
+    rf"(?P<more>(?:;[ \t]{{0,8}}{_COOKIE_NAME}(?:{_COOKIE_VALUE})?"
+    rf"|,[ \t]{{0,8}}{_COOKIE_NAME}{_COOKIE_VALUE})*)"
+)
+
+
+def _names_a_user(value: str) -> bool:
+    """Is ``value`` the base64 of ``user:password``, and not the word after "basic"?"""
+    bare = value.replace("-", "+").replace("_", "/")
+    if len(bare) % 4 == 1:
+        return False
+    said = base64.b64decode(bare + "=" * (-len(bare) % 4)).decode("utf-8", "replace")
+    return ":" in said and said.isprintable() and "\ufffd" not in said
+
+
 # what a guide writes where the reader puts the password: $DB_PASS, ${PASS}, <password>, {{ pw }}
 _PLACEHOLDER = re.compile(
     r"\$\{?[A-Z_][A-Z0-9_]*\}?|\$\{\w+\}|\$(?:\w*_)?(?:pass(?:word|wd)?|pwd?|secret|key|token)"
@@ -275,7 +370,7 @@ def _is_shown(m: re.Match[str], counts: int) -> bool:
 _COMMIT = re.compile(r"\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b")
 # The assistant's own acts and words are not what the user said or confirmed.
 _ABOUT_ASSISTANT = re.compile(
-    r"^\W*(?:der|die|das)?\s*(?:ki|assistent(?:in)?|assistant|ai)\b", re.I
+    r"^\W*(?:(?:der|die|das)\s*)?(?:ki|assistent(?:in)?|assistant|ai)\b", re.I
 )
 # A state of the moment: something is running, failing or unstable right now.
 _NOW = r"(?:aktuell\w*|gerade|derzeit|momentan|currently|right now|at the moment|already|bereits)"
@@ -374,8 +469,10 @@ def check(text: str, prose: bool = False) -> str | None:
             return name
     if not prose and _password_adjacent(text):
         return "password"
-    if any(_is_shown(m, counts) for p, counts, _ in _SHOWN for m in p.finditer(text)):
+    if any(_is_shown(m, counts) for p, counts, _ in (*_APART, *_SHOWN) for m in p.finditer(text)):
         return "password"
+    if any(_names_a_user(m.group("value")) for m in _BASIC.finditer(text)):
+        return "token"
     for m in _IBAN.finditer(text):
         if _iban_ok(m.group()):
             return "iban"
@@ -392,17 +489,19 @@ def check(text: str, prose: bool = False) -> str | None:
 # --- removal for text that leaves the hub (E3-02) ---------------------------------------------
 
 REDACTED = "[REDACTED]"
+_MARKER = re.compile(r"\[REDACTED[^\]]*\]")
 _PEM_BLOCK = re.compile(
     r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|\Z)"
 )
-_URL_CREDENTIALS = re.compile(r"\b([a-zA-Z][a-zA-Z0-9+.\-]*://)[^\s:/@]+:[^\s@/]+@")
+_URL_CREDENTIALS = re.compile(rf"({_SCHEME})[^\s:/@]+:[^\s@/]+@")
 # `NAME=value`, `name: value`, `"name": "value"` where the name says the value is a secret
 _NAME_HINTS = (
     r"pass(?:word|wd|phrase)?|pwd|secret|token|api[_-]?key|private[_-]?key|credential|"
     r"auth(?:orization)?|access[_-]?key|session[_-]?id|cookie"
 )
 _KEY_VALUE = re.compile(
-    r"(?i)(?<![A-Za-z0-9_.\-])(?P<key>[A-Za-z0-9_.\-]*(?:" + _NAME_HINTS + r")[A-Za-z0-9_.\-]*)"
+    r"(?i)(?<![A-Za-z0-9_.\-])(?=[A-Za-z0-9_.\-]*?(?:" + _NAME_HINTS + r"))"
+    r"(?P<key>[A-Za-z0-9_.\-]++)"  # the whole name, read once
     r"(?P<sep>[\"']?[ \t]*[=:][ \t]*)"
     r"(?P<value>\"[^\"\r\n]*\"|'[^'\r\n]*'|[^\s,;}\]]+)"
 )
@@ -457,12 +556,76 @@ def _without_shown(text: str) -> tuple[str, int]:
     return text, count
 
 
+def _apart(text: str) -> list[tuple[re.Pattern[str], str, set[str]]]:
+    """The secrets of ``text`` that stand apart from their name: where, the rule, the values. Read
+    before anything is removed, since the other rules take the name or what follows it."""
+    found = [
+        (place, "password", {m.group("value") for m in p.finditer(text) if _is_shown(m, counts)})
+        for p, counts, place in _APART
+    ]
+    basic = {m.group("value") for m in _BASIC.finditer(text) if _names_a_user(m.group("value"))} | {
+        m.group("value")
+        for m in _BASIC_HEADER.finditer(text)
+        if not _PLACEHOLDER.fullmatch(m.group("value"))
+    }
+    return [f for f in (*found, (_BASIC_VALUE, "token", basic)) if f[2]]
+
+
+def _without_apart(
+    text: str, found: list[tuple[re.Pattern[str], str, set[str]]]
+) -> tuple[str, list[str]]:
+    """``text`` without the values of :func:`_apart` and of cookie headers, and the rules that
+    fired. The last step: removing a value any earlier could take the name of the next one."""
+    fired: list[str] = []
+
+    def element(m: re.Match[str]) -> str:
+        """The rest of a value of which another rule took a part."""
+        if "[REDACTED" not in m.group("value") or _MARKER.fullmatch(m.group("value")):
+            return m.group()
+        fired.append("password")
+        return f"{m.group()[: m.start('value') - m.start()]}[REDACTED:password]"
+
+    for place, name, values in found:
+
+        def value(
+            m: re.Match[str],
+            name: str = name,
+            values: set[str] = values,
+            place: re.Pattern[str] = place,
+        ) -> str:
+            before, rest = m.group()[: m.start("value") - m.start()], ""
+            if m.group("value") not in values:
+                # the base64 ends where a bracket or the end of a sentence follows
+                head = _BASE64.match(m.group("value")) if place is _BASIC_VALUE else None
+                if not head or head.group() not in values:
+                    return m.group()
+                rest = m.group()[m.start("value") - m.start() + head.end() :]
+            fired.append(name)
+            return f"{before}[REDACTED:{name}]{rest}"
+
+        text = place.sub(value, text)
+    if "[REDACTED" in text:
+        for pattern, _, place in _APART:
+            if place is _IN_ELEMENT:
+                text = pattern.sub(element, text)
+
+    def cookies(m: re.Match[str]) -> str:
+        taken = m.group("first").startswith("[REDACTED") and not m.group("rest")
+        if taken and not m.group("more"):
+            return m.group()
+        fired.append("secret_value")
+        return f"{m.group('head')}{REDACTED}"
+
+    return _COOKIES.sub(cookies, text), fired
+
+
 def scrub(text: str, keep_paths: bool = False) -> tuple[str, list[str]]:
     """``text`` with everything that looks like a secret **removed** (not pseudonymised), and
     the names of the rules that fired (never the values). Used by the redaction layer and the
     knowledge rules, where text leaves its source; it over-blocks on purpose, like :func:`check`.
     ``keep_paths``: a long absolute path stays (:func:`is_path`), for text a person reads."""
     fired: list[str] = []
+    apart = _apart(text)
 
     def hit(name: str) -> None:
         if name not in fired:
@@ -515,10 +678,13 @@ def scrub(text: str, keep_paths: bool = False) -> tuple[str, list[str]]:
         ),
         text,
     )
+    text, more = _without_apart(text, apart)
+    for name in more:
+        hit(name)
     return text, fired
 
 
 def check_scrubbed(text: str) -> str | None:
     """Last line of defence: the rule that still finds a secret in text that went through
     :func:`scrub` (the removal markers themselves do not count)."""
-    return check(re.sub(r"\[REDACTED[^\]]*\]", "", text))
+    return check(_MARKER.sub("", text))

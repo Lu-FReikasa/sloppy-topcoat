@@ -230,6 +230,10 @@ async def test_what_must_stay_true_goes_into_the_order_of_the_drafts_test() -> N
     raw = {"test": {"do": do}}
     ii.keep_true(doc["report"], raw)
     assert raw["test"]["do"] == do
+    # a test that exists already is not written: nobody would read the order
+    there: dict[str, Any] = {"test": {"do": "the list test covers it", "covered": True}}
+    ii.keep_true(doc["report"], there)
+    assert there["test"]["do"] == "the list test covers it"
 
 
 @pytest.mark.asyncio

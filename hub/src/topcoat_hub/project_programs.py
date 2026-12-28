@@ -213,6 +213,7 @@ ISSUE_PARTS = (
     "review_plan",
     "probe_dev",
     "probe_admin",
+    "probe_research",
     "probe_read",
     "probe_test",
     "fix_step",

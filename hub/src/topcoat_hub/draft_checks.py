@@ -24,6 +24,7 @@ from typing import Any
 
 from topcoat_hub import draft_lint
 from topcoat_hub.code_symbols import MASKED, parse_python
+from topcoat_hub.doubled_definitions import doubled_definitions
 
 Read = Callable[[list[str]], Awaitable[dict[str, str | None]]]
 Search = Callable[[str, str], Awaitable[list[str]]]  # (extended regex, path) -> live files
@@ -1700,7 +1701,8 @@ def file_problems(
         *(source_text_tests(path, text) if new else []),
         *secret_lookalikes(path, added),
     ]
-    return [p for p in found if p.split(": ", 1)[1] not in had]
+    found = [p for p in found if p.split(": ", 1)[1] not in had]
+    return found + doubled_definitions(path, text, before)
 
 
 # --- new services nobody builds -------------------------------------------------------------------
