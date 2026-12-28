@@ -2716,7 +2716,7 @@ class IssueFix(Base):
     __table_args__ = (
         CheckConstraint(
             "state IN ('draft', 'applying', 'testing', 'passed', 'failed', 'queued', 'live', "
-            "'rolled_back', 'refused', 'discarded')",
+            "'rolled_back', 'refused', 'discarded', 'waiting')",
             name="ck_issue_fixes_state",
         ),
     )

@@ -273,6 +273,7 @@ class FixOut(Answer):
     rollout: dict[str, Any] | None
     error: str | None
     failure_print: str | None
+    place: int | None = None  # in line for the workshop (state "waiting")
     created_at: str | None
     updated_at: str | None
     issue: FixIssue | None = None
