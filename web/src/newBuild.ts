@@ -6,17 +6,19 @@ export function entryScript(page: Document): string | null {
   return page.querySelector('script[type="module"][src]')?.getAttribute("src") ?? null;
 }
 
-/** Whether the hub now serves another build than the one this page runs. A hub that does not
- *  answer (restarting, offline) says nothing. */
-export async function hubHasNewBuild(): Promise<boolean> {
+/** The entry script of the build the hub serves now when it is another one than this page runs,
+ *  null when it is the same one, undefined when nobody can say (the hub restarts, is offline, or
+ *  something else answered in its place). */
+export async function otherBuild(): Promise<string | null | undefined> {
   const loaded = entryScript(document);
-  if (!loaded) return false;
+  if (!loaded) return undefined;
   try {
     const res = await fetch("/", { cache: "no-store" });
-    if (!res.ok) return false;
+    if (!res.ok) return undefined;
     const served = entryScript(new DOMParser().parseFromString(await res.text(), "text/html"));
-    return served !== null && served !== loaded;
+    if (served === null) return undefined;
+    return served === loaded ? null : served;
   } catch {
-    return false;
+    return undefined;
   }
 }

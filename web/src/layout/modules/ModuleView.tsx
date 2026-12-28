@@ -9,6 +9,7 @@ interface BoundaryProps {
   label: string;
   children: ReactNode;
   retryLabel: string;
+  reloadLabel: string;
   failedLabel: string;
 }
 
@@ -30,16 +31,18 @@ class Boundary extends Component<BoundaryProps, { error: Error | null }> {
    *  (the desktop state is on the hub). Other failures draw the page again once; a window that
    *  fails a second time reloads the GUI too, which may be older than the hub. */
   retry() {
-    if (this.state.error instanceof PageLoadError) {
+    if (this.reloads()) {
       reloadGui();
       return;
     }
     this.retries++;
-    if (this.retries > 1) {
-      reloadGui();
-      return;
-    }
     this.setState({ error: null });
+  }
+
+  /** Whether the next click reloads the whole GUI. The button says so: text typed in the other
+   *  windows is lost then. */
+  reloads() {
+    return this.state.error instanceof PageLoadError || this.retries > 0;
   }
 
   render() {
@@ -49,7 +52,7 @@ class Boundary extends Component<BoundaryProps, { error: Error | null }> {
         <p className="bad">{this.props.failedLabel}</p>
         <p className="muted small">{this.state.error.message}</p>
         <button type="button" onClick={() => this.retry()}>
-          {this.props.retryLabel}
+          {this.reloads() ? this.props.reloadLabel : this.props.retryLabel}
         </button>
       </div>
     );
@@ -83,7 +86,12 @@ export function ModuleView({ win, ctx, winCtx, info }: Props) {
     );
   }
   return (
-    <Boundary label={win.id} retryLabel={t("layout.retry")} failedLabel={t("layout.failed", { module: title })}>
+    <Boundary
+      label={win.id}
+      retryLabel={t("layout.retry")}
+      reloadLabel={t("layout.reload")}
+      failedLabel={t("layout.failed", { module: title })}
+    >
       <div className="ws-page" data-module={win.module}>
         <Suspense fallback={<p className="muted ws-loading">{t("app.loading")}</p>}>
           {renderModule(win.module, ctx, win.props ?? {}, winCtx)}

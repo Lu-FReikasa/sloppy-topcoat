@@ -1,7 +1,8 @@
 {
   "newBuild": {
-    "text": "The hub was updated. Reload to use the new version.",
-    "reload": "Reload"
+    "text": "The hub was updated. Reload to use the new version. Unsaved text is lost.",
+    "reload": "Reload",
+    "later": "Later"
   },
   "app": {
     "loading": "Loading …"
@@ -2730,6 +2731,7 @@
     "workspaces": "Workspaces",
     "loading": "Loading the workspaces …",
     "retry": "Try again",
+    "reload": "Reload the interface",
     "failed": "{{module}} stopped working.",
     "unknownModule": "This build does not know the window «{{module}}». Its place and settings are kept.",
     "blocked": "You may not use {{module}} here.",

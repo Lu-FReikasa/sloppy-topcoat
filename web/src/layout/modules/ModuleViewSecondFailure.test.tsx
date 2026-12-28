@@ -37,13 +37,14 @@ describe("ModuleView second failure", () => {
     render(<ModuleView win={win} ctx={ctx} winCtx={{ workspace: "wiki", boot: null }} />);
 
     // First click: draws the page again, does NOT reload the GUI
-    fireEvent.click(await screen.findByRole("button"));
+    fireEvent.click(await screen.findByRole("button", { name: "Noch einmal" }));
     expect(reload).not.toHaveBeenCalled();
     // The error reappears after the page was drawn again
-    expect(await screen.findByRole("button")).toBeDefined();
+    // and the button now says what the next click does
+    const again = await screen.findByRole("button", { name: "Oberfläche neu laden" });
 
     // Second click: the same window failed again, now reload the GUI
-    fireEvent.click(screen.getByRole("button"));
+    fireEvent.click(again);
     expect(reload).toHaveBeenCalledOnce();
 
     quiet.mockRestore();
