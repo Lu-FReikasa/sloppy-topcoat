@@ -9,7 +9,7 @@ const EVERY_MS = 5 * 60_000;
 /** Offers to load the GUI again once the hub serves a newer build; never does it by itself, so
  *  nothing typed is lost. `tick` changes whenever the stream to the hub (re)opens, which is what
  *  an update of the hub causes. */
-export function NewBuildNotice({ tick }: { tick: number }) {
+export function NewBuildNotice({ tick }: { tick?: number }) {
   const { t } = useTranslation();
   const [stale, setStale] = useState(false);
 
