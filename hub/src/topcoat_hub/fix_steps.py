@@ -1599,12 +1599,6 @@ def _test_step_check(
 ) -> "Callable[[str], Awaitable[tuple[Any, list[str]]]]":
     """The check of the test step's answer: one new file that reads well without running it."""
 
-    async def read_now(paths: list[str]) -> dict[str, str | None]:
-        # the files as the steps left them, else the live code
-        fresh = [p for p in paths if p not in state]
-        live = await read(fresh) if fresh else {}
-        return {p: state[p] if p in state else live.get(p) for p in paths}
-
     async def check_test(answer: str) -> tuple[Any, list[str]]:
         edits, new_files, bad = read_answer(answer, test_path)
         mine = [f for f in new_files if f["path"] == test_path]
@@ -1617,7 +1611,7 @@ def _test_step_check(
                 mine = [{**mine[0], "content": text}]
                 out.log.append(f"Test: unbenutzte Importe entfernt ({', '.join(dropped)})")
             bad += draft_checks.file_problems(test_path, text, new=True)
-            bad += await draft_checks.import_problems({test_path: text}, read_now)
+            bad += await draft_checks.import_problems({test_path: text}, _over(read, state))
         return mine, bad
 
     return check_test

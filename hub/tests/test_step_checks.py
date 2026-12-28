@@ -1,6 +1,7 @@
 """Two gaps of the fix pipeline seen live: a step that used names which exist nowhere was taken as
 "ok", and the second look at a plan saw only the head of a long function."""
 
+import json
 from types import SimpleNamespace
 from typing import Any
 
@@ -180,3 +181,22 @@ async def test_a_module_that_could_not_be_read_is_not_called_missing() -> None:
     after = {PATH: "import topcoat_hub.big\nimport topcoat_hub.gone\n\nprint(topcoat_hub)\n"}
     found = await fs.unknown_names(PATH, {PATH: "print(1)\n"}, after, partly)
     assert found == [f"{PATH}:2: there is no module 'topcoat_hub.gone'"]
+
+
+@pytest.mark.asyncio
+async def test_the_test_step_calls_no_unread_module_missing() -> None:
+    path = "hub/tests/test_new.py"
+
+    async def partly(paths: list[str]) -> dict[str, str | None]:
+        return {
+            p: "" if p == "hub/src/topcoat_hub/__init__.py" else None
+            for p in paths
+            if not p.endswith("/big.py")
+        }
+
+    check = fs._test_step_check(fs.Outcome(summary=""), path, {}, partly)
+    text = "import topcoat_hub.{}\n\n\ndef test_it():\n    assert topcoat_hub\n"
+    for module, missing in (("big", False), ("gone", True)):
+        files = [{"path": path, "content": text.format(module)}]
+        _, bad = await check(json.dumps({"edits": [], "files": files}))
+        assert any("there is no module" in p for p in bad) is missing, bad
