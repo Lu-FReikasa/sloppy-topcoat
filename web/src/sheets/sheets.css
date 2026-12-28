@@ -36,9 +36,22 @@
   min-width: 0;
 }
 
+/* the choice stands above what it chooses on a narrow page, beside it on a wide one */
+.sheets-setlists.sheets-library-body {
+  margin: 0;
+}
+
 @container (min-width: 900px) {
   .sheets-library-body {
     grid-template-columns: minmax(0, 1fr) 20rem;
+  }
+
+  .sheets-setlists > .sheets-library-side {
+    order: 1;
+  }
+
+  .sheets-setlists .setlist-picker {
+    flex-direction: column;
   }
 }
 
@@ -940,6 +953,26 @@
   margin: 0 0 1rem;
 }
 
+.setlist-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  list-style: none;
+  margin: 0 0 0.5rem;
+  padding: 0;
+}
+
+.setlist-picker button {
+  width: 100%;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.setlist-picker button[aria-pressed="true"] {
+  font-weight: 700;
+  outline: 2px solid var(--accent, currentColor);
+}
+
 .sheets-setlists h2 {
   font-size: 0.72rem;
   font-weight: 600;
@@ -1096,4 +1129,105 @@
   .sheet-verses label {
     padding: 10px 0;
   }
+}
+
+/* a setlist in the library's main column: its name as the heading, the songs as a table */
+.setlist-wide {
+  margin-top: 0;
+  grid-template-columns: minmax(0, 1fr);
+  container-type: inline-size;
+}
+
+.setlist-wide .setlist-head h2 {
+  font-size: 1.1rem;
+  text-transform: none;
+  letter-spacing: normal;
+  color: inherit;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.setlist-wide .setlist-item {
+  grid-template-columns: 2rem minmax(0, 2fr) minmax(0, 1fr) 7rem auto;
+  gap: 0.6rem;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.setlist-wide .setlist-columns {
+  cursor: default;
+  background: none;
+  font-size: 0.72rem;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+
+.setlist-wide .setlist-col-artist {
+  overflow-wrap: anywhere;
+}
+
+/* the column titles keep the width of the row's buttons free */
+.setlist-wide .setlist-columns > :last-child {
+  min-width: 10rem;
+}
+
+.setlist-wide .setlist-tools {
+  min-width: 10rem;
+  text-align: end;
+}
+
+.setlist-wide .setlist-n {
+  align-self: center;
+}
+
+@container (max-width: 40rem) {
+  .setlist-wide .setlist-item {
+    grid-template-columns: 2rem minmax(0, 1fr) auto;
+    row-gap: 0;
+  }
+
+  .setlist-wide .setlist-columns {
+    display: none;
+  }
+
+  .setlist-wide .setlist-col-artist {
+    grid-column: 2;
+    grid-row: 2;
+    color: var(--muted);
+    font-size: 0.85em;
+  }
+
+  .setlist-wide .setlist-col-key {
+    grid-column: 3;
+    grid-row: 2;
+    font-size: 0.85em;
+    text-align: end;
+  }
+
+  .setlist-wide .setlist-tools {
+    grid-column: 2 / -1;
+    grid-row: 3;
+    min-width: 0;
+    text-align: start;
+  }
+}
+
+.setlist-picking ul {
+  list-style: none;
+  margin: 0.5rem 0;
+  padding: 0;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.setlist-picking li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.2rem 0;
+}
+
+.setlist-picking input {
+  width: 100%;
+  font-size: 16px;
 }

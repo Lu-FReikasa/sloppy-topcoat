@@ -182,3 +182,72 @@ describe("Setlists", () => {
     confirm.mockRestore();
   });
 });
+
+describe("Setlists in the library", () => {
+  const list = [sheet("a", "Song A"), sheet("b", "Song B")];
+  const gig: Setlist = { id: "L9", name: "Gig", items: [{ sheet_id: "b", newest: true }], updated_at: null, created_at: null };
+
+  function open() {
+    const sent: string[] = [];
+    const api = {
+      setlists: () => Promise.resolve({ setlists: [gig] }),
+      setlistUpdate: (_id: string, patch: { items?: SetlistItem[]; name?: string }) => {
+        sent.push(patch.name ?? (patch.items ?? []).map((i) => i.sheet_id).join(""));
+        return Promise.resolve({ ...gig, ...patch });
+      },
+    } as unknown as ApiClient;
+    window.localStorage.removeItem("topcoat.sheets.setlist");
+    render(
+      <Setlists api={api} list={list} library={<p>all the songs</p>} onOpen={() => undefined} onPlay={() => undefined} onPrint={() => undefined} onError={() => undefined} />,
+    );
+    return sent;
+  }
+  const choose = async () => fireEvent.click(await screen.findByRole("button", { name: /^Gig/ }));
+
+  it("shows the chosen setlist in place of the song list; All songs and Esc lead back", async () => {
+    open();
+    expect(screen.getByText("all the songs")).toBeTruthy();
+    await choose();
+    expect(screen.queryByText("all the songs")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Gig" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Song B" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^(All songs|Alle Lieder)/ }));
+    expect(screen.getByText("all the songs")).toBeTruthy();
+    await choose();
+    expect(fireEvent.keyDown(document.body, { key: "Escape" })).toBe(false); // taken from the shell
+    expect(screen.getByText("all the songs")).toBeTruthy();
+  });
+
+  it("adds songs from the setlist, one after the other, narrowed by the search", async () => {
+    const sent = open();
+    await choose();
+    fireEvent.click(screen.getByTestId("setlist-add-songs"));
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.change(dialog.getByRole("searchbox"), { target: { value: "song a" } });
+    expect(dialog.getAllByRole("listitem")).toHaveLength(1);
+    const add = dialog.getByRole("button", { name: /Song A/ });
+    fireEvent.click(add);
+    fireEvent.click(add);
+    await waitFor(() => expect(sent).toEqual(["ba", "baa"]));
+    // a field's and the dialog's Esc close the dialog only, the setlist stays
+    fireEvent.keyDown(dialog.getByRole("searchbox"), { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Gig" })).toBeTruthy();
+  });
+
+  it("renames by button, and Esc takes the typing back", async () => {
+    const sent = open();
+    await choose();
+    const rename = () => fireEvent.click(screen.getByRole("button", { name: /^(Rename|Umbenennen)$/ }));
+    rename();
+    const field = () => screen.getByRole("textbox", { name: /Name/ });
+    fireEvent.change(field(), { target: { value: "Other" } });
+    fireEvent.keyDown(field(), { key: "Escape" });
+    expect(screen.getByRole("heading", { name: "Gig" })).toBeTruthy();
+    rename();
+    fireEvent.change(field(), { target: { value: "Xmas" } });
+    fireEvent.keyDown(field(), { key: "Enter" });
+    await waitFor(() => expect(sent).toEqual(["Xmas"]));
+    expect(screen.getByRole("heading", { name: "Xmas" })).toBeTruthy();
+  });
+});

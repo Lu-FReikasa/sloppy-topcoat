@@ -5071,6 +5071,10 @@
         "title": "Titel",
         "artist": "Interpret, dann Titel"
       },
+      "all": "Alle Lieder",
+      "rename": "Umbenennen",
+      "addSongs": "+ Lieder hinzufügen",
+      "contained": "in der Setliste",
       "sortedHint": "Sortiert oder gesucht: die Nummern sind die Plätze in der Setliste. Umsortieren in der Reihenfolge der Setliste ohne Suche.",
       "noMatch": "Kein Lied der Setliste passt."
     },
