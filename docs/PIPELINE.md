@@ -35,6 +35,10 @@ gives (`POST /api/project/nodes/{id}/plan`): each step names its place by `symbo
 builds on in `needs`. The older fields `anchor` and `after` are refused with the field to use instead. Stored plans with
 `after` are read as `needs`; a stored plan that has only an anchor line has to be drafted again.
 
+The plan's test is a new file, which the last step writes. When an existing test already checks the change (one more
+entry of a list it loops over), the plan names that file with `"covered": true`: no test is written, and every step is
+shown the file. A plan that also changes a test file in one of its steps gets a new test all the same.
+
 ## A brief for Claude (`claude_brief.py`)
 
 Work too large for the local agents goes to a Claude Code session as one Markdown brief (local-first

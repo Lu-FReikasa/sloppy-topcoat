@@ -450,8 +450,10 @@ async def test_the_person_gives_the_plan_and_plan_umsetzen_carries_it(client: Te
     plain = await store.create_node(USER, project.id, kind="task", title="Kein Issue", body="x")
     runs = client.app.state.project_runs
 
+    there = "hub/tests/test_parse_there.py"
+
     async def read_live(user_id: Any, paths: list[str]) -> dict[str, str | None]:
-        return await read(paths)
+        return await read(paths) | ({there: "def test_x(): ...\n"} if there in paths else {})
 
     runs.fixes = SimpleNamespace(read_live=read_live)
     given = {
@@ -470,6 +472,14 @@ async def test_the_person_gives_the_plan_and_plan_umsetzen_carries_it(client: Te
     again = {k: filed[k] for k in ("summary", "steps", "test")}
     r = client.post(f"/api/project/nodes/{issue.id}/plan", json=again, headers=AUTH)
     assert r.status_code == 201, r.text
+    # so can one whose test is an existing file
+    covered = {**given, "test": {"path": there, "do": "its list has the case", "covered": True}}
+    for _ in range(2):
+        r = client.post(f"/api/project/nodes/{issue.id}/plan", json=covered, headers=AUTH)
+        assert r.status_code == 201, r.text
+        filed = await runs.issue_plan(USER, issue.id)
+        assert filed["test"] == covered["test"]
+        covered = {k: filed[k] for k in ("summary", "steps", "test")}
     # a plan that does not fit the code is refused with the reason, nothing is filed
     wrong = {**given, "steps": [{"path": PATH, "symbol": "nothing_like_it", "do": "x"}]}
     r = client.post(f"/api/project/nodes/{issue.id}/plan", json=wrong, headers=AUTH)

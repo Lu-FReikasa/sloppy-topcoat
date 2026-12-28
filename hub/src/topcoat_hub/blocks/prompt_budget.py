@@ -76,9 +76,11 @@ def trim_text(text: str, chars: int) -> str:
 # line "## <heading>" and runs to the next "## " heading or the end.
 WHOLE_FILE = "## The whole file"  # beside the place of a fix step, which shows its lines again
 LOOKED_UP = "## Looked up on the web"  # examples an investigation had looked up, for the steps
+EXISTING_TEST = "## The existing test"  # the test file that covers a plan, for the steps
 GIVE_UP = (
     WHOLE_FILE,
     LOOKED_UP,
+    EXISTING_TEST,
     "## Aus dem Wiki",
     "## Entscheidungen dazu",
     "## Was diese Dateien aus anderen Hub-Modulen benutzen",

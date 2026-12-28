@@ -250,7 +250,7 @@ def report_text(report: dict[str, Any], plan: dict[str, Any] | None, problems: l
         if isinstance(st, dict)
     ]
     test: dict[str, Any] = report["test"] if isinstance(report.get("test"), dict) else {}
-    kind = "vorhandene Datei" if test.get("covered") else "neue Datei"
+    kind = "vorhandene Datei" if test.get("covered") is True else "neue Datei"
     rows.append(f"{len(rows) + 1}. Test, {kind} `{test.get('path')}`: {test.get('do')}")
     head = "## Lösungsplan" + ("" if plan else " (passt nicht zum Code)")
     parts.append(head + "\n" + "\n".join(rows))
@@ -401,7 +401,7 @@ def plan_text(raw: dict[str, Any]) -> str:
         if isinstance(st, dict)
     ]
     test: dict[str, Any] = raw["test"] if isinstance(raw.get("test"), dict) else {}
-    kind = "existing file, covers it" if test.get("covered") else "new file"
+    kind = "existing file, covers it" if test.get("covered") is True else "new file"
     rows.append(f"Test ({kind} {test.get('path')}): {test.get('do')}")
     return "\n".join(rows)
 
@@ -762,9 +762,13 @@ def keep_true(report: dict[str, Any], raw: dict[str, Any]) -> None:
     """The report's check points that say what must stay true, into the order of the plan's test
     (#980): a draft that breaks one then fails on behaviour in the workshop. Live (DF8): the
     report said "a running task still gets 409", its draft took exactly that away, and only a lint
-    error stopped it."""
+    error stopped it. A test that exists already is not written, so it gets no order."""
     test = raw.get("test")
-    if not isinstance(test, dict) or not str(test.get("do") or "").strip():
+    if (
+        not isinstance(test, dict)
+        or test.get("covered") is True
+        or not str(test.get("do") or "").strip()
+    ):
         return
     do = str(test["do"])
     checks = [c for c in report.get("checks") or [] if isinstance(c, str) and _STAYS.search(c)]
