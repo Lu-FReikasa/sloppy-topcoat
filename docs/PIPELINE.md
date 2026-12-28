@@ -37,7 +37,9 @@ builds on in `needs`. The older fields `anchor` and `after` are refused with the
 
 The plan's test is a new file, which the last step writes. When an existing test already checks the change (one more
 entry of a list it loops over), the plan names that file with `"covered": true`: no test is written, and every step is
-shown the file. A plan that also changes a test file in one of its steps gets a new test all the same.
+shown the file. The hub refuses that for a step that changes existing code, unless it changes a list in capitals that
+the test names, or a style, text or Markdown file. A plan that also changes a test file in one of its steps gets a new
+test all the same; only a test step that another step builds on stays, and changes the file in place.
 
 ## A brief for Claude (`claude_brief.py`)
 

@@ -1135,3 +1135,21 @@ async def test_the_covering_test_goes_before_the_order_and_the_code_of_a_step() 
     assert left_out and "// case 0:" in sent["content"]
     assert inputs["step"] in sent["content"] and inputs["code"] in sent["content"]
     assert inputs["task"].split("## The task itself")[1] in sent["content"]
+
+
+def test_an_existing_test_does_not_cover_a_change_of_existing_code() -> None:
+    """Live 2026-12-28 (issue 2.86): a test that never clicked twice was taken as covering a
+    change of behaviour. It covers only a new entry of a list it walks, plus new code."""
+    changed = json.loads(covered_plan())
+    changed["steps"] = [{"path": WEB, "symbol": "cube", "where": "in", "do": "return 2"}]
+    listed = json.loads(covered_plan())
+    listed["steps"].append({"path": WEB, "symbol": "SCENES", "where": "in", "do": "add it"})
+    code = {
+        WEB: "export function cube() {\n  return 1;\n}\n\nexport const SCENES = [cube];\n",
+        WEB_TEST: 'import { SCENES } from "./scenes";\n',
+    }
+    for doc, refused in ((changed, True), (listed, False)):
+        p, problems = fs.parse_plan(json.dumps(doc))
+        assert p is not None, problems
+        found = fs.plan_problems(p, code)
+        assert any("new test" in x for x in found) is refused, found

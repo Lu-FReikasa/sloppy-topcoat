@@ -473,7 +473,11 @@ async def test_the_person_gives_the_plan_and_plan_umsetzen_carries_it(client: Te
     r = client.post(f"/api/project/nodes/{issue.id}/plan", json=again, headers=AUTH)
     assert r.status_code == 201, r.text
     # so can one whose test is an existing file
-    covered = {**given, "test": {"path": there, "do": "its list has the case", "covered": True}}
+    covered = {
+        **given,
+        "steps": [{**given["steps"][0], "where": "after"}],
+        "test": {"path": there, "do": "its list has the case", "covered": True},
+    }
     for _ in range(2):
         r = client.post(f"/api/project/nodes/{issue.id}/plan", json=covered, headers=AUTH)
         assert r.status_code == 201, r.text
