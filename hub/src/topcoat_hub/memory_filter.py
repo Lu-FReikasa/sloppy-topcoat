@@ -320,15 +320,18 @@ _HEADER_IS = r"[\\\"']{0,4}[ \t]{0,8}[:=][ \t]{0,8}[\\\"']{0,4}"
 _BASIC_HEADER = re.compile(
     rf"(?i)\bauthorization{_HEADER_IS}basic[ \t]{{1,8}}(?P<value>[^\s,;\"'\\=]{{4,400}})"
 )
-_BASIC_VALUE = re.compile(r"(?<![^\s\"'\]])(?P<value>[^\s,;\"'\\=]{4,400})={0,2}")
+_BASE64 = re.compile(r"[A-Za-z0-9+/_\-]{4,400}")
+# right behind "Basic" or what took its place: the same word elsewhere in the text is none
+_BASIC_VALUE = re.compile(r"(?i)(?:\bbasic|\])[ \t]{1,8}(?P<value>[^\s,;\"'\\=]{4,400})={0,2}")
 # every value of a cookie header; the rule for "name: value" has taken the first one by then
 _COOKIE_NAME = r"[^\s=;,\"'\\]{1,100}"
 _COOKIE_VALUE = r"=(?:\\{0,4}\"[^\"\r\n;]*\"|\\{0,4}'[^'\r\n;]*'|[^\s;\"'\\]*)"
 _COOKIES = re.compile(
     rf"(?i)(?P<head>\b(?:set-)?cookie{_HEADER_IS})"
-    rf"(?P<first>\[REDACTED[:\w]{{0,30}}\]{{1,2}}"
+    rf"(?P<first>\[REDACTED[:\w]{{0,30}}\]{{1,2}}(?P<rest>,[^;\"'\\\r\n]{{0,200}}\\{{0,4}}[\"'](?=[\s;]|$))?"
     rf"|(?:{_COOKIE_NAME};[ \t]{{0,8}}){{0,8}}{_COOKIE_NAME}{_COOKIE_VALUE})"
-    rf"(?P<more>(?:;[ \t]{{0,8}}{_COOKIE_NAME}(?:{_COOKIE_VALUE})?)*)"
+    rf"(?P<more>(?:;[ \t]{{0,8}}{_COOKIE_NAME}(?:{_COOKIE_VALUE})?"
+    rf"|,[ \t]{{0,8}}{_COOKIE_NAME}{_COOKIE_VALUE})*)"
 )
 
 
@@ -486,6 +489,7 @@ def check(text: str, prose: bool = False) -> str | None:
 # --- removal for text that leaves the hub (E3-02) ---------------------------------------------
 
 REDACTED = "[REDACTED]"
+_MARKER = re.compile(r"\[REDACTED[^\]]*\]")
 _PEM_BLOCK = re.compile(
     r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|\Z)"
 )
@@ -573,18 +577,41 @@ def _without_apart(
     """``text`` without the values of :func:`_apart` and of cookie headers, and the rules that
     fired. The last step: removing a value any earlier could take the name of the next one."""
     fired: list[str] = []
+
+    def element(m: re.Match[str]) -> str:
+        """The rest of a value of which another rule took a part."""
+        if "[REDACTED" not in m.group("value") or _MARKER.fullmatch(m.group("value")):
+            return m.group()
+        fired.append("password")
+        return f"{m.group()[: m.start('value') - m.start()]}[REDACTED:password]"
+
     for place, name, values in found:
 
-        def value(m: re.Match[str], name: str = name, values: set[str] = values) -> str:
+        def value(
+            m: re.Match[str],
+            name: str = name,
+            values: set[str] = values,
+            place: re.Pattern[str] = place,
+        ) -> str:
+            before, rest = m.group()[: m.start("value") - m.start()], ""
             if m.group("value") not in values:
-                return m.group()
+                # the base64 ends where a bracket or the end of a sentence follows
+                head = _BASE64.match(m.group("value")) if place is _BASIC_VALUE else None
+                if not head or head.group() not in values:
+                    return m.group()
+                rest = m.group()[m.start("value") - m.start() + head.end() :]
             fired.append(name)
-            return f"{m.group()[: m.start('value') - m.start()]}[REDACTED:{name}]"
+            return f"{before}[REDACTED:{name}]{rest}"
 
         text = place.sub(value, text)
+    if "[REDACTED" in text:
+        for pattern, _, place in _APART:
+            if place is _IN_ELEMENT:
+                text = pattern.sub(element, text)
 
     def cookies(m: re.Match[str]) -> str:
-        if not m.group("more") and m.group("first").startswith("[REDACTED"):
+        taken = m.group("first").startswith("[REDACTED") and not m.group("rest")
+        if taken and not m.group("more"):
             return m.group()
         fired.append("secret_value")
         return f"{m.group('head')}{REDACTED}"
@@ -660,4 +687,4 @@ def scrub(text: str, keep_paths: bool = False) -> tuple[str, list[str]]:
 def check_scrubbed(text: str) -> str | None:
     """Last line of defence: the rule that still finds a secret in text that went through
     :func:`scrub` (the removal markers themselves do not count)."""
-    return check(re.sub(r"\[REDACTED[^\]]*\]", "", text))
+    return check(_MARKER.sub("", text))
