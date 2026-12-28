@@ -12,7 +12,9 @@ These tables grow with every heartbeat and every call and nothing read them afte
   (365) after the run, but the newest one with a speed per node and model always stays (the
   gateway's estimates read it, #607);
 * ``lab_digests`` -- the scheduled lab digest of each person (D133): ``retention_lab_digests_days``
-  (30) after the run; a finding that led to a proposal keeps its evidence in the proposal's rows.
+  (30) after the run; a finding that led to a proposal keeps its evidence in the proposal's rows;
+* ``block_steps`` -- what each step of a block program asked its model and got back:
+  ``retention_block_steps_days`` (30) after the call.
 
 Rows are deleted in batches so that one run never holds a lock for long. The chats, notes, tasks and
 their steps are the person's data and are not touched here."""
@@ -26,7 +28,7 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub.config import Settings
-from topcoat_hub.models import LabDigest, NodeBenchmark, NodeEvent, ToolCall
+from topcoat_hub.models import BlockStep, LabDigest, NodeBenchmark, NodeEvent, ToolCall
 
 log = logging.getLogger(__name__)
 
@@ -77,6 +79,11 @@ class Retention:
         if days > 0:
             gone["lab_digests"] = await self._delete(
                 LabDigest, LabDigest.id, LabDigest.run_at, now - timedelta(days=days)
+            )
+        days = self.settings.retention_block_steps_days
+        if days > 0:
+            gone["block_steps"] = await self._delete(
+                BlockStep, BlockStep.id, BlockStep.created_at, now - timedelta(days=days)
             )
         if any(gone.values()):
             log.info("retention: removed %s", ", ".join(f"{n} {t}" for t, n in gone.items() if n))

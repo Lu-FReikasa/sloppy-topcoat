@@ -35,7 +35,10 @@ if [ -z "$QUICK" ] && [ -f /work/web/package.json ] && [ -d /opt/web/node_module
   if [ -n "$GATE" ]; then
     echo "=== web gate: lint, typecheck"
     export HOME=/tmp
-    ( web_links "$GATE" && cd "$GATE/web" && npm run --silent lint && npm run --silent typecheck ) \
+    # both run: a lint line must not hide a type error (live 2026-12-27: a doubled function showed
+    # two repair rounds late)
+    ( web_links "$GATE" && cd "$GATE/web" && { rc=0; npm run --silent lint || rc=$?; \
+      npm run --silent typecheck || rc=$?; exit "$rc"; } ) \
       > /tmp/web-gate.log 2>&1 || web_gate=$?
     head -c 8000 /tmp/web-gate.log
     if [ "$web_gate" -ne 0 ]; then
