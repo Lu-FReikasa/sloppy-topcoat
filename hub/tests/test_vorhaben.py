@@ -15,6 +15,7 @@ from tests.conftest import AUTH, TEST_DB_URL
 from tests.users import make_user
 from topcoat_hub import decompose as dc
 from topcoat_hub import vorhaben as vh
+from topcoat_hub.failure_print import NO_ANSWER
 from topcoat_hub.issue_fixes import LIVE_REPO
 from topcoat_hub.models import DEV_ADMIN_ID as USER
 from topcoat_hub.project_base import Invalid
@@ -251,6 +252,12 @@ async def test_a_failure_twice_replans_its_branch_once_then_blocks(client: TestC
     items = {i.spec.id: i for i in await coord.items(USER, large)}
     node = await store.get_node(USER, items["s1"].node.id)
     await store.update_node(USER, node.id, revision=node.revision, status="done")
+    # a repair round no model answered is not the second failure: its next round is on its way
+    silent = failed_fix()
+    silent.error = f"{NO_ANSWER}the node is away"
+    pipe.by_node[str(items["s2"].node.id)] = [failed_fix(), silent]
+    shown = {s["id"]: s for s in (await coord.view(USER, large.id))["subtasks"]}
+    assert shown["s2"]["state"] == "failed" and shown["s2"]["next"] == "nächster Entwurf"
     pipe.by_node[str(items["s2"].node.id)] = [failed_fix(), failed_fix()]
     shown = {s["id"]: s for s in (await coord.view(USER, large.id))["subtasks"]}
     assert shown["s2"]["state"] == "failed" and shown["s2"]["next"] == "wird neu geplant"

@@ -2476,7 +2476,8 @@ class FixService:
     async def next_draft(self, fix: IssueFix, why: str) -> None:
         """The next draft of a failed fix, with what went wrong and the last version at the place
         that failed. None when the same failure came twice in a row (failure_print.py), when a
-        repair made no headway (two drafts the same, or refused for the same reason) or when the
+        repair made no headway (two drafts the same, or refused for the same reason), when no model
+        answered two repair rounds in a row (one such round is not counted), or when the
         issue's drafts already failed AUTO_RETRIES times in a row (a failed draft the person
         discarded ends the row): then the person decides, told by an inbox item."""
         if self.runs is None:
@@ -2505,6 +2506,11 @@ class FixService:
                 # fresh run on another model from getting a single repair); a draft the hub set
                 # aside unapplied (a newer one came) stays transparent
                 break
+        if len(failed) > 1 and all(failure_print.unanswered(f) for f in failed[:2]):
+            await self._blocked(fix, f"no model answered two repair rounds in a row: {why[:400]}")
+            return
+        # a round no model answered is no draft: it gets another round and is not counted
+        failed = failure_print.judged(failed)
         prints = [failure_print.of_fix(f) for f in failed]
         same = failure_print.repeats(prints)
         # a whole red draft is repaired round by round from its code and its error, a fresh

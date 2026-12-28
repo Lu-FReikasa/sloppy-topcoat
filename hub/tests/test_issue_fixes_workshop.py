@@ -3,6 +3,7 @@ in the middle of another draft leaves the draft waiting, and a draft that does n
 is planned anew instead of repaired."""
 
 import uuid
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -21,7 +22,10 @@ from tests.test_issue_fixes import (
     settled,
 )
 from topcoat_hub import issue_fixes as fx
+from topcoat_hub.failure_print import NO_ANSWER
 from topcoat_hub.models import AgentTask, Node
+from topcoat_hub.project_events import PERSON
+from topcoat_hub.project_runs import RunService
 from topcoat_hub.tools import Caller, ToolError
 
 FIX_PATH = GOOD["edits"][0]["path"]
@@ -445,3 +449,87 @@ async def test_two_repaired_drafts_refused_for_one_reason_end_the_repair(
     assert len(service.runs.started) == 3  # another name each time; then the same one again
     [item] = [i for i in await _blocked_items(client) if i.ref["node_id"] == str(issue.id)]
     assert item.summary.startswith("the last two drafts were refused for the same reason: ")
+
+
+async def _silent_round(client: TestClient, service: Any, issue: Any, red: Any) -> None:
+    """A repair round no model answered, as project_runs files it: the old draft, its test run."""
+    why = f"{NO_ANSWER}the node is away"
+    run = await _run_of(client, fx.REPAIR_PROGRAM)
+    fix = await service.create(USER, issue.id, run, "x", red.edits, [])
+    await service.refuse_draft(fix.id, why, red.tests)
+    await service.next_draft(await service.get(USER, fix.id), why)
+
+
+@pytest.mark.asyncio
+async def test_a_round_no_model_answered_gets_one_more(client: TestClient) -> None:
+    issue = await _issue(client)
+    service = _service(client, FakeTools(test_state="failed", log=RED_LOG))
+    before = len(await _blocked_items(client))
+    # two drafts red in the same way: a third one would end the repair
+    for n in range(2):
+        red = await service.create(USER, issue.id, None, "x", edit_no(n), [])
+        await service.apply(ADMIN, red.id)
+        await settled(service)
+    red = await service.get(USER, red.id)
+    assert len(service.runs.started) == 2
+    await _silent_round(client, service, issue, red)
+    assert len(service.runs.started) == 3  # no draft, so not the third one
+    await _silent_round(client, service, issue, red)
+    assert len(service.runs.started) == 3
+    items = await _blocked_items(client)
+    assert len(items) == before + 1
+    assert items[-1].summary.startswith("no model answered two repair rounds in a row: ")
+
+
+@pytest.mark.asyncio
+async def test_a_silent_round_does_not_hide_that_the_next_one_changed_nothing(
+    client: TestClient,
+) -> None:
+    issue = await _issue(client)
+    service = _service(client, FakeTools(test_state="failed", log=RED_LOG))
+    red = await service.create(USER, issue.id, None, "x", GOOD["edits"], [])
+    await service.apply(ADMIN, red.id)
+    await settled(service)
+    red = await service.get(USER, red.id)
+    await _silent_round(client, service, issue, red)
+    assert len(service.runs.started) == 2
+    why = "die Reparatur passte zweimal nicht: the answer has no edit block"
+    run = await _run_of(client, fx.REPAIR_PROGRAM)
+    same = await service.create(USER, issue.id, run, "x", red.edits, [])
+    await service.refuse_draft(same.id, why, red.tests)
+    await service.next_draft(await service.get(USER, same.id), why)
+    assert len(service.runs.started) == 2
+    assert (await _blocked_items(client))[-1].summary.startswith("the last two drafts are the same")
+
+
+@pytest.mark.asyncio
+async def test_the_round_after_a_silent_one_repairs_the_red_draft_with_its_own_error(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    issue = await _issue(client)
+    sm = client.app.state.sessionmaker  # type: ignore[attr-defined]
+    runs = RunService(sm, SimpleNamespace(), PERSON)
+    runs.fixes = service = _service(client, FakeTools())
+    refusal = "die Edits passen nicht zum Code: hub/x.py:3: os is imported but never used"
+    red = await service.create(USER, issue.id, None, "x", GOOD["edits"], [])
+    await service.refuse_draft(red.id, refusal)  # never tested: its error is all there is
+    shown: list[str] = []
+
+    async def asker(*_a: Any) -> Any:
+        async def ask(_name: str, inputs: dict[str, Any]) -> tuple[str, str]:
+            shown.append(inputs["failure"])
+            return "", ""
+
+        return ask
+
+    async def live(_user: uuid.UUID, paths: list[str]) -> dict[str, str | None]:
+        return {p: "a = 1\n" if p == FIX_PATH else None for p in paths}
+
+    monkeypatch.setattr(runs, "_asker", asker)
+    monkeypatch.setattr(service, "read_live", live)
+    for _ in range(2):
+        run = await _run_of(client, fx.REPAIR_PROGRAM)
+        await runs._store.set_run(USER, issue.id, status="in_progress", task_id=run, reason="x")
+        _, [problem] = await runs._repair(USER, run)
+        assert problem.startswith(NO_ANSWER)
+    assert shown == [refusal] * 4
