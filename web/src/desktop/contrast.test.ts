@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { paletteOf } from "../shell/trustedLook";
+import { TRUSTED_CSS } from "../shell/trustedStyle";
 import { resolveTheme } from "./theme";
 
 const MIN = 4.5;
@@ -273,10 +274,9 @@ describe("the status badges", () => {
     );
   });
 
-  it("give every state of an issue fix a fill (P4 finding 2: white on paper before)", () => {
-    const names = BADGES.map((b) => b.name).join(", ");
+  it("give every state of an issue fix a colour of its card (P4 finding 2: white on paper before)", () => {
     for (const state of ["draft", "applying", "testing", "passed", "failed", "queued", "live", "rolled_back", "refused", "discarded"]) {
-      expect(names, state).toContain(`.badge.fix-${state}`);
+      expect(TRUSTED_CSS, state).toMatch(new RegExp(`\\.trusted \\.fix-${state}[,\\s]`));
     }
   });
 

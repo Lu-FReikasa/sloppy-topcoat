@@ -52,6 +52,8 @@ function detail(id: string, title: string): SheetDetail {
       ],
       chordpro: "",
     },
+    checks: [],
+    verse_choice: null,
     source_list: [],
   };
 }

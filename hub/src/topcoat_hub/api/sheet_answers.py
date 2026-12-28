@@ -155,11 +155,33 @@ class SheetSource(Answer):
     complete: bool
 
 
+class SheetFinding(Answer):
+    """One doubt about the sheet (``sheets.checks``)."""
+
+    code: str
+    detail: list[str]
+
+
+class VerseOption(Answer):
+    index: int
+    label: str
+    line: str
+    sung: int | None
+    keep: bool
+
+
+class VerseChoiceView(Answer):
+    recordings: int
+    verses: list[VerseOption]
+
+
 class SheetOut(SheetSummary):
     """The sheet as its view shows it (``api.sheets.full``)."""
 
     view: dict[str, Any]
     source_list: list[SheetSource]
+    checks: list[SheetFinding]
+    verse_choice: VerseChoiceView | None
 
 
 class ResearchJob(Answer):
