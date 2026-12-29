@@ -410,7 +410,7 @@ async def _references(web: Web, req: Request, say: Callable[[str], None]) -> lis
             f"{quote(req.artist)}&track_name={quote(req.song)}"
         )
     else:
-        url = f"https://lrclib.net/api/search?q={quote(req.song)}"
+        url = f"https://lrclib.net/api/search?track_name={quote(req.song)}"
     try:
         # as it came (format html passes JSON through): with synced lyrics the answer is longer
         # than the text form's limit, and a cut JSON is no JSON

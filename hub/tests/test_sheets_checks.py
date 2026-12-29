@@ -262,3 +262,8 @@ def test_counting_the_verses_of_long_recordings_stays_quick() -> None:
     start = time.process_time()
     verses.use(sheet, refs)
     assert time.process_time() - start < 5
+
+
+def test_a_single_chord_left_as_the_only_word_of_a_line_is_found() -> None:
+    assert found("{title: T}\n\n Bm      [Em]\n[C]a golden lantern\n") == ["chords_in_lyrics"]
+    assert found("{title: T}\n\n[C]Am [G]Ende\n[D]Oh\n") == []

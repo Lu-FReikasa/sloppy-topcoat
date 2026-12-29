@@ -224,3 +224,27 @@ def test_what_the_database_refuses_is_left_out() -> None:
     page = "<pre>C       G\nfirst\x00 line\nF\nmore</pre>"
     found = sources.pre_blocks("https://example.org/x", page)
     assert found is not None and "\x00" not in found.raw + found.text
+
+
+def test_a_chord_in_brackets_at_the_end_of_a_chord_line_is_read() -> None:
+    # a page marks the chord played before the next line: "Bm      [ Em ]"
+    for line in ("Bm                [ Em ]", "Bm                [Em]", "Bm   A          [ Em  D ]"):
+        sheet = chordpro.parse(plaintext.to_chordpro(line + "\n a lantern lights the shore\n"))
+        lines = [ln for sec in sheet.sections for ln in sec.lines]
+        assert len(lines) == 1, line
+        assert lines[0].lyrics.split() == ["a", "lantern", "lights", "the", "shore"]
+        assert lines[0].chords[0].name() == "Bm" and "Em" in [c.name() for c in lines[0].chords]
+
+
+def test_brackets_that_hold_no_chord_of_the_line_stay() -> None:
+    assert "[Am]hello [C]you" in plaintext.to_chordpro("[Am]hello [C]you\n")
+    assert "{x_part: Slow down}" in plaintext.to_chordpro("[Slow down]\nC  G\nwords here\n")
+    assert "[C]A new [G]day" in plaintext.to_chordpro("[C]A new [G]day\n")
+
+
+async def test_without_an_artist_the_recordings_are_asked_for_by_title() -> None:
+    # a search over everything also matches artist and album and fills the answer with other songs
+    web = FakeWeb({}, [])
+    await research.research(web, research.Request("Example Song", "", "guitar", ""))
+    (url,) = [u for u, _ in web.fetched if "lrclib.net" in u]
+    assert url == "https://lrclib.net/api/search?track_name=Example%20Song"
