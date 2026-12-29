@@ -24,6 +24,17 @@ func diffHash(diff string) string {
 // noTextDiff is how git prints a changed file whose lines it does not show.
 var noTextDiff = regexp.MustCompile(`(?m)^Binary files .* differ$`)
 
+// errTooLarge refuses a change that git's output limit cut.
+var errTooLarge = inputErr("the change is larger than %d MB, too large to be checked: make it smaller", gitOutputLimit>>20)
+
+// checkMessage refuses a commit message with a value that looks like a secret.
+func checkMessage(msg string) error {
+	if _, n := tools.Mask(msg); n > 0 {
+		return inputErr("the commit message contains %d value(s) that look like secrets: write it without them", n)
+	}
+	return nil
+}
+
 // secretsIn counts the values in the staged change that look like secrets, as repo.diff shows them.
 // diff is the whole change that git printed; one that git's output limit cut is refused. Every
 // changed file is read as text, also one that git prints without its lines.
@@ -36,7 +47,7 @@ func (w *Workshop) secretsIn(ctx context.Context, dir, diff string) (int, error)
 		}
 	}
 	if len(diff) >= gitOutputLimit {
-		return 0, inputErr("the change is larger than %d MB, too large to be checked: make it smaller", gitOutputLimit>>20)
+		return 0, errTooLarge
 	}
 	_, n, err := w.maskDiff(ctx, dir, diff)
 	if err != nil || n > 0 || !strings.Contains(diff, "\x00") {
@@ -51,7 +62,7 @@ func (w *Workshop) secretsIn(ctx context.Context, dir, diff string) (int, error)
 // exactly that change: if the worktree differs by one byte, nothing is committed.
 //
 // It pushes a branch `topcoat/*` that is not the default branch, never forces, and refuses a
-// change in which the secret scanner finds something.
+// change or a commit message in which the secret scanner finds something.
 func (w *Workshop) capPush() capability.Capability {
 	return wcap{
 		name: "repo.push", confirm: true,
@@ -81,6 +92,9 @@ func (w *Workshop) capPush() capability.Capability {
 			msg := strings.TrimSpace(in.Message)
 			if len(msg) < 3 || len(msg) > maxMessageBytes || !utf8.ValidString(msg) || strings.ContainsRune(msg, 0) {
 				return nil, inputErr("the commit message needs 3 to %d characters of text", maxMessageBytes)
+			}
+			if err := checkMessage(msg); err != nil {
+				return nil, err
 			}
 			if !strings.HasPrefix(in.Branch, "topcoat/") || in.Branch == spec.Branch || !branchRe.MatchString(in.Branch) ||
 				strings.Contains(in.Branch, "..") || strings.HasSuffix(in.Branch, "/") || strings.HasSuffix(in.Branch, ".lock") {

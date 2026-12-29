@@ -113,6 +113,8 @@ type dirState struct {
 	// steps that take minutes (longsteps.go), in memory like the test runs
 	stepsMu sync.Mutex
 	steps   map[string]*longStep
+
+	readCommits sync.Map // IDs of the commits that passed checkCommits (publish.go)
 }
 
 var (

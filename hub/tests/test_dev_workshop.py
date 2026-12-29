@@ -411,6 +411,17 @@ def test_a_change_that_must_not_leave_is_not_even_proposed(
     assert node.execute_calls == []
 
 
+def test_the_commit_message_of_a_push_is_checked_too(
+    client: TestClient, connect, proposals_on, repos
+) -> None:
+    repos("app", "acme/app", "test-branch")
+    _, node = dev_node(client, connect)
+    r = push_proposal(client, message="Fix paging\n\npassword=hunter2hunter2")
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "secrets_found", r.text
+    assert "hunter2" not in r.text and node.execute_calls == []
+    assert push_proposal(client, message="Read the password from the settings").status_code == 200
+
+
 def test_only_a_test_branch_repository_and_a_connected_dev_node_can_push(
     client: TestClient, connect, proposals_on, repos
 ) -> None:

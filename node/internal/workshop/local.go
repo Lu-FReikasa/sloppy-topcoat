@@ -390,23 +390,37 @@ func (w *Workshop) capMerge() capability.Capability {
 	}
 }
 
-// mergeCommit merges in a temporary worktree of the origin, removed again whatever happens.
-func (w *Workshop) mergeCommit(ctx context.Context, origin, repo, branch, into, message string) (any, error) {
+// tempWorktree adds a worktree of a local origin and returns it with
+// the function that removes it again.
+func (w *Workshop) tempWorktree(ctx context.Context, origin, repo, commit string, options ...string) (string, func(), error) {
 	tmp := filepath.Join(w.dir, ".merge", repo+"-"+strconv.FormatInt(time.Now().UnixNano(), 36))
 	if err := os.MkdirAll(filepath.Dir(tmp), 0o700); err != nil {
-		return nil, err
+		return "", nil, err
 	}
-	if _, err := w.bare(ctx, origin, nil, "", "worktree", "add", "--quiet", "--", tmp, into); err != nil {
-		return nil, err
+	args := append([]string{"worktree", "add", "--quiet"}, options...)
+	if _, err := w.bare(ctx, origin, nil, "", append(args, "--", tmp, commit)...); err != nil {
+		return "", nil, err
 	}
-	defer func() {
+	return tmp, func() {
 		_, _ = w.bare(context.WithoutCancel(ctx), origin, nil, "", "worktree", "remove", "--force", "--", tmp)
 		_ = os.RemoveAll(tmp)
 		_, _ = w.bare(context.WithoutCancel(ctx), origin, nil, "", "worktree", "prune")
-	}()
+	}, nil
+}
+
+// mergeCommit merges in a temporary worktree of the origin, removed again whatever happens.
+func (w *Workshop) mergeCommit(ctx context.Context, origin, repo, branch, into, message string) (any, error) {
+	tmp, remove, err := w.tempWorktree(ctx, origin, repo, into)
+	if err != nil {
+		return nil, err
+	}
+	defer remove()
 	msg := strings.TrimSpace(message)
 	if msg == "" {
 		msg = "Take " + branch + " into " + into
+	}
+	if err := checkMessage(msg); err != nil {
+		return nil, err
 	}
 	if _, err := w.git(ctx, tmp, nil, "", "merge", "--no-ff", "--quiet", "-m", msg, "refs/heads/"+branch); err != nil {
 		files, _ := w.git(ctx, tmp, nil, "", "diff", "--name-only", "--diff-filter=U")
@@ -425,7 +439,8 @@ func (w *Workshop) mergeCommit(ctx context.Context, origin, repo, branch, into, 
 // --- workshop.publish / workshop.pull ------------------------------------------------------
 
 // capPublish pushes a branch of a local repository to its remote (the call's Spec): never forced,
-// so a remote that moved on is a refusal, not an overwrite.
+// so a remote that moved on is a refusal, not an overwrite. The commits the remote does not have are
+// checked first (checkCommits).
 func (w *Workshop) capPublish() capability.Capability {
 	return wcap{
 		name: "workshop.publish", manage: true,
@@ -457,11 +472,18 @@ func (w *Workshop) capPublish() capability.Capability {
 				return nil, inputErr("there is no branch %q", in.Branch)
 			}
 			ref := "refs/heads/" + in.Branch
-			if _, err := w.bare(ctx, origin, authFor(spec), "", "push", "--", spec.URL, ref+":"+ref); err != nil {
+			head, err := w.bare(ctx, origin, nil, "", "rev-parse", "--verify", ref)
+			if err != nil {
+				return nil, err
+			}
+			head = strings.TrimSpace(head)
+			if err := w.checkCommits(ctx, origin, in.Repo, head, spec); err != nil {
+				return nil, err
+			}
+			if _, err := w.bare(ctx, origin, authFor(spec), "", "push", "--", spec.URL, head+":"+ref); err != nil {
 				return nil, fmt.Errorf("publish failed: %w", err)
 			}
-			commit, _ := w.bare(ctx, origin, nil, "", "rev-parse", "--short=12", ref)
-			return map[string]any{"repo": in.Repo, "published": true, "branch": in.Branch, "commit": strings.TrimSpace(commit)}, nil
+			return map[string]any{"repo": in.Repo, "published": true, "branch": in.Branch, "commit": head[:12]}, nil
 		},
 	}
 }
@@ -595,6 +617,9 @@ func (w *Workshop) capCommit() capability.Capability {
 			msg := strings.TrimSpace(in.Message)
 			if len(msg) < 3 || len(msg) > maxMessageBytes {
 				return nil, inputErr("the commit message needs 3 to %d characters", maxMessageBytes)
+			}
+			if err := checkMessage(msg); err != nil {
+				return nil, err
 			}
 			unlock := w.lock(in.Repo)
 			defer unlock()
