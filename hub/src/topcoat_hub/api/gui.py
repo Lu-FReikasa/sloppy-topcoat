@@ -629,9 +629,13 @@ async def new_pairing_code(
         await create_pairing_code(db, user.id, state.settings.pairing_code_ttl_seconds)
     )
     # What the GUI needs to print the pair command: the URL nodes should use (None: the
-    # address the GUI was opened with) and the CA fingerprint to pin (None: system trust).
-    code["hub_url"] = state.settings.public_url.rstrip("/") or None
-    code["ca_fingerprint"] = state.tls.ca_fingerprint
+    # address the GUI was opened with) and the CA fingerprint to pin (None: system trust, also
+    # when that URL is a reverse proxy with a certificate of its own).
+    public_url = state.settings.public_url.rstrip("/")
+    code["hub_url"] = public_url or None
+    code["ca_fingerprint"] = (
+        state.tls.fingerprint_for(public_url) if public_url else state.tls.ca_fingerprint
+    )
     return code
 
 
