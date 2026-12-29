@@ -365,7 +365,7 @@ def _is_beside(m: re.Match[str]) -> bool:
 def _without_keys(text: str) -> str:
     """Private keys, API keys and tokens, whatever stands around them."""
     plain, places, left_out = _plain(text)
-    spans = [m.span() for p in (memory_filter._PEM_BLOCK, *_KEYS) for m in p.finditer(plain)]
+    spans = [m.span() for p in (*memory_filter.PRIVATE_KEYS, *_KEYS) for m in p.finditer(plain)]
     if len(places) > 1:  # the memory filter's other forms, read in the text without its escapes
         for p, counts, _ in (*memory_filter._APART, *memory_filter._PAIRS, *memory_filter._SHOWN):
             for m in p.finditer(plain):

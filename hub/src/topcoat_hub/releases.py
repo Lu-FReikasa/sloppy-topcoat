@@ -23,6 +23,7 @@ from typing import Any
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from topcoat_hub import memory_filter
 from topcoat_hub.models import Node, ReleaseBuild
 from topcoat_hub.tools import BUILD_MANAGE, HUB_MANAGE, Caller, ToolError, ToolService, manage
 from topcoat_hub.updates import (
@@ -55,9 +56,7 @@ CREATED_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 
 # what must never reach a stored log (the node filters first; this is the second pair of eyes)
 _SECRETS = [
-    re.compile(
-        r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)", re.S
-    ),
+    *memory_filter.PRIVATE_KEYS,
     re.compile(r"\b(?:ghp|gho|ghs|ghu|github_pat)_[A-Za-z0-9_]{20,}"),
     re.compile(r"\b(?:sk|pk|rk)-[A-Za-z0-9_-]{20,}"),
     re.compile(r"(?i)\b(bearer|token|authorization)(\s*[:=]\s*|\s+)[A-Za-z0-9._~+/=-]{16,}"),

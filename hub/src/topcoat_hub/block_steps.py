@@ -46,7 +46,7 @@ def _clean(text: Any) -> str:
 
 def _filtered(text: str) -> str:
     # a private key goes whole, before a long run could take one of its two ends
-    text = memory_filter._PEM_BLOCK.sub("[REDACTED:private_key]", text)
+    text = memory_filter.without_private_keys(text)
     return memory_filter.scrub(_LONG_RUN.sub(_shorten, text), keep_paths=True)[0]
 
 

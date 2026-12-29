@@ -186,10 +186,22 @@ def test_secrets_are_masked_in_a_log() -> None:
     log = (
         "using ghp_" + "a" * 30 + " and Bearer abcdefghijklmnop1234 then password=hunter22x\n"
         "-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n-----END OPENSSH PRIVATE KEY-----\n"
+        "-----BEGIN PGP PRIVATE KEY BLOCK-----\nBBBB\n-----END PGP PRIVATE KEY BLOCK-----\n"
+        "Private-Lines: 1\nCCCC\nPrivate-MAC: 0a0a\n"
         "topcoat-update-key-v1 " + "A" * 44 + "\nplain line"
     )
     masked = mask_secrets(log)
-    for secret in ("ghp_", "abcdefghijklmnop1234", "hunter22x", "AAAA", "topcoat-update-key-v1 A"):
+    for secret in (
+        "ghp_",
+        "abcdefghijklmnop1234",
+        "hunter22x",
+        "AAAA",
+        "BBBB",
+        "CCCC",
+        "topcoat-update-key-v1 A",
+    ):
+        assert secret not in masked
+    for secret in ("AAAA", "BBBB", "CCCC"):  # the keys
         assert secret not in masked
     assert "plain line" in masked and masked.count("[masked]") >= 4
 
