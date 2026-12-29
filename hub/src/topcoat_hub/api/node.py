@@ -168,6 +168,7 @@ async def pair(request: Request, db: AsyncSession = Depends(get_db)) -> dict[str
         agent_version=body.get("agent_version"),
         config=config,
         config_hash=config_hash(config),
+        owner_id=code.user_id,  # D156: the code says whose machine this is
     )
     db.add(node)
     await db.flush()

@@ -29,6 +29,7 @@ from topcoat_hub.config import Settings
 from topcoat_hub.core_mirror import Mirror
 from topcoat_hub.db import release
 from topcoat_hub.embedding import Embedder, EmbeddingError
+from topcoat_hub.job_log import for_person
 from topcoat_hub.knowledge_store import KnowledgeStore, utcnow
 from topcoat_hub.models import KnowledgeSource, Node
 from topcoat_hub.tools import Caller, ToolError, ToolService
@@ -505,6 +506,7 @@ class KnowledgeService:
         """How much of a hit is shown: the whole chunk, or less when the setting says so."""
         return max(int(self._settings.knowledge_hit_chars), 100)
 
+    @for_person
     async def _index(self, owner: uuid.UUID, source_id: uuid.UUID) -> None:
         async with self._sm() as db:
             store = KnowledgeStore(db, owner)

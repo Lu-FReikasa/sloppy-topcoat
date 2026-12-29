@@ -187,6 +187,20 @@ class Renamed(Answer):
     rewritten: dict[str, int]
 
 
+class NodePerson(Answer):
+    id: str
+    name: str
+    shared: bool
+
+
+class NodeAccess(Answer):
+    owner_id: str | None
+    owner_name: str | None
+    # False for another person's machine: only its owner changes who may use it (D156)
+    can_change: bool
+    users: list[NodePerson]
+
+
 class WakeSent(Answer):
     sent: int
     broadcast: str

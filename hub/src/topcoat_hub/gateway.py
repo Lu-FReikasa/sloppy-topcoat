@@ -50,7 +50,9 @@ from topcoat_hub.models import (
     NodeBenchmark,
     NodeEvent,
     NodeInventory,
+    NodeShare,
     NodeSpeed,
+    User,
 )
 from topcoat_hub.node_policy import (
     ALL_NODES,
@@ -756,6 +758,15 @@ class _NodeView:
     voice_holds_gpu: bool = False
     # when the hub last stored the node's heartbeat or inventory (None: never)
     seen_at: datetime | None = None
+    # D156: who may have this node answer for them
+    owner_id: uuid.UUID | None = None
+    users: frozenset[uuid.UUID] = frozenset()  # owner (or the admins) and the shares
+    admins: frozenset[uuid.UUID] = frozenset()
+
+    @property
+    def house(self) -> bool:
+        """The admins\' own machine: what works for no person in particular may run there."""
+        return self.owner_id is None or self.owner_id in self.admins
 
     def slots(self) -> int | None:
         """Requests this node serves at once: the sum of ``n_parallel`` over its loaded models."""
@@ -973,10 +984,21 @@ class Gateway:
             self._resolver = ModelResolver(self)
         return self._resolver
 
+    async def _usable(self) -> list[_NodeView]:
+        """The nodes that may answer for the person the work is for (D156): their own and those
+        shared with them; work for no person in particular stays on the admins' machines."""
+        person = job_context().user_id
+        nodes = await self._nodes()
+        if person is None:
+            return [n for n in nodes if n.house]
+        return [n for n in nodes if person in n.users]
+
     async def node_views(self, all_models: bool = False) -> list[NodeView]:
         """What the hub knows about every node: state, models, sizes, measured speeds. Only the
         models of the node's pool (``NodePolicy.pools``) are in it, unless ``all_models``."""
-        return await self._nodes(all_models=all_models)
+        if all_models:  # the hub's and the admin's view of every machine
+            return await self._nodes(all_models=True)
+        return await self._usable()
 
     def _apply_policy(self) -> None:
         # the order of the nodes for requests that name no application: the row ``api``
@@ -1376,6 +1398,12 @@ class Gateway:
                 )
             )
             out = []
+            admins = frozenset(
+                (await db.scalars(select(User.id).where(User.role == "admin"))).all()
+            )
+            shares: dict[uuid.UUID, set[uuid.UUID]] = {}
+            for share in (await db.scalars(select(NodeShare))).all():
+                shares.setdefault(share.node_id, set()).add(share.user_id)
             speeds: dict[uuid.UUID, dict[str, float]] = {}
             # the newest measurement with a speed per node and model, not the whole history (#607)
             bench = await db.execute(newest_benchmarks())
@@ -1445,6 +1473,12 @@ class Gateway:
                         configured_parallel=configured_slots(node.config, summary["models"]),
                         voice_holds_gpu=voice_holds_gpu(summary.get("voice")),
                         seen_at=inv.updated_at if inv is not None else None,
+                        owner_id=node.owner_id,
+                        users=frozenset(
+                            ({node.owner_id} if node.owner_id else admins)
+                            | shares.get(node.id, set())
+                        ),
+                        admins=admins,
                     )
                 )
             return out
@@ -1479,7 +1513,7 @@ class Gateway:
     async def list_models(self) -> list[dict[str, Any]]:
         """Models on connected nodes that allow gateway requests, OpenAI ``/v1/models`` style."""
         by_model: dict[str, list[dict[str, Any]]] = {}
-        for n in await self._nodes():
+        for n in await self._usable():
             if not n.connected or "models.proxy" not in n.allowed:
                 continue
             for model, loaded in n.models.items():
@@ -1594,7 +1628,7 @@ class Gateway:
         wanted = set(pin.split(",")) if pin else None
         return [
             n
-            for n in await self._nodes()
+            for n in await self._usable()
             if not self.sessions.is_connected(n.id)
             and self._policy.house.get(n.name) == model
             and (wanted is None or n.name in wanted)
@@ -1609,7 +1643,7 @@ class Gateway:
         wanted = set(pin.split(",")) if pin else None
         having = [
             n
-            for n in await self._nodes()
+            for n in await self._usable()
             if (model in n.models or model in n.loading) and (wanted is None or n.name in wanted)
         ]
         left = self._allowed_by_policy(model, having, pin)
@@ -1665,7 +1699,7 @@ class Gateway:
         )
 
     async def _candidates(self, model: str, pin: str | None) -> Route:
-        nodes = await self._nodes()
+        nodes = await self._usable()
         if pin is not None:
             # ``a,b``: the request may go to any of these nodes (a row of the table that names
             # several), the pool's queue then takes the first of them that is free
@@ -1828,6 +1862,12 @@ class Gateway:
             left = [n for n in having if n.name in named]
         else:
             left = list(having)
+        person = job_context().user_id
+        if person is not None and having and person not in having[0].admins:
+            # the table is about the admins' machines: it never keeps a guest off their own, and
+            # where it names none the guest may use, every one of those is left
+            left += [n for n in having if n.owner_id == person and n not in left]
+            left = left or list(having)
         if having and not left:
             if pin:
                 message = _pin_kept_free(pin, key)
@@ -3030,6 +3070,9 @@ class Gateway:
             return False
         allowed = self._policy.row_nodes("background")
         return any(
-            n.connected and n.state == "available" and (not allowed or n.name in allowed)
+            n.connected
+            and n.state == "available"
+            and (not allowed or n.name in allowed)
+            and n.house
             for n in await self._nodes()
         )

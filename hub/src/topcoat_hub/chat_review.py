@@ -42,6 +42,7 @@ from topcoat_hub.gateway import (
     background_work,
     spawn,
 )
+from topcoat_hub.job_log import for_person
 from topcoat_hub.memory import MemoryService, _answer_text, parse_json_object
 from topcoat_hub.memory_store import MemoryStore
 from topcoat_hub.review_store import ReviewStore
@@ -661,6 +662,7 @@ class ChatReviewer:
         return done
 
     @background_work
+    @for_person
     async def _run_for(
         self, user_id: uuid.UUID, rows: list[Any], models: list[dict[str, Any]]
     ) -> int:

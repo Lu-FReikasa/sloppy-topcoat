@@ -26,6 +26,7 @@ from topcoat_hub.auth import (
     user_of_session,
     user_of_token,
 )
+from topcoat_hub.job_log import set_job_context
 from topcoat_hub.services import services
 from topcoat_hub.tools import Caller
 from topcoat_hub.voice import (
@@ -579,6 +580,7 @@ async def voice_ws(ws: WebSocket) -> None:
             else:
                 await ws.close(CLOSE_UNAUTHORIZED, "missing or invalid token")
         return
+    set_job_context(user_id=user.uuid)  # D156: the nodes the person may use
     caller = Caller.of(user)
     service: VoiceService = state.voice
     session = VoiceSession(

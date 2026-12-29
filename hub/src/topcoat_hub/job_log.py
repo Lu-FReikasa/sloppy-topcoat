@@ -6,12 +6,15 @@ ended. A failure to write is logged and swallowed: an answer must never fail bec
 could not be stored.
 """
 
+import contextlib
 import contextvars
+import functools
 import logging
 import uuid
+from collections.abc import Awaitable, Callable, Coroutine, Iterator
 from dataclasses import dataclass, fields
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Concatenate
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -64,6 +67,30 @@ def set_job_context(**kwargs: Any) -> contextvars.Token[JobContext | None]:
 
 def job_context() -> JobContext:
     return _CONTEXT.get() or JobContext()
+
+
+@contextlib.contextmanager
+def acting_for(user_id: uuid.UUID) -> Iterator[None]:
+    """The requests made inside the block are this person's: they reach only the nodes the person
+    may use (D156). For the hub's own loops that work for one person after another."""
+    token = set_job_context(user_id=user_id)
+    try:
+        yield
+    finally:
+        _CONTEXT.reset(token)
+
+
+def for_person[**P, T](
+    fn: Callable[Concatenate[Any, uuid.UUID, P], Awaitable[T]],
+) -> Callable[Concatenate[Any, uuid.UUID, P], Coroutine[Any, Any, T]]:
+    """A method whose first argument is the person it works for: it runs :func:`acting_for`."""
+
+    @functools.wraps(fn)
+    async def run(self: Any, user_id: uuid.UUID, /, *args: P.args, **kwargs: P.kwargs) -> T:
+        with acting_for(user_id):
+            return await fn(self, user_id, *args, **kwargs)
+
+    return run
 
 
 def utcnow() -> datetime:
