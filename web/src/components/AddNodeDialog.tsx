@@ -102,7 +102,6 @@ export function AddNodeDialog({ api, onClose, origin = window.location.origin }:
 
   useEffect(() => {
     let cancelled = false;
-    setPairing(null);
     api.createPairingCode(owner || undefined).then(
       (p) => {
         if (!cancelled) setPairing(p);
@@ -211,7 +210,11 @@ export function AddNodeDialog({ api, onClose, origin = window.location.origin }:
             {people.length > 1 && (
               <label className="name-field">
                 <span className="fact-label">{t("pairing.owner")}</span>
-                <select value={owner} onChange={(e) => setOwner(e.target.value)}>
+                <select value={owner} onChange={(e) => {
+                    setOwner(e.target.value);
+                    setPairing(null); // the code on screen is for someone else
+                  }}
+                >
                   <option value="">{t("pairing.ownerMe")}</option>
                   {people.map((p) => (
                     <option key={p.id} value={p.id}>
