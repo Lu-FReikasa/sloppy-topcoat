@@ -510,6 +510,8 @@ def lint_theme_answer(text: str) -> list[str]:
 
 # the fields of a theme the row keeps in ``manifest`` (the rest has columns of its own)
 MANIFEST_FIELDS = (
+    "family",
+    "variant",
     "layout",
     "bar",
     "chrome",

@@ -236,6 +236,17 @@ export function ThemesPage({ api }: { api: ApiClient }) {
               ))}
             </select>
           </label>
+          {(["family", "variant"] as const).map((f) => (
+            <label key={f}>
+              <span>{t(`themes.${f}`)}</span>
+              <input
+                value={draft[f] ?? ""}
+                maxLength={f === "family" ? 60 : 40}
+                onChange={(e) => change({ [f]: e.target.value || undefined })}
+                aria-label={t(`themes.${f}`)}
+              />
+            </label>
+          ))}
           <label>
             <span>{t("themes.barPosition")}</span>
             <select

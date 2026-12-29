@@ -76,8 +76,8 @@ describe("the layout engines", () => {
 });
 
 describe("themes", () => {
-  it("come with five built-in ones that pass their own check", () => {
-    expect(BUILTIN_THEMES.map((t) => t.key)).toEqual(["terminal", "leitstand", "schreibtisch", "terminal-nest", "dashboard", "terminal-single", "ascii"]);
+  it("come with built-in ones that pass their own check", () => {
+    expect(BUILTIN_THEMES.map((t) => t.key)).toEqual(["terminal", "leitstand", "schreibtisch", "terminal-nest", "ascii"]);
     for (const t of BUILTIN_THEMES) expect(themeProblems(t), t.key).toEqual([]);
   });
 
@@ -119,13 +119,6 @@ describe("themes", () => {
     }
   });
 
-  it("include Terminal Single: a version 2 theme on the single engine with a sidebar", () => {
-    const single = resolveTheme("terminal-single");
-    expect(single).toMatchObject({ version: 2, engine: "single", base: "terminal" });
-    expect(themeEngine(single)).toBe("single");
-    expect(singleNav(single)).toBe("sidebar");
-  });
-
   it("take the single engine's navigation from where the bar stands", () => {
     const at = (position: BarPosition) => singleNav({ bar: { position, items: [] } });
     expect([at("left"), at("right"), at("top"), at("bottom"), at("hidden")]).toEqual([
@@ -137,19 +130,19 @@ describe("themes", () => {
     ]);
   });
 
-  it("resolve to a custom theme, a built-in one, or the terminal", () => {
+  it("resolve to a custom theme, a built-in one, or ASCII", () => {
     expect(resolveTheme("wall", [CUSTOM])).toBe(CUSTOM);
     expect(resolveTheme("leitstand", [CUSTOM]).key).toBe("leitstand");
-    expect(resolveTheme("gone", [CUSTOM]).key).toBe("terminal");
-    expect(resolveTheme(null).key).toBe("terminal");
+    expect(resolveTheme("gone", [CUSTOM]).key).toBe("ascii");
+    expect(resolveTheme(null).key).toBe("ascii");
+    // a former built-in that only arranged the terminal differently
+    expect([resolveTheme("terminal-single").key, resolveTheme("dashboard").key]).toEqual(["terminal", "terminal"]);
     // a custom theme cannot take the key of a built-in one over in the list
     expect(allThemes([{ ...CUSTOM, key: "terminal" }, CUSTOM]).map((t) => t.key)).toEqual([
       "terminal",
       "leitstand",
       "schreibtisch",
       "terminal-nest",
-      "dashboard",
-      "terminal-single",
       "ascii",
       "wall",
     ]);

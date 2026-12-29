@@ -24,7 +24,7 @@ DEFAULT_HUE = 140
 # key that does not exist (a theme that was deleted) draws the terminal, so only the shape is
 # checked here.
 LOOK = re.compile(r"^[a-z][a-z0-9-]{0,39}$")
-DEFAULT_LOOK = "terminal"
+DEFAULT_LOOK = "ascii"
 DEFAULT_DESKTOP: dict[str, Any] = {
     "open": ["chat"],
     "minimised": [],

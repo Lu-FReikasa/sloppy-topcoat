@@ -104,7 +104,7 @@ def test_prefs_have_one_shape_whatever_was_stored() -> None:
     old = {"shell": "desk", "theme": {"hue": 300, "ornament": "double"}}
     assert prefs.effective(old) == {
         "hue": 300,
-        "look": "terminal",
+        "look": "ascii",
         "colours": {},
         "desktop": prefs.DEFAULT_DESKTOP,
         "planning": False,
@@ -142,7 +142,7 @@ def test_a_change_must_be_valid() -> None:
     after = prefs.apply_patch({"hue": 10}, {"desktop": {"open": ["settings"], "focus": "settings"}})
     assert after == {
         "hue": 10,
-        "look": "terminal",
+        "look": "ascii",
         "colours": {},
         "planning": False,
         "desktop": {
@@ -160,11 +160,11 @@ def test_a_change_must_be_valid() -> None:
 def test_the_look_is_the_key_of_a_theme() -> None:
     assert prefs.apply_patch(None, {"look": "leitstand"})["look"] == "leitstand"
     assert prefs.apply_patch(None, {"look": "schreibtisch"})["look"] == "schreibtisch"
-    # a custom theme: only the shape is checked; if it is gone the web draws the terminal
+    # a custom theme: only the shape is checked; if it is gone the web draws ASCII
     assert prefs.apply_patch(None, {"look": "wall-2"})["look"] == "wall-2"
     assert prefs.effective({"look": "glas"})["look"] == "glas"
-    assert prefs.effective({"look": "Not A Key"})["look"] == "terminal"
-    assert prefs.effective({"look": 5})["look"] == "terminal"
+    assert prefs.effective({"look": "Not A Key"})["look"] == "ascii"
+    assert prefs.effective({"look": 5})["look"] == "ascii"
     for bad in ("Cyber Punk", "", "x" * 41, "-dash", 7):
         with pytest.raises(prefs.PrefsError):
             prefs.apply_patch(None, {"look": bad})

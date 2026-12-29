@@ -39,11 +39,11 @@ describe("ThemesPage", () => {
     setup();
     const list = await screen.findByTestId("theme-list");
     await within(list).findByText("Wall");
-    expect(within(list).getAllByRole("button", { name: "Kopieren und ändern" })).toHaveLength(8);
+    expect(within(list).getAllByRole("button", { name: "Kopieren und ändern" })).toHaveLength(5); // four built-in cards and Wall
+    // the two terminals are one card with two variants
     expect(within(list).getByText("Terminal")).toBeTruthy();
-    expect(within(list).getByText("Terminal Single")).toBeTruthy();
-    expect(within(list).getByText("Terminal Nest")).toBeTruthy();
-    expect(within(list).getAllByText("eingebaut")).toHaveLength(7);
+    expect(within(list).getByRole("button", { name: "Feine Linien" })).toBeTruthy();
+    expect(within(list).getAllByText("eingebaut")).toHaveLength(4);
   });
 
   it("edits a theme, tells what is wrong, and saves only a valid one", async () => {

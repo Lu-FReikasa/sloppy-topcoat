@@ -154,11 +154,11 @@ describe("the single engine", () => {
     expect(await screen.findByRole("dialog")).toBeTruthy();
   });
 
-  it("comes as the built-in Terminal Single", async () => {
+  it("is what a former Terminal Single chooser gets: the terminal, one at a time", async () => {
     const h = show(desk(["archive"], null, "terminal-single"));
     await screen.findByRole("region", { name: "Archive" });
     expect(h.root().classList.contains("dt-engine-single")).toBe(true);
-    expect(h.root().classList.contains("dt-theme-terminal-single")).toBe(true);
+    expect(h.root().classList.contains("dt-theme-terminal")).toBe(true);
     expect(screen.getByRole("navigation", { name: "Anwendungen" })).toBeTruthy();
   });
 

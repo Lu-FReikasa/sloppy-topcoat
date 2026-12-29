@@ -3532,9 +3532,7 @@
       "terminal": "Terminal",
       "leitstand": "Leitstand",
       "schreibtisch": "Schreibtisch",
-      "terminal-nest": "Terminal Nest",
-      "dashboard": "Dashboard",
-      "terminal-single": "Terminal Single",
+      "terminal-nest": "Terminal, feine Linien",
       "ascii": "ASCII"
     },
     "settings": "Einstellungen von {{program}}",
@@ -4057,8 +4055,15 @@
         "wide": "breiter Bildschirm",
         "narrow": "schmaler Bildschirm",
         "overlay": "Overlay"
-      }
-    }
+      },
+      "variants": "Varianten von {{name}}"
+    },
+    "variants": {
+      "terminal": "Standard",
+      "terminal-nest": "Feine Linien"
+    },
+    "family": "Familie",
+    "variant": "Variante"
   },
   "changes": {
     "title": "Vorbereitete Änderungen",

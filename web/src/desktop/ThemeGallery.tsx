@@ -200,13 +200,33 @@ interface Props {
   testId?: string;
 }
 
+/** The themes by their family (without regard to case), in the order of their first member; a
+ *  theme without a family stands alone. */
+export function themeFamilies(themes: readonly ThemeManifest[]): ThemeManifest[][] {
+  const groups = new Map<string, ThemeManifest[]>();
+  for (const th of themes) {
+    const id = th.family ? `f:${th.family.toLowerCase()}` : `k:${th.key}`;
+    groups.set(id, [...(groups.get(id) ?? []), th]);
+  }
+  return [...groups.values()];
+}
+
 export function ThemeGallery({ api, themes, current, onPick, actions, testId }: Props) {
   const { t } = useTranslation();
+  // without onPick (Settings › Themes) the variant looked at is the card's own state
+  const [looked, setLooked] = useState<Record<string, string>>({});
+  const nameOf = (th: ThemeManifest) => (isBuiltin(th.key) ? t(`desktop.looks.${th.key}`) : th.name);
+  const variantOf = (th: ThemeManifest) =>
+    isBuiltin(th.key) ? t(`themes.variants.${th.key}`, { defaultValue: nameOf(th) }) : (th.variant ?? th.name);
   return (
     <ul className="theme-gallery" aria-label={t("themes.gallery.label")} data-testid={testId}>
-      {themes.map((th) => {
+      {themeFamilies(themes).map((group) => {
+        const first = group[0]!;
+        const many = group.length > 1;
+        const th =
+          group.find((x) => x.key === looked[first.key]) ?? group.find((x) => x.key === current) ?? first;
         const builtin = isBuiltin(th.key);
-        const name = builtin ? t(`desktop.looks.${th.key}`) : th.name;
+        const name = many ? (first.family ?? nameOf(first)) : nameOf(th);
         const chosen = th.key === current;
         const caption = (
           <span className="tg-card-caption">
@@ -215,9 +235,9 @@ export function ThemeGallery({ api, themes, current, onPick, actions, testId }: 
             {chosen && <span className="tg-card-current">{t("themes.gallery.current")}</span>}
           </span>
         );
-        const picture = <ThemePicture api={api} theme={th} name={name} />;
+        const picture = <ThemePicture api={api} theme={th} name={nameOf(th)} />;
         return (
-          <li key={th.key} className={`tg-card${chosen ? " chosen" : ""}`} data-theme={th.key}>
+          <li key={first.key} className={`tg-card${chosen ? " chosen" : ""}`} data-theme={th.key}>
             {onPick ? (
               <button type="button" className="tg-card-pick" aria-pressed={chosen} onClick={() => onPick(th.key)}>
                 {picture}
@@ -227,6 +247,24 @@ export function ThemeGallery({ api, themes, current, onPick, actions, testId }: 
               <div className="tg-card-pick">
                 {picture}
                 {caption}
+              </div>
+            )}
+            {many && (
+              <div className="tg-card-actions" role="group" aria-label={t("themes.gallery.variants", { name })}>
+                {group.map((v) => (
+                  <button
+                    key={v.key}
+                    type="button"
+                    className={v.key === th.key ? "primary" : undefined}
+                    aria-current={v.key === th.key || undefined}
+                    onClick={() => {
+                      setLooked((l) => ({ ...l, [first.key]: v.key }));
+                      onPick?.(v.key);
+                    }}
+                  >
+                    {variantOf(v)}
+                  </button>
+                ))}
               </div>
             )}
             {actions && <div className="tg-card-actions">{actions(th)}</div>}

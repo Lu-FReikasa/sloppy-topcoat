@@ -28,6 +28,7 @@ of the person. What a theme cannot say in the data below, it says in CSS.
 | field | values | meaning |
 |---|---|---|
 | `base` | `terminal`, `leitstand`, `schreibtisch` | a built-in theme whose style sheet this one starts from |
+| `family`, `variant` | text, optional (60 and 40 characters) | themes of one family are one card in the gallery, `variant` names this one there |
 | `layout.kind` | `tile`, `columns`, `rows`, `focus`, `cascade`, `nest` | required, but no longer read for the arrangement (D152): write `tile` |
 | `bar.position` | `bottom`, `top`, `left`, `right`, `hidden` | where the taskbar is; `hidden`: not drawn (Ctrl+K and the keys still work) |
 | `bar.items` | `start`, `programs`, `clock`, `status`, `me` | what the taskbar holds, in this order; an item that is not listed is not there |
@@ -90,8 +91,7 @@ view for admins and one for everybody (`["admin:page.overview", "project:page.re
 with several views shows one at a time and a row to switch. The ↗ in a region's title bar opens that
 view's program; it lies over the whole grid until it is minimised or closed (Esc). In the overlay of
 the desktop client the grid lies on the primary screen and the programs float over it; a solo window
-shows its one program. Below 760 px the regions stand one below the other. The built-in theme
-`dashboard` uses it.
+shows its one program. Below 760 px the regions stand one below the other. No built-in theme uses it any more.
 
 ### The arrangement "one at a time"
 
@@ -189,11 +189,16 @@ What feels like a fault (the hub's lint names each one; live 2026-11-16, Wirefra
 
 The built-in themes are such documents too (`BUILTIN_THEMES` in `theme.ts`). Three of them are
 also the bases a theme can start from (`terminal`, `leitstand`, `schreibtisch`); their style sheets
-are `desktop.css`, `leitstand.css` and `schreibtisch.css`. The fourth, **Terminal Nest**
-(`terminal-nest`), is a theme like a custom one: base `terminal`, the taskbar as one
-line at the top, a thin title line per program and one-pixel borders between the panes, all in its
-own `css` within the limits above. Its key is kept from custom themes like the others. The terminal
-is what is drawn when a person's theme does not exist.
+are `desktop.css`, `leitstand.css` and `schreibtisch.css`. The fourth, **Terminal, fine lines**
+(`terminal-nest`), is a theme like a custom one: base `terminal`, the taskbar as one line at the top, a thin
+title line per program and one-pixel borders between the panes, all in its own `css` within the limits
+above. **ASCII** is what a person gets who never chose a theme, and what is drawn when the chosen one does
+not exist. The keys of former built-ins (`terminal-single`, `dashboard`) stay kept from custom themes and
+draw the terminal.
+
+**Families.** Themes with the same `family` are one card in the gallery, each a variant of it (`variant`
+is its name there). The built-in Terminal family holds the terminal and its fine lines; a custom theme
+joins it by naming `"family": "Terminal"`.
 
 **ASCII** (`ascii`, `asciiTheme.ts`) is the terminal drawn from characters: frames of `-`, `|` and
 `+`, buttons in brackets, letters raining behind the windows, a turning torus where a chat is still
@@ -297,7 +302,7 @@ drops what was tuned for that theme.
 
 | base | controls |
 |---|---|
-| `terminal` (and every theme on it: Terminal Nest, Dashboard, Terminal Single) | hue, `--bg`, `--surface`, `--text`, `--muted`, `--border`, `--accent`, `--accent-text` |
+| `terminal` (and every theme on it) | hue, `--bg`, `--surface`, `--text`, `--muted`, `--border`, `--accent`, `--accent-text` |
 | `leitstand` | the same: the hue tints the housing, the tokens are its screens |
 | `schreibtisch` | hue (the cutting mat), and on the paper of the windows `--text` (with the slip's `--ink`), `--muted`, `--border`, `--accent`, `--accent-text`; each program keeps its own paper |
 

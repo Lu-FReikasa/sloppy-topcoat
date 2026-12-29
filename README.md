@@ -74,7 +74,8 @@ Development or Administration, and the result comes back to the case.
 
 ![A chord sheet with verse and chorus, and buttons for stage mode, guitar, piano and transposing](docs/images/sheets.png)
 
-The look is a theme: data and CSS, never code. There is also a small [desktop client](desktop/README.md) for Windows
+The look is a theme: data and CSS, never code; ASCII, shown above, is the default. How the windows stand (free,
+tiles, nested, one at a time) is your own choice, with any theme. There is also a small [desktop client](desktop/README.md) for Windows
 that lays the whole desktop over your screen with one key *(experimental)*.
 
 <sub>The pictures show the real interface with an invented home lab. `npm run readme-shots` in `web/` draws them again.</sub>

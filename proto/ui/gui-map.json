@@ -1744,6 +1744,8 @@
         {"key":"themes.key","kind":"field","en":"Key","de":"Schlüssel","tab":"themes","section":"themes.newHeading"},
         {"key":"themes.name","kind":"field","en":"Name","de":"Name","tab":"themes","section":"themes.newHeading"},
         {"key":"themes.base","kind":"choice","en":"Starts from the style sheet of","de":"Beginnt mit dem Stylesheet von","tab":"themes","section":"themes.newHeading"},
+        {"key":"themes.family","kind":"field","en":"Family","de":"Familie","tab":"themes","section":"themes.newHeading"},
+        {"key":"themes.variant","kind":"field","en":"Variant","de":"Variante","tab":"themes","section":"themes.newHeading"},
         {"key":"themes.barPosition","kind":"choice","en":"Taskbar","de":"Taskleiste","tab":"themes","section":"themes.newHeading"},
         {"key":"themes.items.clock","kind":"switch","en":"Clock","de":"Uhr","tab":"themes","section":"themes.newHeading"},
         {"key":"themes.items.me","kind":"switch","en":"Person's menu","de":"Menü der Person","tab":"themes","section":"themes.newHeading"},

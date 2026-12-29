@@ -361,14 +361,14 @@ describe("Desktop", () => {
     expect(screen.getByRole("region", { name: "Settings" }).querySelector(".dt-code")?.textContent).toBe("SET");
   });
 
-  it("offers all five looks and lays the programs on the desk as slips of paper", async () => {
+  it("offers the built-in looks and lays the programs on the desk as slips of paper", async () => {
     const h = show(desk(["settings"]));
     await screen.findByRole("region", { name: "Settings" });
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
     fireEvent.change(await screen.findByRole("combobox"), { target: { value: "Optik" } });
     // the themes (hint "Optik"); the option of Settings by that name is found too
     const looks = (await screen.findAllByRole("option")).filter((o) => /\sOptik$/.test(o.textContent ?? ""));
-    expect(looks.map((o) => o.textContent?.replace(/\s*Optik$/, ""))).toEqual(["Terminal", "Leitstand", "Schreibtisch", "Terminal Nest", "Dashboard", "Terminal Single", "ASCII"]);
+    expect(looks.map((o) => o.textContent?.replace(/\s*Optik$/, ""))).toEqual(["Terminal", "Leitstand", "Schreibtisch", "Terminal, fine lines", "ASCII"]);
     fireEvent.click(looks[2]!);
     await waitFor(() => expect(h.prefs().look).toBe("schreibtisch"));
     expect(document.querySelector(".dt-root")?.classList.contains("dt-look-schreibtisch")).toBe(true);
@@ -451,10 +451,10 @@ describe("Desktop", () => {
       await waitFor(() => expect(h.prefs().look).toBe("schreibtisch"));
     });
 
-    it("draws with the terminal when the chosen theme is gone, and refuses an unsafe style sheet", async () => {
+    it("draws with ASCII when the chosen theme is gone, and refuses an unsafe style sheet", async () => {
       show(withWall("missing"));
       await screen.findByRole("region", { name: "Settings" });
-      expect(document.querySelector(".dt-root")?.classList.contains("dt-theme-terminal")).toBe(true);
+      expect(document.querySelector(".dt-root")?.classList.contains("dt-theme-ascii")).toBe(true);
       cleanup();
       show(withWall("wall", { css: "@import url(https://evil.example/x.css);" }));
       await screen.findByRole("region", { name: "Settings" });
