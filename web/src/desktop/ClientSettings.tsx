@@ -1,5 +1,7 @@
 import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
+import type { ApiClient } from "../api/client";
+import { ClientUpdate } from "./ClientUpdate";
 import { setTileNew, tileNew } from "./dwindle";
 import { accelerator, clientCommand, clientConfig, keyLabel, onClientResult, type ClientConfig, type ClientResult } from "./client";
 
@@ -8,7 +10,7 @@ type Slot = "overlay" | "all" | "clipper";
 
 /** The desktop client's own settings (its keys and its backdrop), shown only inside the
  *  client: they live in the client's client.json on this machine, not on the hub. */
-export function ClientSettings() {
+export function ClientSettings({ api }: { api?: ApiClient }) {
   const { t } = useTranslation();
   const [config, setConfig] = useState<ClientConfig | null>(() => clientConfig());
   // which key is being recorded: the overlay's or Clipper's
@@ -65,6 +67,7 @@ export function ClientSettings() {
 
   return (
     <section className="card" data-testid="client-settings">
+      {api && <ClientUpdate api={api} config={config} answer={answer} />}
       {keyRow("overlay", t("client.settings.key"), config.key)}
       {keyRow("all", t("client.settings.allKey"), config.allKey ?? "ctrl+alt+KeyF")}
       {keyRow("clipper", t("client.settings.clipperKey"), config.clipperKey ?? "ctrl+alt+KeyC")}

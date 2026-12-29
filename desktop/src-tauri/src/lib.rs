@@ -21,6 +21,7 @@ mod errors;
 mod lang;
 mod nav;
 mod overlay;
+mod update;
 mod wm;
 #[cfg(windows)]
 mod wm_win;
@@ -541,6 +542,9 @@ pub fn run() {
     // a developer's opt-in only (TOPCOAT_DEVTOOLS_PORT): lets web/scripts/overlay-capture.mjs
     // take screenshots of the real overlay; set before the first web view starts
     devtools::enable_from_env();
+    // started by the client it replaces: wait until that one is gone, or the single-instance
+    // plugin would hand the start to it
+    update::wait_for_the_old_client(std::env::args());
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             on_key(app, false)

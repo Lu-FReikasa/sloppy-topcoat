@@ -418,6 +418,8 @@ fn client_config(app: &AppHandle) -> serde_json::Value {
         "clipperKey": c.as_ref().map(|c| c.clipper_key.clone()).unwrap_or_default(),
         "effect": c.as_ref().map(|c| c.effect.clone()).unwrap_or_default(),
         "screens": app.available_monitors().map(|m| m.len()).unwrap_or(1),
+        "updates": crate::update::enabled(),
+        "build": crate::update::MARKER,
     })
 }
 
@@ -430,7 +432,7 @@ fn client_script(app: &AppHandle) -> String {
 }
 
 /// Tell the page that asked how its request went, and the settings as they are now.
-fn report(app: &AppHandle, to: &str, what: &str, result: Result<(), String>) {
+pub(crate) fn report(app: &AppHandle, to: &str, what: &str, result: Result<(), String>) {
     let answer = serde_json::json!({
         "what": what,
         "ok": result.is_ok(),
@@ -545,6 +547,15 @@ fn on_client(app: &AppHandle, from: &str, cmd: nav::ClientCmd) {
             }
             report(app, from, "key", result);
         }
+        nav::ClientCmd::Update {
+            manifest,
+            signature,
+        } => {
+            let installed = app.package_info().version.to_string();
+            let result = crate::update::expect(from, &manifest, &signature, &installed);
+            // on success the page starts the download now
+            report(app, from, "update", result);
+        }
         nav::ClientCmd::SetLook { effect } => {
             let result = (|| {
                 let mut c = load_config(app).ok_or("no hub address set")?;
@@ -583,7 +594,11 @@ fn guard<'a>(
 ) -> WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
     let (nav_app, nav_hub, nav_label) = (app.clone(), hub.clone(), label.to_string());
     let (pop_app, pop_hub, pop_label) = (app.clone(), hub.clone(), label.to_string());
-    w.on_navigation(move |to| {
+    let (load_app, load_hub, load_label) = (app.clone(), hub.clone(), label.to_string());
+    w.on_download(move |_webview, event| {
+        crate::update::on_download(&load_app, &load_hub, &load_label, event)
+    })
+    .on_navigation(move |to| {
         sign_in_stays(&nav_hub, to) || follow(&nav_app, &nav_hub, &nav_label, to)
     })
     .on_new_window(move |to, _features| {

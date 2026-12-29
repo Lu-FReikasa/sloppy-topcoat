@@ -138,7 +138,7 @@ export function ChatSettings({ api, part }: Props) {
   return (
     <section>
       <h1>{t("settings.heading")}</h1>
-      <ClientSettings />
+      <ClientSettings api={api} />
       <ChatListCard />
       <ChatSection api={api} settings={settings} onSaved={setSettings} />
       <MemorySection api={api} settings={settings} onSaved={setSettings} />

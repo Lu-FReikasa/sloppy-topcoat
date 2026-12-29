@@ -184,7 +184,7 @@ export function SettingsApp({ api, workspaces, pages = NO_PAGES, section, app, f
         )}
         {shown === "general" && <General api={api} />}
         {shown === "appearance" && <Appearance api={api} />}
-        {shown === "client" && <ClientSettings />}
+        {shown === "client" && <ClientSettings api={api} />}
         {shown === "assistant" && (
           <>
             <InstructionsPage api={api} parts={["proposals"]} />

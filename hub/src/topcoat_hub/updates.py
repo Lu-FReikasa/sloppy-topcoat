@@ -33,6 +33,9 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 log = logging.getLogger(__name__)
 
 PRODUCT = "topcoat-node"
+# the desktop client's own releases share the store, on a channel of their own (D50)
+DESKTOP_PRODUCT = "topcoat-desktop"
+DESKTOP_CHANNEL = "desktop"
 FORMAT_VERSION = 1
 SIG_SCHEME = "topcoat-sig-v1"
 SIGNED_PREFIX = b"topcoat-update-v1\n"
@@ -150,10 +153,12 @@ def parse_manifest(text: str) -> dict[str, Any]:
     problem = None
     if m["format"] != FORMAT_VERSION:
         problem = f"format {m['format']} is not supported"
-    elif m["product"] != PRODUCT:
-        problem = f"product {m['product']!r} is not {PRODUCT!r}"
+    elif m["product"] not in (PRODUCT, DESKTOP_PRODUCT):
+        problem = f"product {m['product']!r} is not {PRODUCT!r} or {DESKTOP_PRODUCT!r}"
     elif not CHANNEL_RE.match(m["channel"]):
         problem = f"channel {m['channel']!r} is not valid"
+    elif (m["product"] == DESKTOP_PRODUCT) != (m["channel"] == DESKTOP_CHANNEL):
+        problem = f"channel {DESKTOP_CHANNEL!r} is for {DESKTOP_PRODUCT!r} and nothing else"
     elif not VERSION_RE.match(m["version"]):
         problem = f"version {m['version']!r} is not MAJOR.MINOR.PATCH[-pre]"
     elif not (PLAT_RE.match(m["os"]) and PLAT_RE.match(m["arch"])):

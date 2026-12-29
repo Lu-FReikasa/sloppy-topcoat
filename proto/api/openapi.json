@@ -5236,6 +5236,63 @@
     "title": "Deleted",
     "type": "object"
    },
+   "DesktopUpdate": {
+    "additionalProperties": false,
+    "properties": {
+     "manifest": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Manifest"
+     },
+     "signature": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Signature"
+     },
+     "size": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Size"
+     },
+     "version": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Version"
+     }
+    },
+    "required": [
+     "version",
+     "size",
+     "manifest",
+     "signature"
+    ],
+    "title": "DesktopUpdate",
+    "type": "object"
+   },
    "DevNode": {
     "additionalProperties": false,
     "properties": {
@@ -34641,6 +34698,39 @@
      }
     },
     "summary": "System Versions"
+   }
+  },
+  "/api/desktop/update": {
+   "get": {
+    "description": "The newest desktop client release, or nulls. The client verifies the signature itself.",
+    "operationId": "desktop_update_api_desktop_update_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DesktopUpdate"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Desktop Update"
+   }
+  },
+  "/api/desktop/update/binary": {
+   "get": {
+    "operationId": "desktop_binary_api_desktop_update_binary_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/octet-stream": {}
+      },
+      "description": "the client"
+     }
+    },
+    "summary": "Desktop Binary"
    }
   },
   "/api/dev/repos": {

@@ -163,6 +163,7 @@ class _Active:
     watcher: "asyncio.Future[None] | None" = field(default=None, repr=False)
     asked: set[uuid.UUID] = field(default_factory=set)  # nodes that got models.send / .receive
     stopped: bool = False  # ended without a finished copy: the nodes have to stop
+    ended_on: uuid.UUID | None = None  # the node that ended it by itself: nothing to stop there
 
 
 def _ip(value: Any) -> str | None:
@@ -554,10 +555,13 @@ class TransferCoordinator:
         """Send a node its part of the transfer (``models.send`` / ``models.receive``). A node works
         on its actions side by side, so a stop sent meanwhile can overtake this one and find nothing
         to stop: when the transfer ended while the node was starting, it is told again, also when it
-        did not answer in time (it may have started all the same)."""
+        did not answer in time (it may have started all the same). A node that ended the transfer
+        by itself is not told, whichever comes first here: its "failed" or its answer (today's node
+        answers before it starts, but the protocol does not promise that order)."""
         active.asked.add(node_id)
         ok, error = await self._dispatch(node_id, name, args)
-        if active.stopped and (ok or _refused_by(node_id, error[0]) is None):
+        ended_here = active.ended_on == node_id
+        if active.stopped and not ended_here and (ok or _refused_by(node_id, error[0]) is None):
             spawn(self._stop_node(active, node_id))
         return ok, error
 
@@ -581,12 +585,10 @@ class TransferCoordinator:
         )
         return False
 
-    async def _stop_nodes(
-        self, active: _Active, ended_on: uuid.UUID | None = None
-    ) -> Sequence[uuid.UUID]:
+    async def _stop_nodes(self, active: _Active) -> Sequence[uuid.UUID]:
         """Tell the nodes that were asked to take part to stop, except the one where the transfer
         ended by itself. Returns the nodes that could not be told."""
-        nodes = [n for n in active.asked if n != ended_on]
+        nodes = [n for n in active.asked if n != active.ended_on]
         told = await asyncio.gather(*(self._stop_node(active, n) for n in nodes))
         return [n for n, ok in zip(nodes, told, strict=True) if not ok]
 
@@ -597,13 +599,15 @@ class TransferCoordinator:
         self,
         active: _Active,
         final: bool = False,
+        ended_on: uuid.UUID | None = None,
         only_from: tuple[str, ...] | None = None,
         extra: dict[str, Any] | None = None,
         **values: Any,
     ) -> ModelTransfer | None:
         """Apply a state change of a running transfer, store it and tell the GUI. ``only_from``:
         the change only applies from these statuses. A final change ends the transfer here (the
-        token is forgotten). Returns the row, or None when nothing was changed."""
+        token is forgotten); ``ended_on`` is the node that ended it by itself, if one did. Returns
+        the row, or None when nothing was changed."""
         async with self._lock(active.transfer_id):
             if self._active.get(active.transfer_id) is not active:
                 return None  # already finished
@@ -619,7 +623,7 @@ class TransferCoordinator:
                 await db.commit()
                 await db.refresh(row)
             if final:
-                active.stopped = row.status != "done"
+                active.stopped, active.ended_on = row.status != "done", ended_on
                 self._finish(active)
         if changed or extra:
             self._publish(row, active.user_id, extra)
@@ -637,12 +641,13 @@ class TransferCoordinator:
         row = await self._set(
             active,
             final=True,
+            ended_on=ended_on,
             status="failed",
             error_code=code if code in STORED_CODES else "internal",
             error=_error_text(message),
         )
         if row is not None and active.asked - {ended_on}:
-            spawn(self._stop_nodes(active, ended_on))
+            spawn(self._stop_nodes(active))
         return row
 
     def _finish(self, active: _Active) -> None:

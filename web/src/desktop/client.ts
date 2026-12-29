@@ -15,6 +15,8 @@ export interface ClientConfig {
   clipperKey?: string;
   /** How many screens there are (client 0.2 on): a program can go to another one. */
   screens?: number;
+  /** Whether this build can update itself (it carries an update key; client 0.3 on). */
+  updates?: boolean;
 }
 
 export interface ClientResult {
@@ -55,7 +57,7 @@ export function clientConfig(): ClientConfig | null {
 
 /** Ask the client for something (only inside the client). */
 export function clientCommand(
-  verb: "hide" | "set-key" | "set-look" | "herald-show" | "herald-hide" | "open-task" | "send",
+  verb: "hide" | "set-key" | "set-look" | "herald-show" | "herald-hide" | "open-task" | "send" | "update",
   params: Record<string, string> = {},
 ): void {
   if (!global()) return;

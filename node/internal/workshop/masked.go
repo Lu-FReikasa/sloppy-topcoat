@@ -3,6 +3,7 @@ package workshop
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -15,20 +16,19 @@ import (
 
 // What the workshop shows of a file goes through the masking of package tools. repo.read,
 // repo.search and repo.diff show parts of a file; the functions here mask the file those parts
-// come from, so a line keeps its number. repo.read and repo.search show a line the same way;
-// repo.diff also hides unquoted values in program sources (tools.MaskSource).
+// come from, so a line keeps its number and all three show it the same way.
 
 const (
 	maxSearchFileBytes = 32 << 20 // a hit in a larger file is listed without its text
 	searchLineBytes    = 300      // shown of one hit
 	searchMaskBytes    = 4 << 10  // looked at of one line, far more than is shown
 	textNotShown       = "[text not shown]"
+	maskMark           = "«masked:" // the start of what stands for a secret
 )
 
 // countMasked says how many secrets were replaced between the two versions of the same lines. The
 // lines of one private key count once.
 func countMasked(before, after []string) int {
-	const mark = "«masked:"
 	n, inKey := 0, false
 	for i, l := range after {
 		if l == before[i] {
@@ -36,7 +36,7 @@ func countMasked(before, after []string) int {
 			continue
 		}
 		if !inKey || !strings.HasPrefix(l, tools.PrivateKeyMarker) {
-			n += max(1, strings.Count(l, mark)-strings.Count(before[i], mark))
+			n += max(1, strings.Count(l, maskMark)-strings.Count(before[i], maskMark))
 		}
 		inKey = strings.HasSuffix(strings.TrimSuffix(l, "\r"), tools.PrivateKeyMarker)
 	}
@@ -115,11 +115,11 @@ func searchedFile(dir, file string) []string {
 	return strings.Split(text, "\n")
 }
 
-// maskedLine masks line number line (1-based) and cuts it. The two lines above it are looked at
-// too: a value can stand on the line after its key.
+// maskedLine masks line number line (1-based) and cuts it. The lines above it are looked at too: a
+// value can go on from there.
 func maskedLine(path string, lines []string, line int) (string, int) {
 	var part []string
-	for _, l := range lines[max(0, line-3) : line-1] {
+	for _, l := range lines[max(0, line-1-tools.MaskReach) : line-1] {
 		part = append(part, l[max(0, len(l)-searchMaskBytes):])
 	}
 	own := lines[line-1]
@@ -146,12 +146,13 @@ func maskedLine(path string, lines []string, line int) (string, int) {
 
 // --- diff -----------------------------------------------------------------------------------
 
-const keyPattern = "-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----"
-
 var (
 	diffIndexRe = regexp.MustCompile(`^index ([0-9a-f]+)\.\.([0-9a-f]+)`)
 	diffHunkRe  = regexp.MustCompile(`^(@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@)`)
 )
+
+// diffArgs print the whole staged change.
+var diffArgs = []string{"diff", "--cached", "--no-color", "--no-ext-diff", "--no-textconv"}
 
 // maskDiff masks the staged change that git printed as out.
 func (w *Workshop) maskDiff(ctx context.Context, dir, out string) (string, int, error) {
@@ -159,27 +160,142 @@ func (w *Workshop) maskDiff(ctx context.Context, dir, out string) (string, int, 
 	if err != nil {
 		return "", 0, err
 	}
+	// a value can go on from a line that the diff does not show
+	wide, err := w.git(ctx, dir, nil, "", append(diffArgs[:len(diffArgs):len(diffArgs)], fmt.Sprintf("-U%d", tools.MaskReach+3), "HEAD")...)
+	if err != nil {
+		return "", 0, err
+	}
 	text, keys := maskHunks(out, files)
-	text, n := maskDiffLines(text)
+	text, n := maskDiffLines(text, wide)
 	return text, keys + n, nil
 }
 
-// maskDiffLines masks the lines of a diff without the sign in front of them, as they stand in the
-// file: some rules look at the start of a line.
-func maskDiffLines(diff string) (string, int) {
-	lines := strings.Split(diff, "\n")
-	signs := make([]string, len(lines))
-	for i, l := range lines {
-		if l != "" && strings.ContainsRune("+- ", rune(l[0])) {
-			signs[i], lines[i] = l[:1], l[1:]
+// maskDiffLines masks the lines of a diff as they stand in their files, on each side of the change
+// for itself. wide is the same change with more lines around it.
+func maskDiffLines(diff, wide string) (string, int) {
+	type place struct {
+		file int
+		old  bool
+		line int
+	}
+	shown := map[place]string{}
+	for i, f := range diffFiles(wide) {
+		for _, h := range f.hunks {
+			for _, old := range []bool{true, false} {
+				path, raw := f.after, h.after
+				if old {
+					path, raw = f.before, h.before
+				}
+				text := make([]string, len(raw))
+				for k, l := range raw {
+					text[k] = l.text
+				}
+				masked, _ := tools.MaskLinesSource(path, strings.Join(text, "\n"))
+				for k, m := range strings.Split(masked, "\n") {
+					if k < len(raw) && m != raw[k].text {
+						shown[place{i, old, raw[k].line}] = m
+					}
+				}
+			}
 		}
 	}
-	text, n := tools.MaskLines(strings.Join(lines, "\n"))
-	lines = strings.Split(text, "\n")
-	for i := range lines {
-		lines[i] = signs[i] + lines[i]
+	lines := strings.Split(diff, "\n")
+	n := 0
+	inFiles := make([]bool, len(lines))
+	for i, f := range diffFiles(diff) {
+		for _, h := range f.hunks {
+			for _, old := range []bool{true, false} {
+				path, side := f.after, h.after
+				if old {
+					path, side = f.before, h.before
+				}
+				for _, l := range side {
+					if inFiles[l.at] && strings.HasPrefix(lines[l.at], " ") && lines[l.at][1:] != l.text {
+						continue // a line of both sides, masked on the other one
+					}
+					inFiles[l.at] = true
+					m, ok := shown[place{i, old, l.line}]
+					if !ok || strings.Contains(l.text, tools.PrivateKeyMarker) {
+						m, _ = tools.MaskSource(path, l.text)
+					}
+					if m != l.text {
+						n += max(1, strings.Count(m, maskMark)-strings.Count(l.text, maskMark))
+						lines[l.at] = lines[l.at][:1] + m
+					}
+				}
+			}
+			if head := diffHunkRe.FindString(lines[h.at]); head != "" {
+				m, c := tools.MaskSource(f.after, lines[h.at][len(head):])
+				lines[h.at], inFiles[h.at] = head+m, true
+				n += c
+			}
+		}
+	}
+	for i, l := range lines {
+		if !inFiles[i] { // names of files, and what is no diff
+			m, c := tools.Mask(l)
+			lines[i] = m
+			n += c
+		}
 	}
 	return strings.Join(lines, "\n"), n
+}
+
+type (
+	diffFile struct {
+		before, after string // the names, for the kind of file
+		hunks         []diffHunk
+	}
+	diffHunk struct {
+		at            int // the line of the diff with the heading
+		before, after []diffLine
+	}
+	diffLine struct {
+		at, line int // in the diff and in the file
+		text     string
+	}
+)
+
+// diffFiles reads the output of git diff.
+func diffFiles(diff string) []diffFile {
+	var files []diffFile
+	var f *diffFile
+	var h *diffHunk
+	var oldLine, newLine, oldN, newN int
+	for i, l := range strings.Split(diff, "\n") {
+		if oldN > 0 || newN > 0 {
+			if l == "" {
+				continue // git's output was cut here
+			}
+			if l[0] == '-' || l[0] == ' ' {
+				h.before = append(h.before, diffLine{i, oldLine, l[1:]})
+				oldLine, oldN = oldLine+1, oldN-1
+			}
+			if l[0] == '+' || l[0] == ' ' {
+				h.after = append(h.after, diffLine{i, newLine, l[1:]})
+				newLine, newN = newLine+1, newN-1
+			}
+			continue
+		}
+		switch {
+		case strings.HasPrefix(l, "diff --git "):
+			files = append(files, diffFile{})
+			f = &files[len(files)-1]
+		case f == nil:
+		case strings.HasPrefix(l, "--- "):
+			f.before = strings.TrimRight(l[4:], "\"\t")
+		case strings.HasPrefix(l, "+++ "):
+			f.after = strings.TrimRight(l[4:], "\"\t")
+		default:
+			if m := diffHunkRe.FindStringSubmatch(l); m != nil {
+				oldLine, oldN = hunkRange(m[2], m[3])
+				newLine, newN = hunkRange(m[4], m[5])
+				f.hunks = append(f.hunks, diffHunk{at: i})
+				h = &f.hunks[len(f.hunks)-1]
+			}
+		}
+	}
+	return files
 }
 
 // keyFiles holds the lines of files that contain a private key, masked, by the file's object ID.
@@ -200,7 +316,7 @@ func (k keyFiles) byAbbrev(id string) []string {
 func (w *Workshop) changedKeyFiles(ctx context.Context, dir string) (keyFiles, error) {
 	found := map[string]bool{}
 	for _, at := range []struct{ arg, prefix string }{{"--cached", ""}, {"HEAD", "HEAD:"}} {
-		out, err := w.git(ctx, dir, nil, "", "grep", "-l", "-z", "-E", "-e", keyPattern, at.arg)
+		out, err := w.git(ctx, dir, nil, "", "grep", "-l", "-z", "-E", "-e", tools.KeyStart, at.arg)
 		var ge *gitError
 		if err != nil && (!errors.As(err, &ge) || ge.exit != 1) { // 1: no such file
 			return nil, err

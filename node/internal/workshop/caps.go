@@ -508,7 +508,7 @@ func (w *Workshop) capDiff() capability.Capability {
 			if _, err := w.git(ctx, dir, nil, "", "add", "-A"); err != nil {
 				return nil, err
 			}
-			args := []string{"diff", "--cached", "--no-color", "--no-ext-diff", "--no-textconv"}
+			args := diffArgs[:len(diffArgs):len(diffArgs)]
 			if in.Stat {
 				args = append(args, "--stat")
 			}
@@ -914,7 +914,7 @@ func cutNumstat(entry string) (string, string, bool) {
 // secretPatterns are file names that may hold credentials; they are never read, listed, searched
 // or written. A name that ends in .example, .sample or .template is a template and fine.
 var secretPatterns = []string{
-	".env", ".env.*", "*.env", "*.pem", "*.key", "*.p12", "*.pfx", "*.kdbx", "id_rsa*", "id_ed25519*",
+	".env", ".env.*", "*.env", "*.pem", "*.key", "*.ppk", "*.p12", "*.pfx", "*.kdbx", "id_rsa*", "id_ed25519*",
 	".netrc", ".git-credentials", ".npmrc", ".pypirc", "secrets.key",
 }
 

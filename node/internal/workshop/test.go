@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"topcoat/node/internal/providers/capability"
-	"topcoat/node/internal/tools"
 )
 
 // Template is the command a test template runs inside the container. The command is fixed here;
@@ -106,10 +105,7 @@ func (w *Workshop) capTest() capability.Capability {
 			if err != nil {
 				return nil, fmt.Errorf("the test run could not start: %w", err)
 			}
-			out, _ := tools.Mask(res.Output)
-			if len(out) > testOutputBytes {
-				out = "[… earlier output left out]\n" + out[len(out)-testOutputBytes:]
-			}
+			out := maskedTail(res.Output)
 			return map[string]any{
 				"repo": in.Repo, "template": spec.Template, "exit_code": res.ExitCode,
 				"passed": res.ExitCode == 0 && !res.TimedOut, "timed_out": res.TimedOut,

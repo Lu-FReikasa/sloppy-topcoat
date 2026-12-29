@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { formatDecimal } from "../format";
 import "./releases.css";
+import { DesktopRelease } from "./DesktopRelease";
 import {
   KeyFileError,
   type SigningKey,
@@ -137,6 +138,7 @@ export function ReleasesPage({
           onPublished={load}
         />
       )}
+      <DesktopRelease api={api} signing={signing} knownKeys={overview.key_ids} onPublished={load} />
       <h2>{t("releases.published")}</h2>
       {overview.published.length === 0 && (
         <p className="muted">{t("releases.nonePublished")}</p>
