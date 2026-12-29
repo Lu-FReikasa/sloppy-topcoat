@@ -1738,6 +1738,20 @@ class FixService:
         lines = str(out.get("text") or "").splitlines() if isinstance(out, dict) else []
         return list(dict.fromkeys(ln.split(":", 1)[0] for ln in lines if ":" in ln))
 
+    async def find_live(self, user_id: uuid.UUID, pattern: str, path: str) -> dict[str, Any] | None:
+        """``repo.search`` on the live code with its lines, for the searches of an investigation;
+        None when no workshop is there or the search fails (a pattern git does not take)."""
+        caller = Caller(user_id, True, "agent", application="dev")
+        args = {"repo": work_repo.current(), "query": pattern[:300], "regex": True}
+        if path:
+            args["path"] = path
+        try:
+            out = await self._read(caller, await self._live_node(caller), "repo.search", args)
+        except Exception as exc:
+            log.warning("live search %r: %s", pattern, exc)
+            return None
+        return out if isinstance(out, dict) else None
+
     async def outline_live(self, user_id: uuid.UUID, path: str) -> list[dict[str, Any]]:
         """The workshop's map of ``path`` in the live code (``repo.outline``, plan step 1.11): its
         files with their named places and lines; [] when no workshop or a node without the
