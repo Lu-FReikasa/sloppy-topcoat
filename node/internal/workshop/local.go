@@ -612,7 +612,12 @@ func (w *Workshop) capCommit() capability.Capability {
 			if strings.TrimSpace(diff) == "" {
 				return nil, inputErr("there is no change to keep")
 			}
-			if _, n := tools.Mask(diff); n > 0 {
+			n, err := w.secretsIn(ctx, dir, diff)
+			if err != nil {
+				_, _ = w.git(ctx, dir, nil, "", "reset", "--quiet")
+				return nil, err
+			}
+			if n > 0 {
 				_, _ = w.git(ctx, dir, nil, "", "reset", "--quiet")
 				return nil, inputErr("the change contains %d value(s) that look like secrets: nothing was kept", n)
 			}
