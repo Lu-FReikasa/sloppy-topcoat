@@ -92,7 +92,7 @@ export const SHOTS = {
     new: { href: "#/v/sheets", press: [["button", "sheets.new.open"]], ready: "[role=dialog]" },
     sheet: { href: `#/sheets/${SHEET_ID}`, ready: ".sheet-tabs" },
     history: { href: `#/sheets/${SHEET_ID}`, press: [["tab", "sheets.tab.history"]], ready: ".sheet-tabs" },
-    setlists: { href: "#/v/sheets", choose: "sheets.setlists.choose", ready: "[data-testid=sheets-list]" },
+    setlists: { href: "#/v/sheets", click: [".setlist-picker li:nth-child(2) button"], ready: "[data-testid=setlist-items]" },
     print: { href: "#/v/sheets", press: [["button", "sheets.print.list"]], ready: "[role=dialog]" },
   },
   "page.wiki": { page: { href: `#/wiki/${WIKI_ID}`, ready: "[data-testid=wiki-open]" } },

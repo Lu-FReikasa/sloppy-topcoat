@@ -91,6 +91,9 @@ async def _proxy(request: Request, path: str, user: CurrentUser) -> Response:
             path,
             payload,
             accept=request.headers.get("accept", ""),
+            # the caller's own text: an editor's code must arrive as it is. What the hub holds
+            # itself is still removed
+            shapes=False,
         )
     except GatewayError as exc:
         log.info("gateway: %s for user %s -> %s %s", path, user.id, exc.status, exc.code)

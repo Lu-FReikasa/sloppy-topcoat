@@ -20,6 +20,7 @@ import type { AktenBoard, NotedIn, TurnFiling } from "../akten/types";
 import type { InfraMapView } from "../infra/types";
 import type { WorkshopTurnResult } from "../desktop/workshop";
 import type { ProjectBatch } from "../project/types";
+import type { CaseTurns } from "../project/turns";
 import type {
   BuildStart,
   ReleaseBuild,
@@ -2441,6 +2442,11 @@ export class ApiClient {
       "DELETE",
       `/api/project/reminders/${encodeURIComponent(reminderId)}`,
     );
+  }
+
+  /** Whose turn it is on each task of an Akte, for its board. */
+  projectTurns(project: string): Promise<CaseTurns> {
+    return this.request("GET", `/api/overview/turns/${encodeURIComponent(project)}`);
   }
 
   projectViews(project?: string): Promise<{ views: ProjectSavedView[] }> {

@@ -96,7 +96,7 @@ FOCUS = (
 _NODE = r"(?:nodes?(?:-(?!(?:red|exporter|js)\b)[\w-]+)?|knoten)"
 _NODE_IS = (
     r"(?:online|offline|an|aus|on|off|verbunden|erreichbar|verf[üu]gbar|aktiv|laufen|l[äa]uft|"
-    r"connected|reachable|available|active|running|up|down)"
+    r"connected|reachable|available|active|running|up|down|pausiert|paused)"
 )
 _MODEL = r"(?:modelle?|models?)"
 _MODEL_IS = r"(?:geladen|verf[üu]gbar|aktiv|laufen|l[äa]uft|loaded|available|active|running)"
@@ -127,9 +127,19 @@ _LEAD = (
     r"kannst du mir(?: bitte)? sagen|(?:can|could) you(?: please)? tell me)"
 )
 # "is the model available?" goes on about any model (a phone, a car): only "loaded" is ours there
+# a short tail about the form of the answer is still the one question: "… Nenne nur die Namen."
+# (live 2026-12-26: without it the question became an order that ran for four minutes)
+_SHAPE = (
+    r"(?:(?:(?:bitte|please)\s+)?(?:(?:nenne?|sag|gib|zeig|name|list|give|tell)"
+    r"(?:\s+(?:mir|me))?(?:\s+(?:bitte|please))?\s+)?(?:(?:nur|just|only)\s+)?"
+    r"(?:(?:die|ihre|deren|the|their)\s+)?(?:namen|names)"
+    r"|(?:und|and)\s+(?:wie\s+hei(?:ß|ss)en\s+(?:sie|die)|welche|which(?:\s+ones)?|"
+    r"what\s+are\s+(?:they\s+called|their\s+names)))"
+)
 _STATE = re.compile(
     rf"\W*(?:{_LEAD}\W+){{0,4}}(?:{_asked(_NODE, _NODE_IS, _NODE_IS)}"
-    rf"|{_asked(_MODEL, _MODEL_IS, '(?:geladen|loaded)')})(?:\W+(?:bitte|please))?\W*",
+    rf"|{_asked(_MODEL, _MODEL_IS, '(?:geladen|loaded)')})"
+    rf"(?:\W+{_SHAPE})?(?:\W+(?:bitte|please))?\W*",
     re.I,
 )
 STATE_FOCUS = (

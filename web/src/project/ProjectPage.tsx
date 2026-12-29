@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, type ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
@@ -16,7 +16,10 @@ import { TodayView } from "./TodayView";
 import { browserZone, formatDue } from "./time";
 import type { ProjectNode, ProjectTaskStatus } from "./types";
 import "./project.css";
-import { useScrollportHeight } from "./scrollport";
+import { askConfirm } from "../components/askConfirm";
+import { EntryHead } from "./EntryHead";
+import { boardColumns, placeIn } from "./turns";
+import { scrollParent } from "./scrollport";
 import { useProjectDetail } from "./useProjectDetail";
 import {
   WAITING,
@@ -28,6 +31,11 @@ import {
 } from "./useProjectTree";
 
 export { visibleNodes } from "./useProjectTree";
+
+/** An opened entry takes the place of the list, so the second click of a double click would land on
+ *  whatever stands there now, an approval among it. */
+const TOO_SOON_MS = 900;
+const SAME_SPOT_PX = 10;
 
 interface Props {
   api: ApiClient;
@@ -106,7 +114,7 @@ export function ProjectPage({
     }
   };
 
-  const tree = useProjectTree(api, fail, planning);
+  const tree = useProjectTree(api, fail, planning, inboxTick);
   const {
     projects,
     selected,
@@ -231,14 +239,29 @@ export function ProjectPage({
     </>
   );
 
-  // the open node shows beside the tree; in a narrow window (CSS container query) it covers the
-  // tree, so the focus moves into the panel; closing it gives the focus back to the node's row
+  // the open node takes the place of the list (lu, 2026-12-28): the tree and the Akten are hidden,
+  // the focus moves into the entry, and going back gives back the row and the scroll position
   const sideNode = current && tab === "tree" && !showScope ? node : null;
   const sideRef = useRef<HTMLElement>(null);
   const treeRef = useRef<HTMLElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const returnTo = useRef<string | null>(null);
-  useScrollportHeight(rootRef, "--project-view-h", !!sideNode);
+  const scrolled = useRef(0);
+  const rememberScroll = () => {
+    scrolled.current = scrollParent(rootRef.current)?.scrollTop ?? 0;
+  };
+  const lastClick = useRef<{ x: number; y: number; at: number } | null>(null);
+  const rememberClick = (e: MouseEvent) => {
+    rememberScroll();
+    lastClick.current = e.detail > 0 ? { x: e.clientX, y: e.clientY, at: e.timeStamp } : null;
+  };
+  const dropSecondClick = (e: MouseEvent) => {
+    const last = lastClick.current;
+    if (!last || e.detail === 0 || e.timeStamp - last.at > TOO_SOON_MS) return;
+    if (Math.hypot(e.clientX - last.x, e.clientY - last.y) > SAME_SPOT_PX) return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
   const sideId = sideNode?.id;
   // a save's outcome belongs to the visit: another node, or this one opened again, starts clean
   const [noticeVisit, setNoticeVisit] = useState(nodeId);
@@ -254,19 +277,66 @@ export function ProjectPage({
       const row = [
         ...treeRef.current.querySelectorAll<HTMLElement>("[data-node-id]"),
       ].find((el) => el.dataset.nodeId === id);
-      (row ?? treeRef.current).focus();
+      (row ?? treeRef.current).focus({ preventScroll: true });
+      const port = scrollParent(rootRef.current);
+      if (port) port.scrollTop = scrolled.current;
+      // after "next" it is another row than the one the list was left from
+      row?.scrollIntoView?.({ block: "nearest" });
       return;
     }
-    const side = sideRef.current;
-    if (!side || !treeRef.current) return;
-    if (getComputedStyle(treeRef.current).display === "none") {
-      // covering the tree: show the panel from its top (the back button), not from where the row was
-      side.scrollIntoView?.({ block: "start" });
-      side.focus({ preventScroll: true });
-    } else side.scrollIntoView?.({ block: "nearest" });
+    sideRef.current?.scrollIntoView?.({ block: "start" });
+    sideRef.current?.focus({ preventScroll: true });
   }, [sideId]);
+  // a button that goes away with its click ("Mark done") leaves the focus on the page, where Escape
+  // hides the desktop overlay instead of going back
+  const lastFocus = useRef<Element | null>(null);
+  useEffect(() => {
+    const gone = lastFocus.current !== null && !lastFocus.current.isConnected;
+    if (sideId && gone && document.activeElement === document.body)
+      sideRef.current?.focus({ preventScroll: true });
+  });
+
+  // leaving the entry drops what was typed and not saved: only after a yes
+  const unsaved = useRef(false);
+  const onTyped = useCallback((is: boolean) => {
+    unsaved.current = is;
+  }, []);
+  const leave = async (go: () => void) => {
+    const focused = document.activeElement as HTMLElement | null;
+    if (!unsaved.current || (await askConfirm(t("project.side.confirmLeave")))) go();
+    else focused?.focus({ preventScroll: true });
+  };
+
+  // Escape goes back. From a field it goes to the entry first, so one press too many loses nothing
+  const escape = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.key !== "Escape" || e.defaultPrevented || e.nativeEvent.isComposing) return;
+    const from = e.target as HTMLElement;
+    if (from.closest("[role=dialog]")) return;
+    e.preventDefault();
+    if (from.closest("input,textarea,select")) sideRef.current?.focus({ preventScroll: true });
+    else void leave(closeSide);
+  };
+  // previous and next walk the entries in the order the person came from: the board column by column
+  const listOrder = (
+    tree.layout === "list"
+      ? tree.listRows.map((r) => r.node)
+      : tree.layout === "board"
+        ? boardColumns(tree.tasks, tree.turns, tree.doneColumn).flatMap((c) =>
+            c.cards.map(({ task }) => task),
+          )
+        : tree.tasks
+  ).map((n) => n.id);
+  // an entry that is marked done leaves the list, but not its place between the other two
+  const [lastOrder, setLastOrder] = useState<string[]>([]);
+  const place = sideId ? placeIn(listOrder, nodes, sideId) : "";
+  const inList = listOrder.includes(place);
+  if (inList && listOrder.join() !== lastOrder.join()) setLastOrder(listOrder);
+  const order = inList
+    ? listOrder
+    : lastOrder.filter((id) => id === place || listOrder.includes(id));
+
   const closeSide = () => {
-    returnTo.current = nodeId;
+    returnTo.current = place;
     setNodeId(null);
   };
 
@@ -418,6 +488,8 @@ export function ProjectPage({
         aria-label={t("project.tree")}
         tabIndex={-1}
         ref={treeRef}
+        onClickCapture={rememberClick}
+        onKeyDownCapture={rememberScroll}
       >
         {selected === TEMPLATES && planning ? (
           <>
@@ -546,7 +618,7 @@ export function ProjectPage({
             planning={planning}
             isAdmin={isAdmin}
             zone={zone}
-            notices={notices}
+            notices={sideNode ? null : notices}
             write={write}
             complete={complete}
             setStatus={setStatus}
@@ -555,6 +627,7 @@ export function ProjectPage({
             setMessage={setMessage}
             reasonFor={reasonFor}
             setReasonFor={setReasonFor}
+            onWaiting={() => select(WAITING)}
           />
         )}
       </section>
@@ -564,25 +637,25 @@ export function ProjectPage({
           aria-label={t("project.detail")}
           tabIndex={-1}
           ref={sideRef}
+          // in the desktop overlay Esc hides the overlay unless what has the focus asks for it
+          // first (desktop/client.ts)
+          data-esc-first="focus"
+          onFocusCapture={(e) => {
+            lastFocus.current = e.target;
+          }}
+          onKeyDown={escape}
+          onClickCapture={dropSecondClick}
         >
-          <div className="project-side-bar">
-            <button
-              type="button"
-              className="project-side-back"
-              onClick={closeSide}
-            >
-              {t("project.side.back")}
-            </button>
-            <button
-              type="button"
-              className="project-side-close"
-              aria-label={t("project.side.close")}
-              title={t("project.side.close")}
-              onClick={closeSide}
-            >
-              ×
-            </button>
-          </div>
+          <EntryHead
+            node={sideNode}
+            nodes={nodes}
+            akte={projectName(current!, t)}
+            place={place}
+            order={order}
+            onBack={() => void leave(closeSide)}
+            onOpen={(id) => void leave(() => setNodeId(id))}
+          />
+          {notices}
           <NodeDetail
             key={sideNode.id}
             api={api}
@@ -642,6 +715,7 @@ export function ProjectPage({
               bump();
             }}
             onError={fail}
+            onTyped={onTyped}
           />
         </aside>
       )}

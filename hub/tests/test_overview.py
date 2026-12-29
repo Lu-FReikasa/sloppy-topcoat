@@ -1340,3 +1340,103 @@ def test_a_prompt_of_the_hub_is_never_a_title() -> None:
         assert title == "The drafts of a fix keep failing: 1.2 Store"
     title = overview_titles.inbox_item("task_failed", "[request from ass", "research", "en")
     assert title == "A task of Research failed"
+
+
+# --- whose turn it is, for the board of an Akte ---------------------------------------------------
+
+
+def turns_of(client: TestClient, project: Any, who: dict[str, str] = AUTH) -> Any:
+    return client.get(f"/api/overview/turns/{project.id}", headers=who)
+
+
+async def test_each_task_says_whose_turn_it_is(client: TestClient, store: ProjectStore) -> None:
+    project = await akte(store)
+    mine = store.with_actor(Actor("person"))
+
+    async def task(title: str, status: str | None = None, **more: Any) -> Any:
+        made = await mine.create_node(DEV_ADMIN_ID, project.id, kind="task", title=title, **more)
+        if status:
+            made = await mine.update_node(
+                DEV_ADMIN_ID, made.id, revision=made.revision, status=status
+            )
+        return made
+
+    idle = await task("Not started")
+    look_at = await task("Finished by the agent", "in_review")
+    stuck = await task("Failed its check", "blocked")
+    running = await task("At work", "in_progress")
+    done = await task("Old", "done")
+    waits = await task("Comes later", "blocked")
+    await mine.add_relation(DEV_ADMIN_ID, waits.id, idle.id, "blocked_by")
+    asked = await task("Has a question", "in_review")
+    question = await store.with_actor(Actor("app", app="research")).create_node(
+        DEV_ADMIN_ID, project.id, kind="report", report_kind="question",
+        title="Which two tools?", parent_id=asked.id,
+    )  # fmt: skip
+    await store.set_scope(
+        DEV_ADMIN_ID, project.id, revision=1, scope={"dev": {"request_report": "confirm"}}
+    )
+    released = await task("Wants a go")
+    await MessageService(store, None).send_request(
+        DEV_ADMIN_ID, True, project.id, target="dev", payload={"topic": "Branch"},
+        parent_id=released.id,
+    )  # fmt: skip
+    await MessageService(store, None).send_request(
+        DEV_ADMIN_ID, True, project.id, target="dev", payload={"topic": "For the whole Akte"}
+    )
+
+    r = turns_of(client, project)
+    assert r.status_code == 200, r.text
+    told = {k: v["turn"] for k, v in r.json()["turns"].items()}
+    assert {
+        t: told[str(n.id)]
+        for t, n in [
+            ("idle", idle), ("look", look_at), ("stuck", stuck), ("running", running),
+            ("done", done), ("waits", waits), ("asked", asked), ("released", released),
+        ]
+    } == {
+        "idle": "idle", "look": "look", "stuck": "stuck", "running": "running",
+        "done": "done", "waits": "idle", "asked": "answer", "released": "click",
+    }  # fmt: skip
+    assert r.json()["turns"][str(waits.id)]["waits_for"] == idle.number
+    # the card of a task leads to the entry that asks, not to the task
+    assert r.json()["turns"][str(asked.id)]["entry"] == str(question.id)
+    place = await store.get_node(
+        DEV_ADMIN_ID, uuid.UUID(r.json()["turns"][str(released.id)]["entry"])
+    )
+    assert place.msg_state == "awaiting_click"
+    assert r.json()["turns"][str(look_at.id)]["entry"] is None
+    assert r.json()["elsewhere"] == 1  # the order for the whole Akte
+    _, member = make_user(TEST_DB_URL, f"m{uuid.uuid4().hex[:6]}")
+    assert turns_of(client, project, member).status_code == 404
+
+
+async def test_a_fix_that_waits_its_turn_runs_and_one_that_passed_waits_for_the_click(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    issue = await _issue(client)
+    (tmp_path / "request").mkdir()
+    service = _service(client, FakeTools(), spool=tmp_path)
+    fix = await service.create(DEV_ADMIN_ID, issue.id, None, "x", GOOD["edits"], GOOD["files"])
+    monkeypatch.setattr(client.app.state, "fixes", service)
+    monkeypatch.setattr(issue_fixes.build_info, "BUILD", "643dde6-overlay")
+
+    def turn() -> str:
+        return str(
+            turns_of(client, SimpleNamespace(id=issue.project_id)).json()["turns"][str(issue.id)][
+                "turn"
+            ]
+        )
+
+    for state in ("waiting", "queued", "applying", "testing"):
+        async with client.app.state.sessionmaker() as db:
+            row = await db.get(IssueFix, fix.id)
+            row.state = state
+            await db.commit()
+        assert turn() == "running", state
+    async with client.app.state.sessionmaker() as db:
+        (await db.get(IssueFix, fix.id)).state = "draft"
+        await db.commit()
+    await service.apply(ADMIN, fix.id)
+    await asyncio.gather(*service._tasks)
+    assert turn() == "click"

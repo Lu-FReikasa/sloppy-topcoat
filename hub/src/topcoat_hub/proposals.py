@@ -36,6 +36,7 @@ from topcoat_hub import (
     kb_proposals,
     node_actions,
     place_proposals,
+    prompt_filter,
     restart_target,
     screen_reads,
     sheet_proposals,
@@ -617,6 +618,9 @@ class ProposalService:
         tool_input = item.get("input")
         if not isinstance(tool_input, dict):
             return None, f"{cap}: the input is not an object"
+        # a note, a sheet or a file written back with the placeholder would lose the real value
+        if prompt_filter.holds_hidden(tool_input):
+            return None, f"{cap}: {prompt_filter.NOT_THE_TEXT}"
         if (other := work_repo.refusal(cap, tool_input)) is not None:
             return None, f"{cap}: {other}"
         try:

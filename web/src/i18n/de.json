@@ -2882,7 +2882,7 @@
     "notAssigned": "Nicht zugeordnet",
     "pageSettings": "Einstellungen",
     "planningSwitch": "Planung",
-    "planningSwitchHelp": "Zeigt Kalender, Gantt, Vorlagen, Erinnerungen, Schätzungen, Beginn und Ende sowie Spaltenlimits. Ausgeschaltet bleibt alles Eingetragene gespeichert, und schon gesetzte Erinnerungen kommen weiter an.",
+    "planningSwitchHelp": "Zeigt Kalender, Gantt, Vorlagen, Erinnerungen, Schätzungen sowie Beginn und Ende. Ausgeschaltet bleibt alles Eingetragene gespeichert, und schon gesetzte Erinnerungen kommen weiter an.",
     "dueFold": "Fälligkeit und Priorität",
     "title": "Akten",
     "loading": "Ablagen und Akten werden geladen …",
@@ -3057,7 +3057,7 @@
       "blocked": "Blockiert",
       "in_review": "In Prüfung",
       "no_date": "Ohne Termin",
-      "waiting_for_an_answer": "Wartet auf eine Antwort"
+      "waiting_for_an_answer": "Wartet auf dich (Board)"
     },
     "quickAdd": "Schnell anlegen",
     "quickAddPlaceholder": "Aufgabe *Label !3 morgen 17:00 jede Woche",
@@ -3072,12 +3072,30 @@
       "progress": "Fortschritt",
       "labels": "Labels"
     },
-    "boardHint": "Zieh eine Karte in eine andere Spalte oder nimm das Menü an der Karte.",
+    "board": {
+      "columns": {
+        "you": "Du bist dran",
+        "running": "Läuft",
+        "resting": "Liegt",
+        "done": "Erledigt"
+      },
+      "tags": {
+        "click": "Klick",
+        "answer": "Antwort",
+        "stuck": "Klemmt",
+        "look": "Ansehen"
+      },
+      "actions": {
+        "click": "Zur Freigabe",
+        "answer": "Antworten",
+        "stuck": "Grund ansehen",
+        "look": "Abschließen"
+      },
+      "waitsFor": "wartet auf {{number}}",
+      "elsewhere_one": "{{count}} weitere Sache in dieser Akte wartet auf dich",
+      "elsewhere": "{{count}} weitere Sachen in dieser Akte warten auf dich"
+    },
     "boardEmpty": "Keine Aufgaben",
-    "wipLimit": "Höchstzahl je Spalte",
-    "wipOver": "über dem Limit",
-    "moveToColumn": "{{ref}} verschieben nach",
-    "moveCard": "Verschieben",
     "complete": "Als erledigt markieren",
     "runNode": "Starten",
     "runBatch": "Batch freigeben",
@@ -3233,6 +3251,9 @@
     "purged": "Endgültig gelöscht.",
     "replaced": "ersetzt",
     "showReplaced": "Ersetzte Berichte zeigen",
+    "showDone": "Erledigtes anzeigen",
+    "hiddenDone_one": "{{count}} erledigter Eintrag ist nicht zu sehen.",
+    "hiddenDone": "{{count}} erledigte Einträge sind nicht zu sehen.",
     "changeSetsEmpty": "Keine Änderungssätze.",
     "changeSetHint": "Der Agent hat diese Änderungen vorbereitet. Noch ist nichts passiert: Nimm den Haken weg, was du nicht willst, und wende den Rest mit einem Klick an.",
     "applySelected": "Angehakte anwenden",
@@ -3403,8 +3424,10 @@
       "open": "Aktionen der Akte"
     },
     "side": {
-      "back": "← Zurück zum Baum",
-      "close": "Details schließen"
+      "back": "‹ {{name}}",
+      "previous": "Vorheriger Eintrag",
+      "next": "Nächster Eintrag",
+      "confirmLeave": "Du hast hier etwas getippt, das nicht gespeichert ist. Den Eintrag ohne es verlassen?"
     },
     "run": {
       "legend": "Ausführung",
@@ -3452,8 +3475,7 @@
     "addNew": "+ Neu",
     "viewMenu": "Ansicht ▾",
     "planningFold": "Planung",
-    "executionFold": "Ausführung",
-    "inReviewHint": "Agent fertig"
+    "executionFold": "Ausführung"
   },
   "incognito": {
     "title": "Inkognito",
@@ -5080,6 +5102,10 @@
         "title": "Titel",
         "artist": "Interpret, dann Titel"
       },
+      "all": "Alle Lieder",
+      "rename": "Umbenennen",
+      "addSongs": "+ Lieder hinzufügen",
+      "contained": "in der Setliste",
       "sortedHint": "Sortiert oder gesucht: die Nummern sind die Plätze in der Setliste. Umsortieren in der Reihenfolge der Setliste ohne Suche.",
       "noMatch": "Kein Lied der Setliste passt."
     },

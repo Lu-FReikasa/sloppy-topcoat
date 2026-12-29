@@ -129,7 +129,7 @@ function LineChange({ line, before, after }: { line: ChangedLine; before?: Sheet
   const old = line.old === null ? undefined : before?.lines[line.old];
   const now = line.new === null ? undefined : after?.lines[line.new];
   if (line.state === "changed" && old && now) {
-    const merged = sameWords(old, now) ? mergeChords(old, now) : null;
+    const merged = sameWords(old, now) ? mergeChords(old, now) : mergeWords(old, now);
     return (
       <Marked state="changed">
         {merged ? (
@@ -161,6 +161,8 @@ interface Cell {
   text: string;
   old: string;
   now: string;
+  /** The old words, where they differ from `text`. */
+  was?: string;
 }
 
 const wordsOf = (ln: SheetLine): string => (ln.segments ?? []).map((s) => s.text).join("");
@@ -192,26 +194,111 @@ export function mergeChords(before: SheetLine, after: SheetLine): Cell[] {
   }));
 }
 
+/** The words of a line with their trailing spaces, and where each starts. */
+function wordsAt(text: string): { at: number; text: string }[] {
+  return [...text.matchAll(/[^ ]* +|[^ ]+/g)].map((m) => ({ at: m.index, text: m[0] }));
+}
+
+/** Both lines word by word, for a line whose words changed: unchanged words once, changed ones old
+ *  and new side by side, each chord on its word. null (old above new reads better) for a comment or
+ *  when fewer than half the words of the longer line are still there. */
+export function mergeWords(before: SheetLine, after: SheetLine): Cell[] | null {
+  if (before.comment !== undefined || after.comment !== undefined) return null;
+  const [oldText, newText] = [wordsOf(before), wordsOf(after)];
+  const [a, b] = [wordsAt(oldText), wordsAt(newText)];
+  const same = (i: number, j: number) => i < a.length && j < b.length && a[i]!.text.trim() === b[j]!.text.trim();
+  // common[i][j]: the longest common run of words from a[i] and b[j] on
+  const common = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i--)
+    for (let j = b.length - 1; j >= 0; j--)
+      common[i]![j] = same(i, j) ? common[i + 1]![j + 1]! + 1 : Math.max(common[i + 1]![j]!, common[i]![j + 1]!);
+  if (common[0]![0]! * 2 < Math.max(a.length, b.length)) return null;
+
+  const [old, now] = [chordsAt(before), chordsAt(after)];
+  /** The chords from word `from` up to word `to` (the last word takes what follows the text). */
+  const span = (words: typeof a, text: string, chords: Map<number, string>, from: number, to: number): [number, string][] => {
+    const start = from === 0 ? 0 : (words[from]?.at ?? text.length + 1);
+    const end = to >= words.length ? Infinity : words[to]!.at;
+    return [...chords].filter(([at]) => at >= start && at < end).sort(([x], [y]) => x - y).map(([at, c]) => [at - (words[from]?.at ?? text.length), c]);
+  };
+  const out: Cell[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < a.length || j < b.length) {
+    if (same(i, j)) {
+      // an unchanged word: a column starts wherever either line has a chord in it
+      const [was, is] = [new Map(span(a, oldText, old, i, i + 1)), new Map(span(b, newText, now, j, j + 1))];
+      const word = b[j]!.text;
+      const starts = [...new Set([0, ...was.keys(), ...is.keys()])].sort((x, y) => x - y);
+      starts.forEach((at, k) => out.push({ text: word.slice(at, starts[k + 1] ?? word.length), old: was.get(at) ?? "", now: is.get(at) ?? "" }));
+      i++;
+      j++;
+      continue;
+    }
+    const [i0, j0] = [i, j];
+    while ((i < a.length || j < b.length) && !same(i, j)) {
+      if (j >= b.length || (i < a.length && common[i + 1]![j]! >= common[i]![j + 1]!)) i++;
+      else j++;
+    }
+    const chords = (list: [number, string][]) => list.map(([, c]) => c).join(" ");
+    out.push({
+      text: b.slice(j0, j).map((w) => w.text).join(""),
+      was: a.slice(i0, i).map((w) => w.text).join(""),
+      old: i > i0 ? chords(span(a, oldText, old, i0, i)) : "",
+      now: j > j0 ? chords(span(b, newText, now, j0, j)) : "",
+    });
+  }
+  return out;
+}
+
+/** The columns of one word together, so a merged line wraps between words like any line. */
+function byWord(cells: readonly Cell[]): Cell[][] {
+  const out: Cell[][] = [];
+  cells.forEach((c, i) => {
+    const prev = cells[i - 1];
+    if (!prev || prev.was !== undefined || c.was !== undefined || prev.text.endsWith(" ")) out.push([c]);
+    else out[out.length - 1]!.push(c);
+  });
+  return out;
+}
+
 function MergedLine({ cells }: { cells: readonly Cell[] }) {
   const wordless = cells.every((c) => !c.text.trim());
   return (
     <div className={`sheet-line${wordless ? " sheet-line-chords" : ""}`}>
-      {cells.map((c, i) => (
-        <span key={i} className="sheet-seg">
-          <span className="sheet-chord">
-            {c.old === c.now ? (
-              c.now || " "
-            ) : (
-              <>
-                {c.old && <del>{c.old}</del>}
-                {c.old && c.now && " "}
-                {c.now && <ins>{c.now}</ins>}
-              </>
-            )}
-          </span>
-          <span className="sheet-text">{c.text || " "}</span>
+      {byWord(cells).map((word, i) => (
+        <span key={i} className="sheet-word">
+          {word.map((c, k) => (
+            <span key={k} className={`sheet-seg${k < word.length - 1 ? " is-joined" : ""}`}>
+              <span className="sheet-chord">
+                {c.old === c.now ? (
+                  c.now || " "
+                ) : (
+                  <>
+                    {c.old && <del>{c.old}</del>}
+                    {c.old && c.now && " "}
+                    {c.now && <ins>{c.now}</ins>}
+                  </>
+                )}
+              </span>
+              <span className="sheet-text">{c.was === undefined ? c.text || " " : <Changed was={c.was} now={c.text} />}</span>
+            </span>
+          ))}
         </span>
       ))}
     </div>
+  );
+}
+
+/** Changed words: the old struck through, the new beside it, the space after them unmarked. */
+function Changed({ was, now }: { was: string; now: string }) {
+  const [old, next] = [was.trimEnd(), now.trimEnd()];
+  return (
+    <>
+      {old && <del>{old}</del>}
+      {old && next && " "}
+      {next && <ins>{next}</ins>}
+      {(now || was).endsWith(" ") && " "}
+    </>
   );
 }
