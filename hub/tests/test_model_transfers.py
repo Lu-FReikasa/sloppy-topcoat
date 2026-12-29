@@ -6,6 +6,7 @@ import logging
 import threading
 import uuid
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import pytest
@@ -616,6 +617,37 @@ def test_a_failed_transfer_stops_the_other_node_only(world: World) -> None:
     assert amd.first("models.cancel_transfer") == {"transfer_id": tid}
     assert not laptop.calls("models.cancel_transfer")
     assert world.get(tid)["error"] == "bad bytes"
+
+
+@pytest.mark.parametrize("role", ["send", "receive"])
+def test_a_node_that_failed_before_its_answer_arrived_is_not_stopped(
+    world: World, role: str
+) -> None:
+    """Today's node answers before it starts, but the protocol does not promise that order."""
+    amd, laptop = world.nodes["node-amd"][1], world.nodes["node-laptop"][1]
+    ended, action = (amd, "models.send") if role == "send" else (laptop, "models.receive")
+    answer = threading.Event()
+    ended.hold[action] = answer
+    with ThreadPoolExecutor(1) as pool:
+        starting = pool.submit(world.start, "node-amd", "node-laptop")
+        tid = amd.first("models.send")["transfer_id"]
+        if role == "receive":
+            amd.ready(tid)
+            laptop.first("models.receive")
+        ended.progress(tid, role, "failed", error_code="no_route", error="no way")
+        world.wait_status(tid, "failed")
+        answer.set()  # only now the node answers that it started
+        assert starting.result(10).status_code == 201
+    # the next transfer's start is answered after a needless stop would have been sent
+    del ended.hold[action]
+    second = _started(world, target_name="again")["id"]
+    amd.ready(second)
+    eventually(lambda: _asked_to_receive(laptop, second))
+    assert not ended.calls("models.cancel_transfer")
+
+
+def _asked_to_receive(peer: Peer, tid: str) -> None:
+    assert tid in [args["transfer_id"] for args in peer.calls("models.receive")]
 
 
 def test_a_finished_transfer_stops_nobody(world: World) -> None:
