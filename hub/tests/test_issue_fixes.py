@@ -1618,6 +1618,8 @@ def test_an_edit_on_a_masked_line_is_named_before_the_workshop() -> None:
     assert fx.edit_problems(fine, {path: text}) == []
     hidden = [{"path": path, "old": "def f():\n", "new": f"def f():\n    k = {HIDDEN}\n"}]
     assert "new text" in fx.edit_problems(hidden, {path: text})[0]
+    hidden[0]["new"] = f"def f():\n    k = <{HIDDEN.strip('«»').title()}>\n"
+    assert "new text" in fx.edit_problems(hidden, {path: text})[0]
 
 
 async def test_a_new_file_with_the_placeholder_of_a_hidden_value_is_a_problem(

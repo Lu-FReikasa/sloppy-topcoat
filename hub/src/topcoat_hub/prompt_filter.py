@@ -119,10 +119,10 @@ _ABOUT = re.compile(
 )
 # words that only contain one of the telling ones: "testsPassed", "author", "secretary"
 _OTHER_WORD = re.compile(
-    r"(?i)passed|bypass|compass|passive|passthrough|secretar|author(?!iz)|"
+    r"(?i)passed|passage|passier|passend|passt|bypass|compass|passiv|passthrough|secretar|author(?!iz)|"
     r"unauthori[sz]ed"
 )
-_LOGIN = re.compile(r"(?i)pass|pwd|kennwort")
+_LOGIN = re.compile(r"(?i)pass|pwd|kennwort|(?<![a-z0-9])pw(?![a-z0-9])")
 # unquoted text that is code, not a value: an attribute, a snake or camel case name
 _CODE = re.compile(r"[A-Za-z_]\w*(?:\.\w+)+|[A-Za-z]*_\w*|[a-z]+[A-Z]\w*|[A-Z][a-z]+[A-Z]\w*")
 _TYPE_WORDS = frozenset(
@@ -161,7 +161,12 @@ _VERSION = re.compile(r"[\^~<>=v ]*\d+(?:\.[\dx*]+)+[\w.+\-]*")
 
 # "NAME=value" of an environment file: what follows is the value itself, never code
 _ENV_NAME = re.compile(r"[A-Z][A-Z0-9_]*")
-_HINT = re.compile("(?i)" + memory_filter._NAME_HINTS)
+_HINTS = memory_filter._NAME_HINTS + (
+    r"|kennwort|(?:encryption|signing|master|account)[_-]?key|(?<![a-z0-9])pw(?![a-z0-9])"
+)
+_HINT = re.compile("(?i)" + _HINTS)
+# "auth.example.lan:8443/x": the port of a host whose name holds one of the words
+_PORT = re.compile(r"\d{1,5}(?:/[^\s]*)?")
 _PATH = re.compile(r"/[\w.\-]+(?:[/:][\w.\-]*)+|/[A-Za-z_.\-]+")
 _VARIABLE = re.compile(r"\$[\w:>\-\[\]'\".(){}]*|<[^<>]*>?|\{[^{}]*\}*")
 _FILLED_IN = re.compile(r"\{[^{}]*\}")
@@ -200,7 +205,7 @@ def _is_value(name: str, value: str, quoted: bool, env: bool = False) -> bool:
         return False
     login = bool(_LOGIN.search(name))
     digit = any(c.isdigit() for c in value)
-    if not login and value.isdigit():
+    if not login and value.lstrip("+-").isdigit():
         return False  # a count of tokens, a session number
     if quoted:
         fixed = _FILLED_IN.sub("", value)
@@ -226,7 +231,7 @@ def _is_value(name: str, value: str, quoted: bool, env: bool = False) -> bool:
 # a name that says its value is a secret, what stands between them, and the value. The quotes may
 # be escaped, however deep: most of what an agent reads is text inside JSON
 _NAME = (
-    r"(?<![A-Za-z0-9_.\-])(?=[A-Za-z0-9_.\-]*?(?:" + memory_filter._NAME_HINTS + r"))"
+    r"(?<![A-Za-z0-9_.\-])(?=[A-Za-z0-9_.\-]*?(?:" + _HINTS + r"))"
     r"(?P<key>[A-Za-z0-9_.\-]++)"
 )
 _IS = r"(?:\\{0,16}[\"'`]\]?)?[ \t]*(?:=>|:=|=(?!=)|:)[ \t]*"
@@ -245,7 +250,7 @@ _NAMED = re.compile(
 _NEXT_NAME = re.compile(rf"(?i){_NAME}{_IS}")
 # "--db-password value"
 _FLAG = re.compile(
-    rf"(?i)(?<![\w\-])--?(?=[\w\-]{{0,60}}?(?:{memory_filter._NAME_HINTS}))(?P<key>[\w\-]{{1,80}}+)"
+    rf"(?i)(?<![\w\-])--?(?=[\w\-]{{0,60}}?(?:{_HINTS}))(?P<key>[\w\-]{{1,80}}+)"
     rf"[ \t]+(?!-)(?:{_QUOTE}|{_BARE})"
 )
 # the rest of a bare value: a password may hold a comma or a bracket, another setting is none
@@ -270,7 +275,10 @@ def _without_named(text: str) -> str:
         if text[m.start() - 1 : m.start()] == "\\" and key[0] in "nrt":
             key = key[1:]  # the line break before the name, in JSON
         env = m.group("sep") == "=" and _ENV_NAME.fullmatch(key) is not None
-        if not _is_value(key, value, quoted, env):
+        host = text[m.start() - 2 : m.start()] == "//" or not _HINT.search(key.rpartition(".")[2])
+        if (host and m.group("sep") == ":" and _PORT.fullmatch(value)) or not _is_value(
+            key, value, quoted, env
+        ):
             pos = start  # another name may stand inside the value
             continue
         out += [text[done:start], REDACTED]
@@ -301,15 +309,60 @@ def _plain(text: str) -> tuple[str, list[int], list[int]]:
     return "".join([*out, text[done:]]), places, left_out
 
 
-_KEYS = tuple(p for name, p in memory_filter._PATTERNS if name in ("api_key", "token"))
+_KEYS = (
+    *(p for name, p in memory_filter._PATTERNS if name in ("api_key", "token")),
+    # keys of other services, by the start their makers gave them
+    re.compile(
+        r"(?<![A-Za-z0-9_\-])(?:(?:glpat|gldt|glrt|tskey-[a-z]{2,12}|dop_v1|xapp|GOCSPX)[\-_]"
+        r"[A-Za-z0-9_\-]{16,}|(?:hf|npm|pypi)[_\-][A-Za-z0-9_\-]{30,}|(?:sk|rk)_live_[A-Za-z0-9]{16,}"
+        r"|SG\.[A-Za-z0-9_\-]{16,}\.[A-Za-z0-9_\-]{16,}|AGE-SECRET-KEY-1[A-Z0-9]{20,})"
+    ),
+)
+_WORD = (  # in quotes all of it, else up to what ends an argument
+    r"(?P<q>[\"'`])?(?P<value>(?(q)[^\s\"'`\\]{6,400}+|[^\s\"'`,;(){}\[\]<>|\\]{6,400}+))"
+)
+_WITH_NAME = rf"(?<![\w.\-])[\w.\-]{{0,60}}?(?:{_HINTS})[\w.\-]{{0,60}}+"
+# a name and its value without "=" or ":" between them. Much ordinary text stands like this too,
+# so only a value with letters and digits counts (:func:`_mixed`)
+_BESIDE = tuple(
+    re.compile("(?i)" + pattern)
+    for pattern in (
+        # password "X", requirepass X, IDENTIFIED BY 'X', setPassword("X"), define('PASSWORD', 'X')
+        rf"(?:(?P<key>{_WITH_NAME})|\bidentified[ ]by)"
+        rf"(?:[ \t]{{1,8}}|[ \t]{{0,8}}\([ \t]{{0,8}}|[\"'][ \t]{{0,8}},[ \t]{{0,8}}){_WORD}",
+        rf"(?<![\w.\-])(?P<key>pw)[\"']?[ \t]{{0,8}}[:=][ \t]{{0,8}}{_WORD}",
+        # name: PASSWORD, value: X (on the next line or in the same object)
+        rf"\b(?:name|key)[\"']?[ \t]{{0,8}}:[ \t]{{0,8}}[\"']?(?P<key>{_WITH_NAME})[\"']?"
+        rf"\s{{0,4}},?\s{{0,80}}[\"']?value[\"']?[ \t]{{0,8}}:[ \t]{{0,8}}{_WORD}",
+        # password: |, and the value on the next line
+        rf"(?P<key>{_WITH_NAME})[\"']?[ \t]{{0,8}}:[ \t]{{0,8}}[|>][+\-]?[ \t]{{0,8}}\r?\n"
+        rf"[ \t]{{1,40}}{_WORD}",
+        rf"\bauthorization[\"']?[ \t]{{0,8}}[:=][ \t]{{0,8}}[\"']?token[ \t]{{1,8}}{_WORD}",
+        rf"\bdocker[ \t]+login\b[^\n|;&]{{0,200}}?[ \t]-p[ \t]{{1,8}}{_WORD}",
+    )
+)
+
+
+def _is_beside(m: re.Match[str]) -> bool:
+    name, value = m.groupdict().get("key") or "", m.group("value").strip(".:!?*")
+    if _ABOUT.search(name) or not _HINT.search(_OTHER_WORD.sub(" ", name) if name else "token"):
+        return False
+    return (
+        _mixed(value)
+        and not (_CODE.fullmatch(value) or _PATH.fullmatch(value) or "=" in value.rstrip("="))
+        and not memory_filter._PLACEHOLDER.fullmatch(value)
+        and not value.startswith(("$", "«", "/", "http://", "https://", _KEPT))
+    )
 
 
 def _without_keys(text: str) -> str:
     """Private keys, API keys and tokens, whatever stands around them."""
     plain, places, left_out = _plain(text)
     spans = [m.span() for p in (memory_filter._PEM_BLOCK, *_KEYS) for m in p.finditer(plain)]
+    for p in _BESIDE:
+        spans += [m.span("value") for m in p.finditer(plain) if _is_beside(m)]
     if len(places) > 1:  # the memory filter's other forms, read in the text without its escapes
-        for p, counts, _ in (*memory_filter._APART, *memory_filter._PAIRS):
+        for p, counts, _ in (*memory_filter._APART, *memory_filter._PAIRS, *memory_filter._SHOWN):
             for m in p.finditer(plain):
                 if memory_filter._is_shown(m, counts):
                     value = m.group("value")
@@ -360,13 +413,16 @@ def _by_shape(text: str) -> str:
     # "das Passwort für den NAS ist X": only when X looks like a value
     def said(m: re.Match[str]) -> str:
         value = m.group("value")
+        # what follows the text around it, in JSON, is no part of the value
+        value = value[:1] + re.split(r"[\"\\]", value[1:], maxsplit=1)[0]
         bare = value.strip(".,;:!?)(")
         looks = value[0] in "\"'`„“«" or any(c.isdigit() or c.isupper() for c in bare[1:])
         if m.group("verb") in ("=", ":", "->") or len(bare) < 4 or not looks:
             return m.group()
         if value.startswith(("[REDACTED", "«masked:", _KEPT)) or "(" in value:
             return m.group()
-        return m.group()[: m.start("value") - m.start()] + REDACTED
+        at = m.start("value") - m.start()
+        return m.group()[:at] + REDACTED + m.group()[at + len(value) :]
 
     text = memory_filter._PASSWORD_VALUE.sub(said, text)
     text, _ = memory_filter._without_apart(text, apart)
@@ -398,11 +454,14 @@ def mask_text(text: str, shapes: bool = True) -> str:
 # A run sends its whole history with every request: what a text became, by its digest (no text
 # and no secret is kept, only the masked form where it differs)
 _SEEN_MAX, _SEEN_FROM = 4096, 500
+_SEEN_CHARS = 16_000_000  # of the masked forms, all together
 _seen: OrderedDict[bytes, str | None] = OrderedDict()
+_seen_chars = 0
 _seen_lock = threading.Lock()
 
 
 def _masked(text: str, shapes: bool) -> str:
+    global _seen_chars
     if len(text) < _SEEN_FROM:
         return mask_text(text, shapes)
     # with what is known now: one more known secret, and every text is read anew
@@ -415,9 +474,11 @@ def _masked(text: str, shapes: bool) -> str:
             return text if old is None else old
     new = mask_text(text, shapes)
     with _seen_lock:
-        _seen[key] = None if new == text else new
-        if len(_seen) > _SEEN_MAX:
-            _seen.popitem(last=False)
+        if key not in _seen:  # else another request read the same text meanwhile
+            _seen[key] = None if new == text else new
+            _seen_chars += len(_seen[key] or "")
+        while len(_seen) > _SEEN_MAX or _seen_chars > _SEEN_CHARS:
+            _seen_chars -= len(_seen.popitem(last=False)[1] or "")
     return new
 
 
@@ -425,7 +486,7 @@ def _arguments(text: str, shapes: bool) -> str:
     """The arguments of a tool call: JSON before and after, a model server refuses anything else."""
     try:
         args = json.loads(text)
-    except ValueError:
+    except (ValueError, RecursionError):
         return _masked(text, shapes)
 
     def walk(value: Any, key: str) -> Any:

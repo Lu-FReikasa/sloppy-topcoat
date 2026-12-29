@@ -17,6 +17,7 @@ from tests.prompts import assert_system
 from tests.test_chat import ask, new_conv, sent_messages, use_model
 from topcoat_hub.embedding import GatewayEmbedder
 from topcoat_hub.memory import COMPARE_SYSTEM, EXTRACTION_SYSTEM
+from topcoat_hub.prompt_filter import HIDDEN
 
 # these tests drive the extraction after an answer (off since D1, 2026-11-30)
 pytestmark = pytest.mark.usefixtures("notes_from_every_answer")
@@ -878,6 +879,23 @@ def test_a_correction_that_copies_another_notes_fact_is_a_conflict(
     run = run_consolidation(client)
     assert run["stats"]["corrected"] == 0 and run["stats"]["disputed"] == 1
     assert set(_states(client)) == {"Arbeitet als Bäcker", "Arbeitet als Tischler"}
+
+
+def test_a_correction_with_the_placeholder_of_a_hidden_value_leaves_the_note(
+    client: TestClient, connect
+) -> None:
+    node = setup_node(client, connect)
+    _two_jobs(client, node)
+    before = set(_states(client))
+    text = f"Arbeitet als {HIDDEN}"
+    node.answer_fn = model(
+        consolidation=lambda n: {
+            "correct": [{"id": n["Arbeitet als Bäcker"], "text": text, "reason": "typo"}]
+        }
+    )
+    run = run_consolidation(client)
+    assert run["stats"]["corrected"] == 0 and run["stats"]["blocked"] == 1
+    assert set(_states(client)) == before
 
 
 def test_a_restated_fact_is_a_confirmation_not_a_second_note(client: TestClient, connect) -> None:

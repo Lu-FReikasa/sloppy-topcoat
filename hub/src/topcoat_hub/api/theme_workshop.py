@@ -17,6 +17,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
+from topcoat_hub import prompt_filter
 from topcoat_hub.api.workshop_answers import (
     ContrastFixed,
     WorkshopSaved,
@@ -182,6 +183,8 @@ async def workshop_turn(
             draft, done, left = theme_patch.apply_patch(base, patch)
             draft["key"] = current["key"]
             doc, broken, found = check(draft)
+            if prompt_filter.holds_hidden(patch):
+                broken = [*broken, prompt_filter.NOT_THE_TEXT]
             notes += left
             new_lint = [f for f in found if f not in lint_before]
             if not broken:  # kept; a further patch builds on it

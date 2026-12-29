@@ -1172,7 +1172,10 @@ def check_edits(
             edit = {**edit, "new": fixed}  # a kept line that lost its first characters
         text = state.get(path)
         masked = [
-            part for part in ("old", "new") if code_symbols.MASKED.search(edit.get(part) or "")
+            part
+            for part in ("old", "new")
+            if code_symbols.MASKED.search(edit.get(part) or "")
+            or prompt_filter.holds_hidden(edit.get(part))
         ]
         if masked:
             # the node masks secret-like lines of what it reads (repo.read); the workshop applies

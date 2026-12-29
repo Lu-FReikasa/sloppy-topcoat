@@ -29,7 +29,14 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import chat, memory_care, memory_filter, memory_subject, node_chain
+from topcoat_hub import (
+    chat,
+    memory_care,
+    memory_filter,
+    memory_subject,
+    node_chain,
+    prompt_filter,
+)
 from topcoat_hub.background import current
 from topcoat_hub.config import Settings
 from topcoat_hub.db import release
@@ -842,7 +849,9 @@ class MemoryService:
                 # the deterministic rules come first: their name is the useful log line; the
                 # model's own flag only decides what the rules did not catch
                 reason = memory_filter.check(text) or (
-                    "model_flag" if entry.get("secret") is True else None
+                    "model_flag"
+                    if entry.get("secret") is True or prompt_filter.holds_hidden(text)
+                    else None
                 )
                 if reason:
                     await store.add_block(reason, "chat", source)
@@ -2073,6 +2082,8 @@ class MemoryService:
             if not NOTE_MIN_CHARS <= len(text) <= NOTE_MAX_CHARS or text == item.text:
                 return None
             reason = memory_filter.check(text)
+            if not reason and prompt_filter.holds_hidden(text):
+                reason = "placeholder"  # the note as it is says more
             if reason:
                 await store.add_block(reason, "consolidation", {"item_id": str(item.id)})
                 stats["blocked"] += 1

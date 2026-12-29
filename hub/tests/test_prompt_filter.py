@@ -3,6 +3,7 @@
 import base64
 import json
 import time
+from collections import OrderedDict
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -254,6 +255,72 @@ def test_the_whole_value_goes(text: str) -> None:
 )
 def test_code_and_words_about_a_secret_stay(text: str) -> None:
     assert prompt_filter.mask_text(text) == text
+
+
+@pytest.mark.parametrize("depth", [0, 1, 2])
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"requirepass {PASS}",
+        f"CREATE USER app IDENTIFIED BY '{PASS}'",
+        f'setPassword("{PASS}")',
+        f"define('DB_PASSWORD', '{PASS}');",
+        f"- name: DB_PASSWORD\n  value: {PASS}\n",
+        f'{{"name": "DB_PASSWORD", "value": "{PASS}"}}',
+        f"password: |\n  {PASS}\n",
+        f"Kennwort: {PASS}",
+        f"pw: {PASS}",
+        f'psk="{PASS}"',
+        f'sshpass -p "{PASS}" ssh node-a',
+        f"docker login -u app -p {PASS}",
+        f"Authorization: token {PASS}",
+        "GITLAB=" + "glpat-" + "a1B2" * 5,
+    ],
+)
+def test_a_value_beside_its_name_goes(text: str, depth: int) -> None:
+    for _ in range(depth):
+        text = json.dumps({"output": text, "more": 1})
+    out = prompt_filter.mask_text(text)
+    assert PASS not in out and "a1B2" not in out
+    if depth:
+        assert json.loads(out)["more"] == 1
+
+
+def test_a_sentence_in_json_keeps_what_follows_it() -> None:
+    text = json.dumps({"a": f"the password is {PASS}", "b": "kept"}, separators=(",", ":"))
+    out = prompt_filter.mask_text(text)
+    assert PASS not in out and json.loads(out)["b"] == "kept"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "https://auth.example.lan:8443/realms/topcoat",
+        "address: http://authelia:9091/api/verify",
+        "expired_token = -44112",
+        "Noch ist nichts passiert: Nimm den Haken weg",
+        '"passages": found or "(none)"',
+        "request(ctx, certSHA256, token, size-1)",
+        "reset_password(user_id2)",
+    ],
+)
+def test_words_and_numbers_that_only_look_alike_stay(text: str) -> None:
+    assert prompt_filter.mask_text(text) == text
+
+
+def test_the_texts_kept_for_the_next_request_have_a_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(prompt_filter, "_SEEN_CHARS", 3000)
+    monkeypatch.setattr(prompt_filter, "_seen", OrderedDict())
+    monkeypatch.setattr(prompt_filter, "_seen_chars", 0)
+    for n in range(10):
+        content = f"{n} " + "word " * 200 + f"password: {PASS}"
+        payload = {"messages": [{"role": "user", "content": content}]}
+        for _ in range(2):
+            assert PASS not in json.dumps(prompt_filter.mask_payload(payload))
+    kept = sum(len(v or "") for v in prompt_filter._seen.values())
+    assert kept == prompt_filter._seen_chars <= 3000
 
 
 def test_the_arguments_of_a_call_stay_json() -> None:

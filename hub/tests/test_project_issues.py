@@ -13,6 +13,7 @@ from topcoat_hub import hub_log
 from topcoat_hub import project_issues as pi
 from topcoat_hub.models import DEV_ADMIN_ID as USER
 from topcoat_hub.project_store import ProjectStore
+from topcoat_hub.prompt_filter import HIDDEN
 
 
 def test_the_prefix_files_and_a_complaint_only_sounds_like_one() -> None:
@@ -199,6 +200,8 @@ def test_the_investigation_names_the_issue_and_writes_its_checks():
     assert again is not None and again.count("## Prüfpunkte") == 1 and "- [ ] C" in again
     assert "- [ ] A" not in again
     # a title the person gave stays
+    kept, _b = pi.apply_brief(title, BODY, f"Baum: {HIDDEN}", ["A"])
+    assert kept is None  # the placeholder of a hidden value takes no title's place
     kept, _b = pi.apply_brief("Mein eigener Titel", BODY, "Neu", ["A"])
     assert kept is None
 
