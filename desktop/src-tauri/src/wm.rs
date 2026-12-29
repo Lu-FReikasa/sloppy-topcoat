@@ -320,6 +320,29 @@ pub fn is_screenshot_tool(exe: &str) -> bool {
             .any(|t| name.eq_ignore_ascii_case(t))
 }
 
+/// What the window in front is to the overlay.
+#[derive(Debug, PartialEq, Eq)]
+pub enum InFront {
+    /// An overlay window itself.
+    Overlay,
+    /// A window one of them owns: the file dialog of its page.
+    Dialog,
+    /// Another program's window.
+    Other,
+}
+
+/// `front` is the window in front, `root` the end of its parent and owner chain, `overlay` the
+/// overlay's windows.
+pub fn in_front(front: isize, root: isize, overlay: &[isize]) -> InFront {
+    if overlay.contains(&front) {
+        InFront::Overlay
+    } else if overlay.contains(&root) {
+        InFront::Dialog
+    } else {
+        InFront::Other
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -514,5 +537,14 @@ mod tests {
         ] {
             assert!(!is_screenshot_tool(exe), "{exe}");
         }
+    }
+
+    #[test]
+    fn a_dialog_of_an_overlay_window_is_not_another_program() {
+        let overlay = [10, 20];
+        assert_eq!(in_front(10, 10, &overlay), InFront::Overlay);
+        assert_eq!(in_front(31, 20, &overlay), InFront::Dialog);
+        assert_eq!(in_front(31, 31, &overlay), InFront::Other);
+        assert_eq!(in_front(31, 40, &[]), InFront::Other);
     }
 }
