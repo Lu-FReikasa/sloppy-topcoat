@@ -98,19 +98,39 @@ GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ),
     ("web", "web search and reading public pages", ("web.",)),
 )
-KEYS = tuple(k for k, _, _ in GROUPS)
+KEYS: tuple[str, ...] = tuple(k for k, _, _ in GROUPS)
 # what the user can switch per conversation next to the servers: the web is NOT among them — it has
 # its own switch ("Internet") and does not depend on which servers are chosen (E3-04)
 WEB = "web"
 # nodes that are the hub's own view of something, not machines the user can pick; a choice of
 # servers never takes them away (the group switch and the incognito mode do; incognito takes every
 # tool away but the web)
-HUB_VIEWS = (
+HUB_VIEWS: tuple[str, ...] = (
     "topcoat", "github", "knowledge", "trace", "messages", "wiki", "sheets", "models", "kb",
     "project",  # the Akten (2026-12-19: the one chat works in them)
 )  # fmt: skip
-SELECTABLE = tuple(k for k in KEYS if k != WEB)
+SELECTABLE: tuple[str, ...] = tuple(k for k in KEYS if k != WEB)
 REPORT_IMAGE = "research.report.image"  # the hub's own tool that fetches a page's picture
+
+
+def _set_groups(groups: tuple[tuple[str, str, tuple[str, ...]], ...]) -> None:
+    global GROUPS, KEYS, SELECTABLE
+    GROUPS = groups
+    KEYS = tuple(k for k, _, _ in GROUPS)
+    SELECTABLE = tuple(k for k in KEYS if k != WEB)
+
+
+def add_group(key: str, label: str) -> None:
+    """The group of an installed extension (D156), listed before the web."""
+    global HUB_VIEWS
+    _set_groups((*GROUPS[:-1], (key, label, (f"{key}.",)), GROUPS[-1]))
+    HUB_VIEWS = (*HUB_VIEWS, key)
+
+
+def remove_group(key: str) -> None:
+    global HUB_VIEWS
+    _set_groups(tuple(g for g in GROUPS if g[0] != key))
+    HUB_VIEWS = tuple(v for v in HUB_VIEWS if v != key)
 
 
 def is_github(tool: dict[str, Any]) -> bool:

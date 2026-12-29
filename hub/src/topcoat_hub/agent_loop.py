@@ -2912,7 +2912,7 @@ class AgentLoop:
                 await screen_reads.mark_task(db, s.user_id, s.task_id)
                 await db.commit()
             s.screen_mark_stored = True
-        if not s.web.screen_read and a.capability.startswith(screen_reads.READ_PREFIXES):
+        if not s.web.screen_read and screen_reads.reads_stored(a.capability):
             # a stored result with screen text (a marked project's node, a marked report in the
             # knowledge base) is in this run now: nothing of it goes to the internet (#461)
             async with self.sessionmaker() as db:
