@@ -129,9 +129,11 @@ func TestMaskReadsTheEndOfAKey(t *testing.T) {
 
 func TestMaskJSONReadsTheElementsOfAPageTogether(t *testing.T) {
 	for in, want := range map[string]string{
-		`{"nodes":[{"name":"Password:","role":"text"},{"name":"horse","role":"text"},{"name":"Save","role":"button"}]}`: `{"nodes":[{"name":"Password:","role":"text"},{"name":"«masked:secret_key»","role":"text"},{"name":"Save","role":"button"}]}`,
-		`{"nodes":[{"name":"API token","role":"textbox","state":{"focused":true,"value":"horse"}}]}`:                    `{"nodes":[{"name":"API token","role":"textbox","state":{"focused":true,"value":"«masked:secret_key»"}}]}`,
-		`["text|Password:","text|horse","link|Home"]`:                                                                   `["text|Password:","«masked:secret_key»","link|Home"]`,
+		`{"nodes":[{"name":"Password:","role":"text"},{"name":"horse","role":"text"},{"name":"Save","role":"button"}]}`:       `{"nodes":[{"name":"Password:","role":"text"},{"name":"«masked:secret_key»","role":"text"},{"name":"Save","role":"button"}]}`,
+		`{"nodes":[{"name":"API token","role":"textbox","state":{"focused":true,"value":"horse"}}]}`:                          `{"nodes":[{"name":"API token","role":"textbox","state":{"focused":true,"value":"«masked:secret_key»"}}]}`,
+		`["text|Password:","text|horse","link|Home"]`:                                                                         `["text|Password:","«masked:secret_key»","link|Home"]`,
+		`{"nodes":[{"name":"Password:","role":"heading"},{"name":"Password:","role":"text"},{"name":"horse","role":"text"}]}`: `{"nodes":[{"name":"Password:","role":"heading"},{"name":"Password:","role":"text"},{"name":"«masked:secret_key»","role":"text"}]}`,
+		`{"nodes":[{"name":"API token:","role":"text"},{"name":"horse77","role":"button"},{"name":"Copy","role":"button"}]}`:  `{"nodes":[{"name":"API token:","role":"text"},{"name":"«masked:secret_key»","role":"button"},{"name":"Copy","role":"button"}]}`,
 	} {
 		got, n, err := MaskJSON([]byte(in))
 		if err != nil || n != 1 || string(got) != want {
@@ -141,6 +143,11 @@ func TestMaskJSONReadsTheElementsOfAPageTogether(t *testing.T) {
 	for _, in := range []string{
 		`{"nodes":[{"name":"Passwords","role":"link"},{"name":"horse","role":"link"}]}`,
 		`{"nodes":[{"name":"Name:","role":"text"},{"name":"horse","role":"text"}]}`,
+		// a form: a label, its field, and the buttons behind it
+		`{"nodes":[{"name":"Password:","role":"text"},{"name":"Password:","role":"textbox"},{"name":"Sign in","role":"button"}]}`,
+		`{"nodes":[{"name":"Password:","role":"text"},{"name":"At least 8 letters","role":"textbox"}]}`,
+		`{"nodes":[{"name":"Password:","role":"text"},{"name":"Change","role":"link"}]}`,
+		`["text|Password:","textbox|Password:","button|Sign in"]`,
 		`{"nodes":[{"name":"Show password","role":"checkbox","state":{"checked":false}}]}`,
 	} {
 		if got, n, err := MaskJSON([]byte(in)); err != nil || n != 0 || string(got) != in {

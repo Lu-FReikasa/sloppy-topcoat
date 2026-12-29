@@ -428,6 +428,39 @@ func shownText(v any) string {
 	return ""
 }
 
+// inputRoles are the elements of a page that a person fills in. Their name is their label.
+var inputRoles = map[string]bool{"textbox": true, "searchbox": true, "combobox": true, "spinbutton": true, "slider": true, "checkbox": true, "radio": true, "switch": true}
+
+// element returns the role and the name of an element of a page, which can be a line: "role|name".
+func element(v any) (role, name string) {
+	switch t := v.(type) {
+	case string:
+		if role, name, ok := strings.Cut(t, "|"); ok {
+			return role, name
+		}
+	case map[string]any:
+		role, _ = t["role"].(string)
+	}
+	return role, shownText(v)
+}
+
+// valueBehind says that the element v shows the value whose name the element before it shows. Two
+// elements can show the same name: a heading and its text, a label and its field.
+func valueBehind(before, v any) bool {
+	role, name := element(before)
+	if inputRoles[role] || role == "button" || !nameOnly.MatchString(name) || !secretKey(name) {
+		return false
+	}
+	role, name = element(v)
+	switch {
+	case inputRoles[role], nameOnly.MatchString(name) && secretKey(name):
+		return false
+	case role == "button", role == "link": // what it does, or the value to copy
+		return looksSecret(name)
+	}
+	return true
+}
+
 func maskValue(v any, secret bool, n *int) any {
 	switch t := v.(type) {
 	case string:
@@ -445,7 +478,7 @@ func maskValue(v any, secret bool, n *int) any {
 		}
 	case []any:
 		for i := range t {
-			named := i > 0 && nameOnly.MatchString(shownText(t[i-1])) && secretKey(shownText(t[i-1]))
+			named := i > 0 && valueBehind(t[i-1], t[i])
 			if element, ok := t[i].(map[string]any); named && ok { // a page: the value stands in the next element
 				if named = false; shownText(element) != "" {
 					element["name"] = maskValue(element["name"], true, n)
