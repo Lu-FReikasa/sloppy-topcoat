@@ -4,6 +4,22 @@ import type { ApiClient } from "../api/client";
 import type { DesktopUpdate } from "../types";
 import { clientCommand, type ClientConfig, type ClientResult } from "./client";
 
+/** Whether release `a` is newer than `b`, in the client's order (update.rs, `version_key`): a
+ *  pre-release is older than its release. */
+export function isNewer(a: string, b: string): boolean {
+  const parts = (v: string) => {
+    const [, core = "", pre = ""] = /^([^-]*)-?(.*)$/.exec(v) ?? [];
+    return { core: core.split(".").map(Number), pre };
+  };
+  const [x, y] = [parts(a), parts(b)];
+  for (const i of [0, 1, 2]) {
+    const d = (x.core[i] ?? 0) - (y.core[i] ?? 0);
+    if (d !== 0) return d > 0;
+  }
+  if (!x.pre || !y.pre) return !x.pre && !!y.pre;
+  return x.pre > y.pre;
+}
+
 /** The client's version and the button that replaces it with the newest release of the hub. The
  *  client checks the signature; this page only hands over what to expect, and then the program. */
 export function ClientUpdate({
@@ -31,7 +47,8 @@ export function ClientUpdate({
       (url) => {
         const a = document.createElement("a");
         a.href = url;
-        a.download = "topcoat-desktop.exe";
+        // no .exe: the browser part of the client may hold a downloaded program back
+        a.download = "topcoat-desktop.update";
         a.click();
         window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
       },
@@ -45,10 +62,7 @@ export function ClientUpdate({
   const refused = answer?.what === "update" && !answer.ok ? answer.error : null;
   const error = problem ?? refused;
   const waiting = busy && !error;
-  const newer =
-    offer?.version && offer.version.localeCompare(config.version, undefined, { numeric: true }) > 0
-      ? offer.version
-      : null;
+  const newer = offer?.version && isNewer(offer.version, config.version) ? offer.version : null;
 
   return (
     <div data-setting="client-update">

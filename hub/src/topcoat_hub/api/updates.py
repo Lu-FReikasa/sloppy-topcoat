@@ -162,7 +162,12 @@ async def desktop_binary(request: Request, _user: CurrentUser = Depends(api_user
     rel = _store(request).latest(DESKTOP_CHANNEL, "windows", "amd64")
     if rel is None:
         raise HTTPException(404, detail={"code": "no_release", "message": "no desktop release"})
-    return FileResponse(rel.binary, media_type="application/octet-stream")
+    # one address for every release: a browser that kept the last one would hand out an old program
+    return FileResponse(
+        rel.binary,
+        media_type="application/octet-stream",
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 def _release_for(request: Request, node: Node, version: str | None):

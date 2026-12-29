@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "../i18n";
 import type { ApiClient } from "../api/client";
 import { ClientSettings } from "./ClientSettings";
+import { isNewer } from "./ClientUpdate";
 
 type Global = { topcoatClient?: { config?: object; onResult?: (r: object) => void } };
 
@@ -50,6 +51,13 @@ describe("ClientSettings", () => {
 });
 
 describe("the client's update", () => {
+  it("offers what the client takes: a release is newer than its pre-releases", () => {
+    expect(isNewer("0.10.0", "0.9.9")).toBe(true);
+    expect(isNewer("0.4.0", "0.4.0-rc1")).toBe(true);
+    expect(isNewer("0.4.0-rc2", "0.4.0-rc1")).toBe(true);
+    for (const old of ["0.4.0", "0.4.0-rc1", "0.3.9"]) expect(isNewer(old, "0.4.0")).toBe(false);
+  });
+
   const offer = { version: "0.4.0", size: 1, manifest: '{"v":1}', signature: "sig" };
 
   it("hands the release to the client, then the program", async () => {

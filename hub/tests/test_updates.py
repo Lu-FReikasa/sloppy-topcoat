@@ -421,5 +421,8 @@ def test_a_signed_desktop_release_is_offered_to_a_person(app: FastAPI, signer: S
         assert client.put(f"{base}/binary", content=b["binary"], headers=AUTH).status_code == 204
         offer = client.get("/api/desktop/update", headers=AUTH).json()
         assert (offer["version"], offer["manifest"]) == ("0.3.0", b["manifest"])
-        assert client.get("/api/desktop/update/binary", headers=AUTH).content == b["binary"]
+        program = client.get("/api/desktop/update/binary", headers=AUTH)
+        assert program.content == b["binary"]
+        # the address is the same for the next release
+        assert program.headers["cache-control"] == "no-store"
         assert client.get("/api/desktop/update/binary").status_code == 401

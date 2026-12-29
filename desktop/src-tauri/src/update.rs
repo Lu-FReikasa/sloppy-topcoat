@@ -3,11 +3,15 @@
 //! a key built into this program (`TOPCOAT_UPDATE_KEYS` at build time, the public halves of
 //! `topcoat-sign keygen`), so a hub that is wrong or taken over cannot put code on this machine.
 //! The old program stays next to the new one as `<name>.old.exe`.
+//!
+//! UNVERIFIED on real hardware: the download inside WebView2, the swap and the restart.
 
 use std::{
     fs,
+    io::Write,
     path::{Path, PathBuf},
     sync::Mutex,
+    time::{Duration, Instant},
 };
 
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -122,6 +126,8 @@ pub fn check_manifest(
     Ok(m)
 }
 
+const WRONG_DOWNLOAD: &str = "the download does not match the release";
+
 /// The downloaded program is the one the manifest describes, and says the same version itself
 /// (else the client would offer the same update again after every restart).
 pub fn check_program(m: &Manifest, bytes: &[u8]) -> Result<(), String> {
@@ -130,7 +136,7 @@ pub fn check_program(m: &Manifest, bytes: &[u8]) -> Result<(), String> {
         .map(|b| format!("{b:02x}"))
         .collect();
     if bytes.len() as u64 != m.size || sum != m.sha256 {
-        return Err("the download does not match the release".into());
+        return Err(WRONG_DOWNLOAD.into());
     }
     let marker = format!("{MARKER_HEAD}{};", m.version);
     if !bytes.windows(marker.len()).any(|w| w == marker.as_bytes()) {
@@ -139,34 +145,90 @@ pub fn check_program(m: &Manifest, bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-/// Puts `staged` where `current` is. Windows lets a running program be renamed, not overwritten.
-/// When the new one cannot be put there, the old one goes back.
-pub fn swap(current: &Path, staged: &Path) -> Result<(), String> {
-    let old: PathBuf = current.with_extension("old.exe");
-    let _ = fs::remove_file(&old);
-    fs::rename(current, &old).map_err(|e| format!("the old program could not be moved: {e}"))?;
-    // copy, not rename: the staging folder may be on another drive
-    if let Err(e) = fs::copy(staged, current) {
-        let _ = fs::remove_file(current);
-        fs::rename(&old, current).map_err(|e| format!("the old program is at {old:?}: {e}"))?;
+fn old_path(current: &Path) -> PathBuf {
+    current.with_extension("old.exe")
+}
+
+/// Puts the checked bytes where `current` is; the program there becomes `<name>.old.exe`. They
+/// are written here and not copied from the download: what was checked is what runs, whatever
+/// happens to that file meanwhile, and Windows' "from the internet" mark on a download does not
+/// come along. The new program is complete on the disk before the old one is moved (Windows lets
+/// a running program be renamed, not overwritten), and when it cannot go there, the old one goes
+/// back.
+pub fn swap(current: &Path, program: &[u8]) -> Result<(), String> {
+    let new = current.with_extension("new.exe");
+    let _ = fs::remove_file(&new);
+    let written = fs::File::create_new(&new).and_then(|mut f| {
+        f.write_all(program)?;
+        f.sync_all()
+    });
+    let moved = written
+        .map_err(|e| format!("the new program could not be written: {e}"))
+        .and_then(|()| {
+            fs::rename(current, old_path(current))
+                .map_err(|e| format!("the old program could not be moved: {e}"))
+        });
+    if let Err(e) = moved {
+        let _ = fs::remove_file(&new);
+        return Err(e);
+    }
+    if let Err(e) = fs::rename(&new, current) {
+        let _ = fs::remove_file(&new);
+        put_back(current)?;
         return Err(format!("the new program could not be put in place: {e}"));
     }
-    let _ = fs::remove_file(staged);
     Ok(())
 }
 
+/// The program that `swap` moved away goes back to its place.
+fn put_back(current: &Path) -> Result<(), String> {
+    let old = old_path(current);
+    fs::rename(&old, current).map_err(|e| format!("the old program is at {old:?}: {e}"))
+}
+
 /// The release a window announced and whose program it is about to download.
-static EXPECTED: Mutex<Option<(String, Manifest)>> = Mutex::new(None);
+struct Announced {
+    from: String,
+    manifest: Manifest,
+    at: Instant,
+    /// the download that was taken as the program
+    url: Option<Url>,
+}
+
+/// How long after the announcement the download may start. A page whose own request for the
+/// program failed starts none, and a later file of that window must not be taken for it.
+const ANNOUNCED_FOR: Duration = Duration::from_secs(300);
+
+impl Announced {
+    /// Whether the download that starts now is the program; only one is.
+    fn takes(&mut self, hub: &Url, label: &str, url: &Url, now: Instant) -> bool {
+        let yes = self.url.is_none()
+            && self.from == label
+            && now.saturating_duration_since(self.at) <= ANNOUNCED_FOR
+            && is_the_program(hub, url);
+        if yes {
+            self.url = Some(url.clone());
+        }
+        yes
+    }
+}
+
+static EXPECTED: Mutex<Option<Announced>> = Mutex::new(None);
 const AFTER: &str = "--after-update=";
 
-fn expected() -> std::sync::MutexGuard<'static, Option<(String, Manifest)>> {
+fn expected() -> std::sync::MutexGuard<'static, Option<Announced>> {
     EXPECTED.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// The page in window `from` announces an update: checked before anything is downloaded.
 pub fn expect(from: &str, manifest: &str, signature: &str, installed: &str) -> Result<(), String> {
-    let m = check_manifest(KEYS.unwrap_or(""), manifest, signature, installed)?;
-    *expected() = Some((from.to_string(), m));
+    let manifest = check_manifest(KEYS.unwrap_or(""), manifest, signature, installed)?;
+    *expected() = Some(Announced {
+        from: from.to_string(),
+        manifest,
+        at: Instant::now(),
+        url: None,
+    });
     Ok(())
 }
 
@@ -184,13 +246,21 @@ fn staged_path(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 pub fn on_download(app: &AppHandle, hub: &Url, label: &str, event: DownloadEvent<'_>) -> bool {
-    let announced = |url: &Url| {
-        is_the_program(hub, url) && expected().as_ref().is_some_and(|(from, _)| from == label)
+    let starts = |url: &Url| {
+        expected()
+            .as_mut()
+            .is_some_and(|a| a.takes(hub, label, url, Instant::now()))
+    };
+    let ended = |url: &Url| {
+        expected()
+            .as_ref()
+            .is_some_and(|a| a.url.as_ref() == Some(url))
     };
     match event {
-        DownloadEvent::Requested { url, destination } if announced(&url) => {
+        DownloadEvent::Requested { url, destination } if starts(&url) => {
             match staged_path(app) {
                 Ok(path) => {
+                    let _ = fs::remove_file(&path); // left by a client that was closed meanwhile
                     *destination = path;
                     true
                 }
@@ -201,12 +271,12 @@ pub fn on_download(app: &AppHandle, hub: &Url, label: &str, event: DownloadEvent
                 }
             }
         }
-        DownloadEvent::Finished { url, success, .. } if announced(&url) => {
-            let Some((_, m)) = expected().take() else {
+        DownloadEvent::Finished { url, success, .. } if ended(&url) => {
+            let Some(a) = expected().take() else {
                 return true;
             };
             let result = if success {
-                install(app, &m)
+                install(app, &a.manifest)
             } else {
                 Err("the download failed".into())
             };
@@ -219,16 +289,29 @@ pub fn on_download(app: &AppHandle, hub: &Url, label: &str, event: DownloadEvent
     }
 }
 
+/// The downloaded program, checked. A file of another size is not read into memory at all.
+fn read_program(m: &Manifest, staged: &Path) -> Result<Vec<u8>, String> {
+    if fs::metadata(staged).map_err(|e| e.to_string())?.len() != m.size {
+        return Err(WRONG_DOWNLOAD.into());
+    }
+    let bytes = fs::read(staged).map_err(|e| e.to_string())?;
+    check_program(m, &bytes)?;
+    Ok(bytes)
+}
+
 fn install(app: &AppHandle, m: &Manifest) -> Result<(), String> {
     let staged = staged_path(app)?;
-    let bytes = fs::read(&staged).map_err(|e| e.to_string())?;
-    check_program(m, &bytes)?;
+    let read = read_program(m, &staged);
+    let _ = fs::remove_file(&staged); // read or refused: of no use any more
     let current = std::env::current_exe().map_err(|e| e.to_string())?;
-    swap(&current, &staged)?;
-    std::process::Command::new(&current)
+    swap(&current, &read?)?;
+    let started = std::process::Command::new(&current)
         .arg(format!("{AFTER}{}", std::process::id()))
-        .spawn()
-        .map_err(|e| format!("installed, but it did not start: {e}"))?;
+        .spawn();
+    if let Err(e) = started {
+        put_back(&current)?;
+        return Err(format!("the new program did not start: {e}"));
+    }
     app.exit(0);
     Ok(())
 }
@@ -306,22 +389,93 @@ mod tests {
         assert!(check_program(&m, program).is_err());
     }
 
-    #[test]
-    fn the_swap_keeps_the_old_program_and_restores_it_on_failure() {
-        let dir = std::env::temp_dir().join(format!("topcoat-swap-{}", std::process::id()));
+    fn folder(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("topcoat-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
-        let (cur, new) = (dir.join("client.exe"), dir.join("staged"));
+        dir
+    }
+
+    fn names(dir: &Path) -> Vec<String> {
+        let mut n: Vec<String> = fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        n.sort();
+        n
+    }
+
+    #[test]
+    fn the_swap_keeps_the_old_program_and_it_can_go_back() {
+        let dir = folder("swap");
+        let cur = dir.join("client.exe");
         fs::write(&cur, "old").unwrap();
-        fs::write(&new, "new").unwrap();
-        swap(&cur, &new).unwrap();
+        fs::write(dir.join("client.old.exe"), "older").unwrap();
+        fs::write(dir.join("client.new.exe"), "half a program").unwrap();
+        swap(&cur, b"new").unwrap();
         assert_eq!(fs::read_to_string(&cur).unwrap(), "new");
-        assert_eq!(
-            fs::read_to_string(dir.join("client.old.exe")).unwrap(),
-            "old"
-        );
-        assert!(swap(&cur, &dir.join("missing")).is_err());
-        assert_eq!(fs::read_to_string(&cur).unwrap(), "new");
+        assert_eq!(names(&dir), ["client.exe", "client.old.exe"]);
+        put_back(&cur).unwrap();
+        assert_eq!(fs::read_to_string(&cur).unwrap(), "old");
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_swap_that_fails_leaves_the_program_where_it_was() {
+        let dir = folder("swap-fails");
+        let cur = dir.join("client.exe");
+        fs::write(&cur, "old").unwrap();
+        // the old program cannot be moved: a folder is in the way
+        fs::create_dir_all(dir.join("client.old.exe/x")).unwrap();
+        assert!(swap(&cur, b"new").is_err());
+        assert_eq!(fs::read_to_string(&cur).unwrap(), "old");
+        assert_eq!(names(&dir), ["client.exe", "client.old.exe"]);
+        // the new program cannot be written
+        fs::create_dir_all(dir.join("client.new.exe/x")).unwrap();
+        assert!(swap(&cur, b"new").is_err());
+        assert_eq!(fs::read_to_string(&cur).unwrap(), "old");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_download_that_is_not_the_program_is_refused() {
+        let dir = folder("read");
+        let program = b"MZ TOPCOAT-DESKTOP-VERSION:0.3.0; rest";
+        let (keys, manifest, sig) = signed("0.3.0", program);
+        let m = check_manifest(&keys, &manifest, &sig, "0.2.2").unwrap();
+        let staged = dir.join("staged");
+        assert!(read_program(&m, &staged).is_err());
+        fs::write(&staged, program).unwrap();
+        assert_eq!(read_program(&m, &staged).unwrap(), program);
+        fs::write(&staged, [&program[..], b"!"].concat()).unwrap();
+        assert!(read_program(&m, &staged).is_err());
+        let mut other = program.to_vec();
+        other[0] = b'X';
+        fs::write(&staged, other).unwrap();
+        assert!(read_program(&m, &staged).is_err());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn only_the_first_download_soon_after_the_announcement_is_the_program() {
+        let u = |s: &str| Url::parse(s).unwrap();
+        let hub = u("https://hub.example.lan/");
+        let blob = u("blob:https://hub.example.lan/1f0c");
+        let (keys, manifest, sig) = signed("0.3.0", b"x");
+        let at = Instant::now();
+        let announced = || Announced {
+            from: "overlay".into(),
+            manifest: check_manifest(&keys, &manifest, &sig, "0.2.2").unwrap(),
+            at,
+            url: None,
+        };
+        let mut a = announced();
+        assert!(!a.takes(&hub, "another", &blob, at));
+        assert!(a.takes(&hub, "overlay", &blob, at + Duration::from_secs(5)));
+        let export = u("blob:https://hub.example.lan/2a1b");
+        assert!(!a.takes(&hub, "overlay", &export, at + Duration::from_secs(6)));
+        let late = at + ANNOUNCED_FOR + Duration::from_secs(1);
+        assert!(!announced().takes(&hub, "overlay", &blob, late));
     }
 
     #[test]
