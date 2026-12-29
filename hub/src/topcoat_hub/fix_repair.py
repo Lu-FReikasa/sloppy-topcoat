@@ -272,6 +272,25 @@ def _excerpt(text: str, centres: list[int]) -> str:
     return "\n".join(out)
 
 
+CUT = "\n[... the middle of this file is left out ...]\n"
+
+
+def _within(parts: list[str], budget: int) -> list[str]:
+    """``parts`` in ``budget`` characters: short ones whole, the long ones share what is left, each
+    with its start and its end. A cut at the end of the whole draft took away its last file."""
+    share: dict[int, int] = {}
+    left = budget
+    for n, i in enumerate(sorted(range(len(parts)), key=lambda i: len(parts[i]))):
+        share[i] = min(len(parts[i]), left // (len(parts) - n))
+        left -= share[i]
+    out: list[str] = []
+    for i, part in enumerate(parts):
+        keep = max(share[i] - len(CUT), 0)
+        short = len(part) <= share[i]
+        out.append(part if short else part[: keep // 2] + CUT + part[len(part) - keep // 2 :])
+    return out
+
+
 def draft_view(
     edits: list[dict[str, str]],
     files: list[dict[str, str]],
@@ -305,7 +324,7 @@ def draft_view(
             f"### {path} (an existing file, as the draft's edits leave it)\n{text}\n\n"
             f"(the draft's changes to it:)\n{changes}"
         )
-    return "\n\n".join(parts)[:DRAFT_CHARS]
+    return "\n\n".join(_within(parts, DRAFT_CHARS - 2 * len(parts)))
 
 
 # --- files the failure names beyond the draft -----------------------------------------------------
