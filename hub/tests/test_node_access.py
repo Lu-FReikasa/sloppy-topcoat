@@ -1,5 +1,6 @@
 """D156: a node has an owner and may be shared; models answer only from nodes the person may use."""
 
+import uuid
 from typing import Any
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -8,7 +9,10 @@ from fastapi.testclient import TestClient
 from tests.conftest import AUTH
 from tests.fakenode import eventually, online_node, public_key_b64
 from tests.users import make_user
+from topcoat_hub.models import DEV_ADMIN_ID, SYSTEM_ID
 from topcoat_hub.node_policy import AppRow, NodePolicy
+from topcoat_hub.tools import Caller
+from topcoat_hub.voice import VoiceService
 
 CHAT = {"model": "small", "messages": [{"role": "user", "content": "Hallo Welt"}]}
 
@@ -103,3 +107,35 @@ def test_only_an_admin_session_sees_access(client: TestClient, connect, clean_db
     url = f"/api/nodes/{_node_id(client, 'node-a')}/access"
     assert client.get(url, headers=guest).status_code == 403
     assert client.put(url, headers=guest, json={"shared": []}).status_code == 403
+
+
+def test_the_house_serves_every_admin(client: TestClient, connect, clean_db: str) -> None:
+    """A maintainer who signs in as another admin row than the seeded one keeps the nodes."""
+    online_node(client, connect, "node-a", loaded=["small"])
+    _, second = make_user(clean_db, "second-admin", role="admin", nodes=False)
+    r = _chat(client, second)
+    assert r.status_code == 200, r.text
+
+
+def test_the_hubs_pseudo_users_are_no_people(client: TestClient, connect, clean_db: str) -> None:
+    online_node(client, connect, "node-a", loaded=["small"])
+    url = f"/api/nodes/{_node_id(client, 'node-a')}/access"
+    assert client.get(url, headers=AUTH).json()["users"] == []
+    assert [u["id"] for u in client.get("/api/users", headers=AUTH).json()] == [str(DEV_ADMIN_ID)]
+    assert _access(client, "node-a", shared=[str(SYSTEM_ID)]).status_code == 422
+    r = client.post("/api/pairing-codes", headers=AUTH, params={"owner": str(SYSTEM_ID)})
+    assert r.status_code == 422
+
+
+def test_voice_keeps_to_the_persons_nodes(client: TestClient, connect, clean_db: str) -> None:
+    guest_id, _ = _two(client, connect, clean_db)
+    ids = [_node_id(client, "node-a"), _node_id(client, "node-b")]
+    _access(client, "node-a", owner_id=guest_id)
+
+    class Tools:
+        async def usable_tools(self, caller: Caller) -> list[dict[str, str]]:
+            return [{"node_id": i, "capability": "voice.speak"} for i in ids]
+
+    voice = VoiceService(client.app.state.sessionmaker, Tools())  # type: ignore[arg-type]
+    admin = Caller(DEV_ADMIN_ID, True, "gui")
+    assert client.portal.call(voice.node_for, admin, "voice.speak") == uuid.UUID(ids[1])

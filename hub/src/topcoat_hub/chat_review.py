@@ -652,20 +652,18 @@ class ChatReviewer:
         )
         if not rows:
             return 0
-        models = await self.gateway.list_models()
         by_user: dict[uuid.UUID, list[Any]] = {}
         for r in rows:
             by_user.setdefault(r.uid, []).append(r)
         done = 0
         for user_id, user_rows in by_user.items():
-            done += await self._run_for(user_id, user_rows, models)
+            done += await self._run_for(user_id, user_rows)
         return done
 
     @background_work
     @for_person
-    async def _run_for(
-        self, user_id: uuid.UUID, rows: list[Any], models: list[dict[str, Any]]
-    ) -> int:
+    async def _run_for(self, user_id: uuid.UUID, rows: list[Any]) -> int:
+        models = await self.gateway.list_models()  # those this person may use (D156)
         async with self.sessionmaker() as db:
             store = MemoryStore(db, user_id)
             run = await store.start_run("scheduled", "review")

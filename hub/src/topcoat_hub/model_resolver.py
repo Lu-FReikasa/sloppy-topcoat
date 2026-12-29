@@ -341,7 +341,7 @@ class ModelResolver:
             )
             if best is not None:
                 out.append((node, best.name))
-        if out and job_context().user_id is not None:
+        if entries and job_context().user_id is not None:
             out, views = await self._for_person(out, role)
         if role == "answer" and self.gateway.choice_mode == "neu" and len(out) > 1:
             # the switch (choice.py): the profile of the answer prefers the best rated model that is

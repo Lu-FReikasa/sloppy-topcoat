@@ -54,6 +54,7 @@ from topcoat_hub.models import (
     NodeSpeed,
     User,
 )
+from topcoat_hub.node_access import node_users
 from topcoat_hub.node_policy import (
     ALL_NODES,
     EMBED,
@@ -760,7 +761,7 @@ class _NodeView:
     seen_at: datetime | None = None
     # D156: who may have this node answer for them
     owner_id: uuid.UUID | None = None
-    users: frozenset[uuid.UUID] = frozenset()  # owner (or the admins) and the shares
+    users: frozenset[uuid.UUID] = frozenset()  # node_access.node_users
     admins: frozenset[uuid.UUID] = frozenset()
 
     @property
@@ -1474,9 +1475,8 @@ class Gateway:
                         voice_holds_gpu=voice_holds_gpu(summary.get("voice")),
                         seen_at=inv.updated_at if inv is not None else None,
                         owner_id=node.owner_id,
-                        users=frozenset(
-                            ({node.owner_id} if node.owner_id else admins)
-                            | shares.get(node.id, set())
+                        users=node_users(
+                            node.owner_id, admins, frozenset(shares.get(node.id, set()))
                         ),
                         admins=admins,
                     )

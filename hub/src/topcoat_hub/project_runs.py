@@ -59,6 +59,7 @@ from topcoat_hub.auth import CurrentUser
 from topcoat_hub.blocks.bindings import BINDABLE
 from topcoat_hub.blocks.program import roles, with_roles
 from topcoat_hub.chat import question_language
+from topcoat_hub.job_log import for_person
 from topcoat_hub.knowledge_store import KnowledgeStore
 from topcoat_hub.models import (
     AgentEvidence,
@@ -2883,6 +2884,7 @@ class RunService:
 
     # --- the end of a run ------------------------------------------------------------------------
 
+    @for_person
     async def on_task_event(self, user_id: uuid.UUID, task_id: uuid.UUID, event: str) -> None:
         """Called when an agent task ends. A task on no node is none of our business."""
         batch_id = await self._settle_end(user_id, task_id, event)
@@ -3211,6 +3213,7 @@ class RunService:
             return "blocked", look.reason
         return "in_review", f"{look.reason} (checked on {look.reviewer})"
 
+    @for_person
     async def dispatch(self, user_id: uuid.UUID, batch_id: uuid.UUID) -> None:
         """Start the ready tasks of a batch on the free nodes, in the order the approval named them.
         A task belongs to a node only once its run starts there; a task that finds no free node

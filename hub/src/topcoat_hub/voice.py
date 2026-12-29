@@ -37,6 +37,7 @@ from topcoat_hub import origin_marks
 from topcoat_hub.chat_store import ChatStore
 from topcoat_hub.inbox import KIND_SPOKEN, Candidate, InboxStore
 from topcoat_hub.models import Node, NodeInventory
+from topcoat_hub.node_access import closed_nodes
 from topcoat_hub.personas import PersonaStore
 from topcoat_hub.protocol import envelope
 from topcoat_hub.tools import MAX_INPUT_BYTES, Caller, ToolError, ToolService
@@ -241,6 +242,18 @@ class VoiceService:
         """Is a live dialogue running anywhere (the gateway reloads no model for a fill then)?"""
         return any(not d.ended.is_set() for d in self.live.values())
 
+    async def _closed(self, caller: Caller) -> set[uuid.UUID]:
+        """The nodes whose models may not answer for the caller: listening and speaking are a
+        model's work, so ownership holds for them as for a chat (D156)."""
+        async with self.sessionmaker() as db:
+            return await closed_nodes(db, caller.user_id)
+
+    async def _usable(self, caller: Caller) -> list[dict[str, Any]]:
+        """:meth:`ToolService.usable_tools` without the nodes of :meth:`_closed`."""
+        tools = await self.tools.usable_tools(caller)
+        closed = {str(n) for n in await self._closed(caller)}
+        return [t for t in tools if t["node_id"] not in closed]
+
     async def node_for(self, caller: Caller, capability: str) -> uuid.UUID | None:
         return await self._node(caller, capability)
 
@@ -252,7 +265,7 @@ class VoiceService:
         D127 V1)."""
         nodes = [
             uuid.UUID(entry["node_id"])
-            for entry in await self.tools.usable_tools(caller)
+            for entry in await self._usable(caller)
             if entry["capability"] == capability
         ]
         if prefer is not None and prefer in nodes:
@@ -260,7 +273,7 @@ class VoiceService:
         return nodes[0] if nodes else None
 
     async def available(self, caller: Caller) -> Availability:
-        usable = {e["capability"] for e in await self.tools.usable_tools(caller)}
+        usable = {e["capability"] for e in await self._usable(caller)}
         listens, speaks = TRANSCRIBE in usable, SPEAK in usable
         if self.route() != CASCADE:
             return Availability(listens, speaks, DIALOGUE in usable)
@@ -274,10 +287,12 @@ class VoiceService:
         """A sleeping node that can listen and speak and that the hub can wake."""
         if self.waker is None or self.wake_timeout() <= 0:
             return None
-        return await self.tools.asleep_with(caller, {TRANSCRIBE, SPEAK})
+        return await self.tools.asleep_with(
+            caller, {TRANSCRIBE, SPEAK}, but=await self._closed(caller)
+        )
 
     async def _hears_and_speaks(self, caller: Caller) -> bool:
-        usable = {e["capability"] for e in await self.tools.usable_tools(caller)}
+        usable = {e["capability"] for e in await self._usable(caller)}
         return {TRANSCRIBE, SPEAK} <= usable
 
     async def rouse(self, caller: Caller) -> bool:
@@ -365,7 +380,7 @@ class VoiceService:
     async def _words(self, caller: Caller) -> tuple[uuid.UUID | None, str]:
         """The node that listens and the word list it gets: Topcoat's own words and the names of
         the machines this person may use. ``""`` for a node that does not take one yet."""
-        tools = await self.tools.usable_tools(caller)
+        tools = await self._usable(caller)
         first = next((t for t in tools if t["capability"] == TRANSCRIBE), None)
         if first is None:
             return None, ""
@@ -538,7 +553,7 @@ class VoiceService:
         options = await role_of(
             self.sessionmaker, caller.user_id, conversation_id, language, person
         )
-        has_reader = TRANSCRIBE in {e["capability"] for e in await self.tools.usable_tools(caller)}
+        has_reader = TRANSCRIBE in {e["capability"] for e in await self._usable(caller)}
         # where the agent's answers are spoken: the dialogue's own node when it can (one voice)
         speaker = await self._node(caller, SPEAK, prefer=node_id)
 

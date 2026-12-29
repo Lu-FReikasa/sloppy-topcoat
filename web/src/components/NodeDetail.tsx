@@ -249,7 +249,7 @@ function DetailBody({
           config={node.config}
           onChanged={reload}
         />
-        <NodeAccess api={api} nodeId={node.id} />
+        <NodeAccess key={node.id} api={api} nodeId={node.id} />
         <RenameNode
           api={api}
           nodeId={node.id}

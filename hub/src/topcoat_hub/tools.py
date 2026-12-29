@@ -18,7 +18,7 @@ import logging
 import re
 import time
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -320,10 +320,15 @@ class ToolService:
             db.add(CapabilityGrant(user_id=user_id, node_id=node_id, capability=cap, granted_by=by))
         await db.commit()
 
-    async def asleep_with(self, caller: Caller, capabilities: set[str]) -> Node | None:
+    async def asleep_with(
+        self, caller: Caller, capabilities: set[str], but: Collection[uuid.UUID] = ()
+    ) -> Node | None:
         """A node that is not connected, that the hub can wake (it knows an address) and on which
-        the caller may use all of ``capabilities`` once it is up; ``None`` when there is none."""
+        the caller may use all of ``capabilities`` once it is up, leaving out the ids in ``but``;
+        ``None`` when there is none."""
         for entry in await self._tools_of(caller, connected=False):
+            if entry["node"].id in but:
+                continue
             if capabilities <= set(entry["names"]) and wake_addresses(entry["inventory"]):
                 found: Node = entry["node"]
                 return found

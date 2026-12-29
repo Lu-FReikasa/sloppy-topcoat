@@ -36,7 +36,7 @@ from topcoat_hub.gateway import Gateway
 from topcoat_hub.handover_akte import CONTEXT_MESSAGES, remember
 from topcoat_hub.inbox import Candidate, InboxStore
 from topcoat_hub.incognito import IncognitoStore
-from topcoat_hub.job_log import job_context
+from topcoat_hub.job_log import acting_for, job_context
 from topcoat_hub.live import EventBus
 from topcoat_hub.memory import parse_json_object
 from topcoat_hub.models import (
@@ -576,7 +576,8 @@ class HandoverService:
             if h is None or h.status != "sent":
                 return
         ok = task.status == "done"
-        summary = await self._summary(h, task.summary or "", names) if ok else None
+        with acting_for(h.user_id):  # the report is this person's (D156)
+            summary = await self._summary(h, task.summary or "", names) if ok else None
         async with self.sessionmaker() as db:
             h = await db.get(Handover, handover_id)
             if h is None or h.status != "sent":

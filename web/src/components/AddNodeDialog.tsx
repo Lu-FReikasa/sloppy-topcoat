@@ -210,7 +210,9 @@ export function AddNodeDialog({ api, onClose, origin = window.location.origin }:
             {people.length > 1 && (
               <label className="name-field">
                 <span className="fact-label">{t("pairing.owner")}</span>
-                <select value={owner} onChange={(e) => {
+                <select
+                  value={owner}
+                  onChange={(e) => {
                     setOwner(e.target.value);
                     setPairing(null); // the code on screen is for someone else
                   }}

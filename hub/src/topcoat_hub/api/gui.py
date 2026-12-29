@@ -37,7 +37,14 @@ from topcoat_hub.config import Settings
 from topcoat_hub.db import get_db
 from topcoat_hub.gateway import split_model
 from topcoat_hub.live import ActionTimeout, EventBus, NodeOffline, NodeReadOnly
-from topcoat_hub.models import Node, NodeInventory, NodeShare, ToolCall, User
+from topcoat_hub.models import (
+    PSEUDO_USER_IDS,
+    Node,
+    NodeInventory,
+    NodeShare,
+    ToolCall,
+    User,
+)
 from topcoat_hub.protocol import DEFAULT_RESIDENT_PRIORITY, ProtocolError
 from topcoat_hub.service import NodeService
 from topcoat_hub.services import services
@@ -620,7 +627,9 @@ async def wake_node(
 
 
 async def _node_access(db: AsyncSession, node: Node, user: CurrentUser) -> dict[str, Any]:
-    people = (await db.scalars(select(User).order_by(User.name))).all()
+    people = (
+        await db.scalars(select(User).where(User.id.notin_(PSEUDO_USER_IDS)).order_by(User.name))
+    ).all()
     shared = set(
         (await db.scalars(select(NodeShare.user_id).where(NodeShare.node_id == node.id))).all()
     )
@@ -679,7 +688,7 @@ async def put_node_access(
     wanted = set(body.shared) - {owner}
     named = wanted | ({owner} if owner else set())
     known = set((await db.scalars(select(User.id).where(User.id.in_(named)))).all())
-    if named - known:
+    if named - known or named & set(PSEUDO_USER_IDS):
         raise HTTPException(422, {"code": "invalid", "message": "unknown user"})
     node.owner_id = owner
     await db.execute(delete(NodeShare).where(NodeShare.node_id == node.id))
@@ -696,7 +705,7 @@ async def new_pairing_code(
     user: CurrentUser = Depends(require_admin),
 ) -> dict[str, str | None]:
     state = services(request)
-    if owner is not None and await db.get(User, owner) is None:
+    if owner is not None and (owner in PSEUDO_USER_IDS or await db.get(User, owner) is None):
         raise HTTPException(422, {"code": "invalid", "message": "unknown user"})
     code: dict[str, str | None] = dict(
         await create_pairing_code(
