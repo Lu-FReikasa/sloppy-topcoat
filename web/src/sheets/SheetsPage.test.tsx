@@ -803,6 +803,10 @@ describe("Sheets", () => {
     expect(await screen.findByTestId("setlists")).toBeTruthy();
     // back in the library, a song opened from the table stands alone
     rerender(<SheetsPage key="list2" api={api} />);
+    // the chosen setlist still stands where the songs were: back to all of them
+    await screen.findByTestId("setlist-items");
+    expect(screen.queryByTestId("sheets-list")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^(All songs|Alle Lieder)/ }));
     const table = await screen.findByTestId("sheets-list");
     fireEvent.click(within(table).getByRole("link", { name: "Zebra Song" }));
     rerender(<SheetsPage key="s9b" api={api} id="s9" />);

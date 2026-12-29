@@ -93,6 +93,7 @@ class _Pieces(Gateway):
         min_context=0,
         placement=None,
         wait_pinned=False,
+        shapes=True,
     ):  # type: ignore[override]
         self.payload, self.accept = payload, accept
         pieces = self.pieces
@@ -197,6 +198,7 @@ class _Waits(_Pieces):
         min_context=0,
         placement=None,
         wait_pinned=False,
+        shapes=True,
     ):  # type: ignore[override]
         self.waited = wait_pinned
         return await super().forward(requested, method, path, payload, accept, min_context)

@@ -4,7 +4,7 @@ import type { ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
 import { sheetsHref } from "../route";
 import type { SheetDetail } from "./types";
-import { balanceColumns, chooseFit, type Fit, maxColumns, neighbour, packColumns, positionOf } from "./fit";
+import { balanceColumns, chooseCalmFit, type Fit, maxColumns, neighbour, noWraps, packColumns, positionOf } from "./fit";
 import type { SheetGroup } from "./group";
 import { asWritten, collapseRepeats } from "./collapse";
 import { COLLAPSE_KEY, remember, remembered } from "./storage";
@@ -12,6 +12,9 @@ import { Body } from "./SheetBody";
 import { typing } from "../typing";
 import { inFront } from "./pageKeys";
 import { TransposeControl, TransposedFrom, transposeSaved, useRememberedTranspose } from "./transpose";
+
+/** Down to this size a layout without wrapped lines beats a larger one with them. */
+const CALM_FONT = 18;
 
 /** The stage mode: the sheet alone, full screen, fitted on one screen in columns. ←/→ and
  *  PageUp/PageDown (a foot pedal sends these) page through the songs of the list as it is
@@ -135,7 +138,12 @@ export function Stage({
     };
     const measure = () => {
       const height = b.clientHeight;
-      const f = chooseFit(maxColumns(b.clientWidth), (columns, font) => packColumns(heights(columns, font), columns, height) !== null);
+      const f = chooseCalmFit(
+        maxColumns(b.clientWidth),
+        (columns, font) => packColumns(heights(columns, font), columns, height) !== null,
+        () => noWraps(m),
+        CALM_FONT,
+      );
       const hs = heights(f.columns, f.font);
       setCols((f.fits && packColumns(hs, f.columns, height)) || balanceColumns(hs, f.columns));
       setFit((old) => (old && old.columns === f.columns && old.font === f.font && old.fits === f.fits ? old : f));

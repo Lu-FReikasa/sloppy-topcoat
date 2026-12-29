@@ -5,7 +5,7 @@ import type { ApiClient } from "../api/client";
 import { askConfirm } from "../components/askConfirm";
 import { useTabList } from "../components/useTabList";
 import { nodeRef, projectName } from "./ablagen";
-import { BoardView, WipLimits } from "./BoardView";
+import { BoardView } from "./BoardView";
 import { CalendarView } from "./CalendarView";
 import { ChangeSets } from "./ChangeSets";
 import { Conversations } from "./Conversations";
@@ -60,6 +60,7 @@ export function ProjectView({
   setMessage,
   reasonFor,
   setReasonFor,
+  onWaiting,
 }: {
   api: ApiClient;
   current: Project;
@@ -83,6 +84,8 @@ export function ProjectView({
   setMessage: (text: string | null) => void;
   reasonFor: ReasonFor | null;
   setReasonFor: (next: ReasonFor | null) => void;
+  /** To "Waiting for you". */
+  onWaiting: () => void;
 }) {
   const tabList = useTabList();
   const { t } = useTranslation();
@@ -101,6 +104,10 @@ export function ProjectView({
     showReplaced,
     setShowReplaced,
     hasReplaced,
+    showDone,
+    setShowDone,
+    doneColumn,
+    hiddenDone,
     pendingSets,
     filter,
     sort,
@@ -108,7 +115,7 @@ export function ProjectView({
     applyFilter,
     views,
     pickView,
-    limits,
+    turns,
     shown,
     tasks,
     listRows,
@@ -147,11 +154,6 @@ export function ProjectView({
     }, t("project.templateSaved"));
   };
 
-  const moveTo = (task: ProjectNode, status: ProjectTaskStatus) => {
-    if (task.status === status) return;
-    void setStatus(task, status);
-  };
-
   /** Make a task from the quick add line; its labels are found by name or made. */
   const quickCreate = async (
     project: Project,
@@ -183,7 +185,7 @@ export function ProjectView({
         type: layout,
         filter,
         sort,
-        config: { wip: limits },
+        config: {},
         project_id: selected,
       });
       tree.setViews((await api.projectViews(selected ?? undefined)).views);
@@ -571,10 +573,18 @@ export function ProjectView({
               </div>
             }
             menuBottom={
-              planning &&
-              layout === "board" && (
-                <WipLimits limits={limits} onLimit={tree.setLimit} />
-              )
+              <>
+                {(layout === "list" || layout === "table" || layout === "board") && (
+                  <label className="project-bar">
+                    <input
+                      type="checkbox"
+                      checked={showDone}
+                      onChange={(e) => setShowDone(e.target.checked)}
+                    />
+                    {t("project.showDone")}
+                  </label>
+                )}
+              </>
             }
           />
           {hasReplaced && (
@@ -587,9 +597,28 @@ export function ProjectView({
               {t("project.showReplaced")}
             </label>
           )}
+          {(layout === "list" || layout === "table" || layout === "board") &&
+            hiddenDone > 0 &&
+            (filter || (layout === "list" ? listRows : tasks).length === 0) && (
+              <p className="project-bar">
+                <span className="project-muted">
+                  {t("project.hiddenDone", { count: hiddenDone })}
+                </span>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    // the line goes away with its button
+                    e.currentTarget.closest<HTMLElement>(".project-tree")?.focus({ preventScroll: true });
+                    setShowDone(true);
+                  }}
+                >
+                  {t("project.showDone")}
+                </button>
+              </p>
+            )}
           {layout === "list" &&
             (listRows.length === 0 ? (
-              <p className="project-muted">{t("project.noNodes")}</p>
+              hiddenDone === 0 && <p className="project-muted">{t("project.noNodes")}</p>
             ) : (
               <ListView
                 rows={listRows}
@@ -653,12 +682,14 @@ export function ProjectView({
           {layout === "board" && (
             <BoardView
               tasks={tasks}
-              limits={planning ? limits : {}}
+              turns={turns}
+              showDone={doneColumn}
               selectedId={nodeId}
               now={now}
               zone={zone}
-              onMove={moveTo}
+              onClose={(task) => void setStatus(task, "done")}
               onOpen={setNodeId}
+              onWaiting={onWaiting}
             />
           )}
           <AskAgent

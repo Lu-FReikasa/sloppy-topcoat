@@ -137,7 +137,9 @@ const SHEET_ROUTES = {
   "/api/sheets/s1/history/3": { ...HISTORY[1], chordpro: "x", against: 2, diff: DIFF, change: CHANGE },
   "/api/sheets": { sheets: SHEETS },
   "/api/sheets/research": { jobs: [] },
-  "/api/sheets/setlists": { setlists: [] },
+  "/api/sheets/setlists": {
+    setlists: [{ id: "l1", name: "A Setlist With A Rather Long Name For The Evening", items: SHEETS.map((s) => ({ sheet_id: s.id, newest: true })), updated_at: null, created_at: null }],
+  },
   "/api/sheets/s1": DETAIL,
 };
 
@@ -297,6 +299,18 @@ try {
         if (lib.rows !== 4) fail(`${where} library`, `${lib.rows} rows for 4 songs`);
         if (lib.links) fail(`${where} library`, `${lib.links} row(s) with more links than the title`);
       }
+
+      // a chosen setlist takes the table's place: nothing of it may stand outside the page
+      await page.click(".setlist-picker li:nth-child(2) button", { timeout: 2000 }).catch(() => undefined);
+      await page.waitForSelector("[data-testid=setlist-items]", { timeout: 2000 }).catch(() => undefined);
+      await shot("setlist");
+      const set = await page.evaluate(measureWide, "[data-testid=setlists] .sheets-library-main");
+      const setScroll = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      runs++;
+      if (!set || !(await page.$("[data-testid=setlist-items]"))) fail(`${where} setlist`, "the setlist cannot be opened");
+      else for (const o of set.out) fail(`${where} setlist`, o);
+      if (setScroll > 0) fail(`${where} setlist`, `the page scrolls ${setScroll} px sideways`);
+      await page.click(".setlist-picker li:nth-child(1) button", { timeout: 2000 }).catch(() => undefined);
 
       await page.click("[data-testid=sheets-trash-open]", { timeout: 2000 }).catch(() => undefined);
       await page.waitForSelector("[data-testid=sheets-trash]", { timeout: 2000 }).catch(() => undefined);

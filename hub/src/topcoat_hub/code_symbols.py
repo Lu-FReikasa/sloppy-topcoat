@@ -29,8 +29,9 @@ NEAREST = 5
 # ``secret = «masked:password»``); the guillemets make the file unparsable, and every check and card
 # built on the parse passed over it without a word (live 2026-12-11: project_runs.py line 2727
 # ``secret = secret_problem(...)``; self._gateway went through three drafts, the planner saw none of
-# the file's names). For parsing only, a marker stands as a name.
-MASKED = re.compile("\u00abmasked:[^\u00bb\n]*\u00bb")
+# the file's names). For parsing only, a marker stands as a name. The second form is the hub's own,
+# in what a model saw (prompt_filter.HIDDEN).
+MASKED = re.compile("\u00ab(?:masked:[^\u00bb\n]*|hidden" + "-secret)\u00bb")
 
 
 def parse_python(text: str) -> ast.Module:

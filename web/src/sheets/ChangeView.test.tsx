@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { ChangeView, mergeChords } from "./ChangeView";
+import { ChangeView, mergeChords, mergeWords } from "./ChangeView";
 import type { SheetChange, SheetLine, SheetSection } from "./types";
 
 const line = (...pairs: [string | null, string][]): SheetLine => ({ segments: pairs.map(([chord, text]) => ({ chord, text })) });
@@ -54,5 +54,33 @@ describe("a change drawn in the sheet", () => {
       { text: "zw", old: "G", now: "" },
       { text: "ei", old: "", now: "D F" },
     ]);
+  });
+});
+
+describe("a line whose words changed", () => {
+  const winter = line([null, "Wie "], ["G", "oft hat "], ["C", "nicht zur "], ["D7", "Winterszeit"]);
+  const marked = (cells: ReturnType<typeof mergeWords>) => cells!.filter((c) => c.was !== undefined).map((c) => [c.was, c.text]);
+  const chords = (cells: ReturnType<typeof mergeWords>) => cells!.filter((c) => c.old || c.now).map((c) => [c.old, c.now]);
+
+  it("marks only the changed word and keeps the chords once", () => {
+    const cells = mergeWords(winter, line([null, "Wie "], ["G", "oft hat "], ["C", "nicht zur "], ["D7", "Weihnachtszeit"]));
+    expect(marked(cells)).toEqual([["Winterszeit", "Weihnachtszeit"]]);
+    expect(chords(cells)).toEqual([["G", "G"], ["C", "C"], ["D7", "D7"]]);
+  });
+
+  it("takes an added word, a removed word and a changed chord", () => {
+    expect(marked(mergeWords(winter, line([null, "Wie "], ["G", "oft hat "], ["C", "nicht zur "], [null, "kalten "], ["D7", "Winterszeit"])))).toEqual([["", "kalten "]]);
+    expect(marked(mergeWords(winter, line([null, "Wie "], ["G", "oft "], ["C", "nicht zur "], ["D7", "Winterszeit"])))).toEqual([["hat ", ""]]);
+    const cells = mergeWords(winter, line([null, "Wie "], ["G", "oft hat "], ["C", "nicht zur "], ["Em", "Weihnachtszeit"]));
+    expect(chords(cells)).toContainEqual(["D7", "Em"]);
+  });
+
+  it("keeps a chord inside an unchanged word on its syllable", () => {
+    const cells = mergeWords(line([null, "die Blät"], ["G", "ter rot"]), line([null, "die Blät"], ["G", "ter grün"]));
+    expect(cells).toContainEqual({ text: "ter ", old: "G", now: "G" });
+  });
+
+  it("leaves a rewritten line as old above new", () => {
+    expect(mergeWords(winter, line(["D7", "Ein Baum von dir mich hoch erfreut"]))).toBeNull();
   });
 });

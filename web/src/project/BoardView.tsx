@@ -1,197 +1,96 @@
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { DueText, LabelChips, PriorityMark } from "./parts";
-import { ProjectMenu } from "./ProjectMenu";
-import type { ProjectNode, ProjectTaskStatus } from "./types";
+import { boardColumns, type CaseTurns } from "./turns";
+import type { ProjectNode } from "./types";
 
-/** The columns of the board, in the order of the workflow. Dropped tasks are archived: no column. */
-const COLUMNS: readonly ProjectTaskStatus[] = [
-  "todo",
-  "in_progress",
-  "in_review",
-  "blocked",
-  "done",
-];
+/** A closed card makes room for the next one, so a second click of the pointer this soon after a
+ *  "Close" would finish a task nobody looked at. */
+const TOO_SOON_MS = 900;
 
-const DRAG_DISTANCE = 6; // px before a press counts as a drag and not as a click
-
-/** The column under a point of the screen, or null. Reads the page, so it needs a real layout. */
-export function columnAt(x: number, y: number): ProjectTaskStatus | null {
-  const hit = document.elementFromPoint?.(x, y)?.closest("[data-column]");
-  const id = hit?.getAttribute("data-column");
-  return COLUMNS.find((c) => c === id) ?? null;
-}
-
-/** The limits of the board's columns, one number field per column (A6: in the "View" menu, not in
- *  every column head). An empty field means no limit. */
-export function WipLimits({
-  limits,
-  onLimit,
-}: {
-  limits: Partial<Record<ProjectTaskStatus, number>>;
-  onLimit: (status: ProjectTaskStatus, limit: number | null) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <fieldset className="project-wip">
-      <legend>{t("project.wipLimit")}</legend>
-      {COLUMNS.map((status) => (
-        <label key={status}>
-          <span>{t(`project.taskStatuses.${status}`)}</span>
-          <input
-            type="number"
-            min={1}
-            max={99}
-            aria-label={`${t(`project.taskStatuses.${status}`)}: ${t("project.wipLimit")}`}
-            value={limits[status] ?? ""}
-            onChange={(e) =>
-              onLimit(status, e.target.value ? Number(e.target.value) : null)
-            }
-          />
-        </label>
-      ))}
-    </fieldset>
-  );
-}
-
-/** The board: one column per status, a card per task. A card moves by drag (pointer events, so a
- *  finger works too) and by the menu on the card, which is the way for the keyboard. Both ask the
- *  same thing: `onMove(task, status)`. A column that holds more than its limit says so; it never
- *  refuses a move. */
+/** The board: by whose turn it is, not by status (lu, 2026-12-28). A card of the person's column
+ *  says what is asked and has one button. "Close" finishes a task; every other button opens what
+ *  asks: the question, the message or the task, or "Waiting for you" for a proposal. */
 export function BoardView({
   tasks,
-  limits,
+  turns,
+  showDone,
   selectedId,
   now,
   zone,
-  onMove,
+  onClose,
   onOpen,
+  onWaiting,
 }: {
   tasks: ProjectNode[];
-  limits: Partial<Record<ProjectTaskStatus, number>>;
+  /** What the hub says about whose turn it is; null until it answered. */
+  turns: CaseTurns | null;
+  showDone: boolean;
   selectedId: string | null;
   now: Date;
   zone: string;
-  onMove: (task: ProjectNode, status: ProjectTaskStatus) => void;
+  onClose: (task: ProjectNode) => void;
   onOpen: (id: string) => void;
+  onWaiting: () => void;
 }) {
   const { t } = useTranslation();
-  const press = useRef<{
-    id: string;
-    x: number;
-    y: number;
-    dragging: boolean;
-  } | null>(null);
-  // the open card's panel takes room from the board: the columns get narrower and the card that was
-  // clicked would slide out of sight
-  const boardRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!selectedId) return;
-    const card = [
-      ...(boardRef.current?.querySelectorAll<HTMLElement>("[data-node-id]") ??
-        []),
-    ].find((el) => el.dataset.nodeId === selectedId);
-    card
-      ?.closest(".project-card")
-      ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-  }, [selectedId]);
-  const [dragId, setDragId] = useState<string | null>(null);
-  const [over, setOver] = useState<ProjectTaskStatus | null>(null);
+  const columns = boardColumns(tasks, turns, showDone);
+  const elsewhere = turns?.elsewhere ?? 0;
 
-  const down = (task: ProjectNode, e: PointerEvent<HTMLElement>) => {
-    if (
-      e.button !== 0 ||
-      (e.target as HTMLElement).closest("select,button,input")
-    )
-      return;
-    press.current = {
-      id: task.id,
-      x: e.clientX,
-      y: e.clientY,
-      dragging: false,
-    };
-    e.currentTarget.setPointerCapture?.(e.pointerId);
-  };
-  const move = (e: PointerEvent<HTMLElement>) => {
-    const p = press.current;
-    if (!p) return;
-    if (
-      !p.dragging &&
-      Math.hypot(e.clientX - p.x, e.clientY - p.y) > DRAG_DISTANCE
-    ) {
-      p.dragging = true;
-      setDragId(p.id);
-    }
-    if (p.dragging) setOver(columnAt(e.clientX, e.clientY));
-  };
-  const up = (task: ProjectNode, e: PointerEvent<HTMLElement>) => {
-    const p = press.current;
-    press.current = null;
-    setDragId(null);
-    setOver(null);
-    if (!p) return;
-    if (!p.dragging) return onOpen(task.id);
-    const target = columnAt(e.clientX, e.clientY);
-    if (target && target !== task.status) onMove(task, target);
+  // a closed card is gone with its button: the focus goes to the card that takes its place, or to
+  // the column, never to the page
+  const board = useRef<HTMLDivElement>(null);
+  const closed = useRef<{ id: string; at: number; next: string | null } | null>(null);
+  useEffect(() => {
+    const last = closed.current;
+    if (!last?.id || document.activeElement !== document.body) return;
+    const cards = [...(board.current?.querySelectorAll<HTMLElement>("[data-node-id]") ?? [])];
+    if (cards.some((el) => el.dataset.nodeId === last.id)) return;
+    last.id = "";
+    const next = cards.find((el) => el.dataset.nodeId === last.next);
+    (next ?? board.current?.querySelector<HTMLElement>(".project-column"))?.focus({
+      preventScroll: true,
+    });
+  }, [tasks, turns]);
+  const close = (task: ProjectNode, next: ProjectNode | undefined, click: MouseEvent) => {
+    const at = click.timeStamp;
+    if (click.detail > 0 && closed.current && at - closed.current.at < TOO_SOON_MS) return;
+    closed.current = { id: task.id, at, next: next?.id ?? null };
+    onClose(task);
   };
 
   return (
     <div className="project-board-wrap">
-      <p className="project-muted">{t("project.boardHint")}</p>
-      <div className="project-board" ref={boardRef}>
-        {COLUMNS.map((status) => {
-          const cards = tasks.filter((n) => n.status === status);
-          const limit = limits[status];
-          const full = limit !== undefined && cards.length > limit;
+      {elsewhere > 0 && (
+        <p>
+          <button type="button" onClick={onWaiting}>
+            {t("project.board.elsewhere", { count: elsewhere })}
+          </button>
+        </p>
+      )}
+      <div className="project-board" ref={board}>
+        {columns.map(({ name: column, cards }) => {
+          const name = t(`project.board.columns.${column}`);
           return (
             <section
-              key={status}
-              data-column={status}
-              className={`project-column${over === status ? " is-over" : ""}${full ? " is-full" : ""}`}
-              aria-label={t(`project.taskStatuses.${status}`)}
+              key={column}
+              className={`project-column is-${column}`}
+              aria-label={name}
+              tabIndex={-1}
             >
               <header>
                 <h3>
-                  {t(`project.taskStatuses.${status}`)}{" "}
-                  <span className="project-muted">({cards.length})</span>
+                  {name} <span className="project-muted">({cards.length})</span>
                 </h3>
-                {/* A7: the column stays; it says who left the card there */}
-                {status === "in_review" && (
-                  <p className="project-muted project-column-hint">
-                    {t("project.inReviewHint")}
-                  </p>
-                )}
-                {full && (
-                  <span role="status" className="project-error">
-                    {t("project.wipOver")}
-                  </span>
-                )}
               </header>
               {cards.length === 0 && (
                 <p className="project-muted">{t("project.boardEmpty")}</p>
               )}
               <ul>
-                {cards.map((task) => (
+                {cards.map(({ task, turn, waits_for, entry }, at) => (
                   <li
                     key={task.id}
-                    className={`project-card${task.id === selectedId ? " is-selected" : ""}${dragId === task.id ? " is-dragging" : ""}`}
-                    onPointerDown={(e) => down(task, e)}
-                    onPointerMove={move}
-                    onPointerUp={(e) => up(task, e)}
-                    onContextMenu={(e) => {
-                      const menu =
-                        e.currentTarget.querySelector<HTMLButtonElement>(
-                          ".project-menu-button",
-                        );
-                      if (!menu) return;
-                      e.preventDefault();
-                      menu.click();
-                    }}
-                    onPointerCancel={() => {
-                      press.current = null;
-                      setDragId(null);
-                      setOver(null);
-                    }}
+                    className={`project-card${task.id === selectedId ? " is-selected" : ""}`}
                   >
                     <button
                       type="button"
@@ -203,22 +102,36 @@ export function BoardView({
                       {task.title}
                     </button>
                     <div className="project-cardmeta">
+                      {column === "you" && (
+                        <span className={`project-turn is-${turn}`}>
+                          {t(`project.board.tags.${turn}`)}
+                        </span>
+                      )}
+                      {waits_for && (
+                        <span className="project-muted">
+                          {t("project.board.waitsFor", { number: waits_for })}
+                        </span>
+                      )}
                       <PriorityMark priority={task.priority} />
                       <DueText node={task} now={now} zone={zone} />
                       <LabelChips labels={task.labels} />
-                    </div>
-                    {/* A1 (2026-12-18d): no select on the card; the status moves by drag, by this
-                        menu or by a right-click on the card, which opens the same menu */}
-                    <ProjectMenu
-                      label={t("project.moveToColumn", { ref: task.ref })}
-                      items={COLUMNS.filter((c) => c !== task.status).map(
-                        (c) => ({
-                          key: c,
-                          label: t(`project.taskStatuses.${c}`),
-                          onSelect: () => onMove(task, c),
-                        }),
+                      {column === "you" && (
+                        <button
+                          type="button"
+                          className="project-turn-action"
+                          aria-label={`${t(`project.board.actions.${turn}`)}: ${task.ref}`}
+                          onClick={(e) =>
+                            turn === "look"
+                              ? close(task, (cards[at + 1] ?? cards[at - 1])?.task, e)
+                              : turn === "click" && !entry
+                                ? onWaiting()
+                                : onOpen(entry ?? task.id)
+                          }
+                        >
+                          {t(`project.board.actions.${turn}`)}
+                        </button>
                       )}
-                    />
+                    </div>
                   </li>
                 ))}
               </ul>

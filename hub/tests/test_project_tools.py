@@ -22,6 +22,7 @@ from topcoat_hub.project_tools import (
     SPECS,
     ProjectTools,
 )
+from topcoat_hub.prompt_filter import HIDDEN
 from topcoat_hub.tools import Caller, ToolError
 
 EXPECTED = {
@@ -174,6 +175,23 @@ async def test_a_move_changes_the_parent_and_keeps_the_number(
     )
     assert moved["output"]["number"] == "1.1"
     assert moved["output"]["parent_id"] == str(b.id)
+
+
+async def test_a_text_is_not_rewritten_with_the_placeholder_of_a_hidden_value(
+    tools: ProjectTools, store: ProjectStore
+) -> None:
+    project = await store.create_project(DEV_ADMIN_ID, title="Hidden value tool")
+    task = await store.create_node(
+        DEV_ADMIN_ID, project.id, kind="task", title="T", body="as it is"
+    )
+    with pytest.raises(ToolError) as exc:
+        await tools.run_tool(
+            planner(),
+            "project.node.update",
+            {"node_id": str(task.id), "revision": task.revision, "body": f"x: {HIDDEN}"},
+        )
+    assert exc.value.code == "hidden_value"
+    assert (await store.get_node(DEV_ADMIN_ID, task.id)).body == "as it is"
 
 
 async def test_a_stale_revision_from_the_agent_is_a_conflict(

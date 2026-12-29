@@ -26,7 +26,7 @@ from typing import Any
 
 from sqlalchemy import select
 
-from topcoat_hub import build_info, clock, hub_log
+from topcoat_hub import build_info, clock, hub_log, prompt_filter
 from topcoat_hub.clock import hub_now
 from topcoat_hub.models import AgentTask, Node, ProjectNode
 from topcoat_hub.project_base import NotFound, user_zone
@@ -212,6 +212,8 @@ def apply_brief(
     stays), and the checks as a checklist before the hub's context, replacing earlier ones.
     ``(title, body)``, each None when it stays."""
     new_title = " ".join(str(new_title or "").split())[:MAX_TITLE].rstrip(" .")
+    if prompt_filter.holds_hidden(new_title):
+        new_title = ""  # the issue's own title says more
     keep_title = not new_title or title != title_of(reported_text(body)) or new_title == title
     points = [" ".join(str(c).split()) for c in checks if str(c).strip()][:8]
     out_body: str | None = None
