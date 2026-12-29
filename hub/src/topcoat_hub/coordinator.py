@@ -29,7 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from topcoat_hub import tool_groups, web_access
 from topcoat_hub.agent_loop import Limits
 from topcoat_hub.agent_store import AgentStore
-from topcoat_hub.auth import CurrentUser
+from topcoat_hub.auth import CurrentUser, task_is_admin
 from topcoat_hub.config import Settings
 from topcoat_hub.github_access import GITHUB_NODE
 from topcoat_hub.inventory import INVENTORY_NODE
@@ -177,8 +177,9 @@ class Coordinator:
             name=user.name if user else "",
             role=user.role if user else "user",
             via_key=via == "api",
+            oidc=via == "script",  # its parts are the script's too, not the person's
         )
-        admin = bool(user and user.role == "admin" and via == "gui")
+        admin = task_is_admin(user.role if user else None, via)
         caller = Caller(user_id, admin, "agent")
         child_scope = {"internet": False}
 
