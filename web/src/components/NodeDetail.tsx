@@ -39,6 +39,7 @@ import { PowerSettings, YieldSettings } from "./YieldSettings";
 import { FolderReleasesSection } from "./FolderReleasesSection";
 import { HostReadSection } from "./HostReadSection";
 import { ToolsSection } from "./ToolsSection";
+import { NodeAccess } from "./NodeAccess";
 import { RenameNode } from "./RenameNode";
 import { UpdateSection } from "./UpdateSection";
 import { ForeignUsage, VramBar } from "./UsageBar";
@@ -248,6 +249,7 @@ function DetailBody({
           config={node.config}
           onChanged={reload}
         />
+        <NodeAccess api={api} nodeId={node.id} />
         <RenameNode
           api={api}
           nodeId={node.id}
