@@ -11,7 +11,6 @@ import {
   BASES,
   BUILTIN_THEMES,
   CHROME_BUTTONS,
-  LAYOUT_KINDS,
   MOTION_STYLES,
   isBuiltin,
   themeProblems,
@@ -233,20 +232,6 @@ export function ThemesPage({ api }: { api: ApiClient }) {
               {BASES.map((b) => (
                 <option key={b} value={b}>
                   {t(`desktop.looks.${b}`)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <span>{t("themes.layout")}</span>
-            <select
-              value={draft.layout.kind}
-              onChange={(e) => change({ layout: { kind: e.target.value as ThemeManifest["layout"]["kind"] } })}
-              aria-label={t("themes.layout")}
-            >
-              {LAYOUT_KINDS.map((k) => (
-                <option key={k} value={k}>
-                  {t(`themes.layouts.${k}`)}
                 </option>
               ))}
             </select>

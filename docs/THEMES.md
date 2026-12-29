@@ -3,7 +3,8 @@
 A **theme** decides how the desktop looks and behaves as a *surface*. The desktop's **core**
 (`web/src/desktop/state.ts`: which programs are open, minimised, in front, which view each shows;
 the keys; the command palette; what the programs hold and what they may do) does not depend on a
-theme. A theme only arranges what the core hands it.
+theme. A theme decides how that looks. How the windows stand is the person's own choice (D152,
+*Settings › Appearance*): free (overlay only), tiles, nested, or one at a time.
 
 A theme is **data plus CSS, never code**. That is a decision, not a gap: the web page holds the
 person's token and the whole API with it, so code that a theme brings would be code with the rights
@@ -27,7 +28,7 @@ of the person. What a theme cannot say in the data below, it says in CSS.
 | field | values | meaning |
 |---|---|---|
 | `base` | `terminal`, `leitstand`, `schreibtisch` | a built-in theme whose style sheet this one starts from |
-| `layout.kind` | `tile`, `columns`, `rows`, `focus`, `cascade`, `nest` | where the shown programs stand (`cascade` overlaps them; the one in front is on top; `nest`: see below) |
+| `layout.kind` | `tile`, `columns`, `rows`, `focus`, `cascade`, `nest` | required, but no longer read for the arrangement (D152): write `tile` |
 | `bar.position` | `bottom`, `top`, `left`, `right`, `hidden` | where the taskbar is; `hidden`: not drawn (Ctrl+K and the keys still work) |
 | `bar.items` | `start`, `programs`, `clock`, `status`, `me` | what the taskbar holds, in this order; an item that is not listed is not there |
 | `chrome.buttons` | `minimise`, `maximise`, `close` | the buttons of a program's title bar, in this order |
@@ -71,7 +72,7 @@ are refused); every version 2 theme names its engine. All other fields stay as a
 | field | values | meaning |
 |---|---|---|
 | `version` | `2` | a Theme v2 document; left out: version 1 |
-| `engine` | `desktop`, `single`, `dashboard` | `desktop`: windows, the taskbar and `layout.kind`; `single`: one program at a time with a navigation; `dashboard`: a grid of views from several programs |
+| `engine` | `desktop`, `single`, `dashboard` | `desktop`: windows and the taskbar; `dashboard`: a grid of views from several programs; `single` is kept for stored themes and no longer read (D152) |
 | `regions.areas` | 1 to 12 rows of cell names (`.` an empty cell) | the CSS grid areas; every row has the same number of cells and every name is a rectangle |
 | `regions.columns`, `regions.rows` | CSS track lists | lengths, `fr`, `auto`, `minmax()`, `repeat()`, `fit-content()`, `calc()`; no other function |
 | `views` | program key or `*` → region → 1 to 8 views | the views that stand in a region when that program is shown; `*` for every program (and the one grid of `dashboard`). A program's own entry wins over `*` |
@@ -92,9 +93,9 @@ the desktop client the grid lies on the primary screen and the programs float ov
 shows its one program. Below 760 px the regions stand one below the other. The built-in theme
 `dashboard` uses it.
 
-### The `single` engine: one program at a time
+### The arrangement "one at a time"
 
-`single` shows the program in front alone, at the full size of the screen, like a classic web app. The
+It shows the program in front alone, at the full size of the screen, like a classic web app. The
 desktop's state is the same as with windows (which programs are open, which is in front, the view of
 each), so a person can change the theme and find everything where it was. The program keeps its title
 bar (`chrome.titlebar`) with its name and its settings but no window buttons (`chrome.buttons` is not
@@ -107,15 +108,15 @@ a sidebar, `top` or `bottom` a row of tabs (both with the bar's `items`; a click
 minimises nothing), `hidden` only the palette (a search line above the program, and Ctrl+K). A narrow
 screen turns the sidebar into tabs. In the overlay of the desktop client the navigation and the program
 stand on the primary screen (the program can still be pinned or sent to the next screen); a solo window
-shows its one program without a navigation. Esc does not minimise here. Its parts for a style sheet:
+shows its one program without a navigation. Esc does not minimise here. The other open programs stay
+mounted and hidden. Its parts for a style sheet:
 `.dt-root.dt-engine-single`, `.dt-single` (the navigation and the program; `.dt-single-sidebar`,
 `.dt-single-tabs` or `.dt-single-palette` on it), `.dt-single-nav` (the bar as navigation, also a
-`.dt-taskbar`) and `.dt-single-find` (the search line). The built-in **Terminal Single**
-(`terminal-single`) uses it with a sidebar.
+`.dt-taskbar`) and `.dt-single-find` (the search line).
 
-### The `nest` layout: levels and zoom
+### The nested arrangement: levels and zoom
 
-`nest` keeps the shown programs in splits that nest to any depth: a program that opens splits the
+It keeps the shown programs in splits that nest to any depth: a program that opens splits the
 place of the one that was in front, along its longer side; one that closes gives its room to its
 neighbours. Each split is a **level**, and the view **zooms** to one of them: the framed group fills
 the stage, everything else lies outside it and keeps running (nothing is mounted again, a chat or
@@ -189,7 +190,7 @@ What feels like a fault (the hub's lint names each one; live 2026-11-16, Wirefra
 The built-in themes are such documents too (`BUILTIN_THEMES` in `theme.ts`). Three of them are
 also the bases a theme can start from (`terminal`, `leitstand`, `schreibtisch`); their style sheets
 are `desktop.css`, `leitstand.css` and `schreibtisch.css`. The fourth, **Terminal Nest**
-(`terminal-nest`), is a theme like a custom one: base `terminal`, layout `nest`, the taskbar as one
+(`terminal-nest`), is a theme like a custom one: base `terminal`, the taskbar as one
 line at the top, a thin title line per program and one-pixel borders between the panes, all in its
 own `css` within the limits above. Its key is kept from custom themes like the others. The terminal
 is what is drawn when a person's theme does not exist.

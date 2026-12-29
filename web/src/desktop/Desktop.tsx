@@ -40,14 +40,13 @@ import {
   WHOLE,
   type Box,
 } from "./floating";
+import { drawnWindowMode, formerWindowMode, onWindowMode, setWindowMode, storedWindowMode } from "./windowMode";
 import {
   dwindle,
   inset,
   loadTiles,
   saveTiles,
   tile,
-  onTileNew,
-  tileNew,
   tileOf,
   type Tiles,
 } from "./dwindle";
@@ -485,8 +484,40 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
   // the overlay has one window per screen, each with its own storage.
   // the `single` engine (D113, #40): one program at a time, full size, with a navigation; the
   // desktop's state stays the same (the program shown is the one in front), only the drawing differs
-  const single = themeEngine(themeNow) === "single";
-  const nesting = !single && themeNow.layout.kind === "nest";
+  // how the windows are arranged is the person's choice (D152), not the theme's; a solo window shows
+  // its one program. Until they choose, what they had before counts.
+  const [chosenMode, setChosenMode] = useState(storedWindowMode);
+  const mode = drawnWindowMode(chosenMode ?? formerWindowMode(prefs?.look, themeNow), overlay);
+  useEffect(() => {
+    // kept once, so that a later change of theme moves no window
+    if (chosenMode === null && ready && !solo && !preview) setWindowMode(formerWindowMode(prefs?.look, themeNow));
+  }, [chosenMode, ready, solo, preview, prefs?.look, themeNow]);
+  useEffect(
+    () =>
+      onWindowMode((next) => {
+        // to free windows: one that has no place of its own takes the one it stands on now (read
+        // before the page draws the new arrangement)
+        if (overlay && next === "free") {
+          const frac = (v: string) => parseFloat(v) / 100;
+          const kept: Record<string, Box> = {};
+          for (const el of document.querySelectorAll<HTMLElement>(".dt-program[data-program]")) {
+            const k = el.dataset.program ?? "";
+            if (boxesNow.current[k] || el.style.scale) continue;
+            const here = { x: frac(el.style.left), y: frac(el.style.top), w: frac(el.style.width), h: frac(el.style.height) };
+            if ([here.x, here.y, here.w, here.h].every(Number.isFinite)) kept[k] = onScreens(here, screens);
+          }
+          if (Object.keys(kept).length) {
+            setBoxes((b) => ({ ...b, ...kept }));
+            saveBoxes({ ...boxesNow.current, ...kept });
+          }
+        }
+        setChosenMode(next);
+      }),
+    [overlay, screens],
+  );
+  const single = mode === "single" && !solo;
+  const nesting = mode === "nest" && !solo;
+  const tiling = overlay && mode === "tiles";
   // its title bar has the program's name and settings, no window buttons (there is no window)
   const chrome = single ? singleChrome(themeNow.chrome) : themeNow.chrome;
   // measured again when the engine changes: the single engine draws no taskbar in `.dt-screen`
@@ -626,45 +657,21 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
     [programs, change, leave, grab, pin, hasSettings, canSend, send, zoomToProgram],
   );
 
-  // The tile switch (the client's settings, 2026-11-20: no longer one per window): on, every shown
-  // window joins the tiles of the screen it stands on, new ones too; off, every window leaves the
-  // tiles and floats where its tile was.
-  const [tiling, setTiling] = useState(tileNew);
-  useEffect(() => (overlay ? onTileNew(setTiling) : undefined), [overlay]);
+  // Tiles (overlay): every shown window joins the tiles of the screen it stands on, new ones too.
+  // The groups stay while another arrangement is drawn, so they come back as they were; the free
+  // windows' places are not touched.
   useEffect(() => {
-    // the single engine draws one program over the screen: the overlay's tiles stay as they were
-    if (!overlay || single) return;
-    const shown = visible(state);
-    if (tiling) {
-      const loose = shown.filter((k) => !tileOf(tileGroups, k));
-      if (!loose.length) return;
-      putTiles((all) =>
-        loose.reduce((acc, k) => {
-          const own = boxesNow.current[k];
-          const at = own ? Math.max(0, screens.indexOf(screenOf(own, screens))) : 0;
-          return tileOf(acc, k) ? acc : tile(acc, k, at);
-        }, all),
-      );
-      return;
-    }
-    if (!Object.keys(tileGroups).length) return;
-    // off: each tiled window keeps the place its tile had (read from the page, where it is drawn)
-    const frac = (v: string) => parseFloat(v) / 100;
-    const kept: Record<string, Box> = {};
-    for (const g of Object.values(tileGroups)) {
-      for (const k of g.keys) {
-        const el = document.querySelector<HTMLElement>(`[data-program="${k}"]`);
-        if (!el) continue;
-        const here: Box = { x: frac(el.style.left), y: frac(el.style.top), w: frac(el.style.width), h: frac(el.style.height) };
-        if ([here.x, here.y, here.w, here.h].every(Number.isFinite)) kept[k] = here;
-      }
-    }
-    putTiles(() => ({}));
-    if (Object.keys(kept).length) {
-      setBoxes((b) => ({ ...b, ...kept }));
-      saveBoxes({ ...boxesNow.current, ...kept });
-    }
-  }, [overlay, single, tiling, state, tileGroups, screens, putTiles]);
+    if (!tiling) return;
+    const loose = visible(state).filter((k) => !tileOf(tileGroups, k));
+    if (!loose.length) return;
+    putTiles((all) =>
+      loose.reduce((acc, k) => {
+        const own = boxesNow.current[k];
+        const at = own ? Math.max(0, screens.indexOf(screenOf(own, screens))) : 0;
+        return tileOf(acc, k) ? acc : tile(acc, k, at);
+      }, all),
+    );
+  }, [tiling, state, tileGroups, screens, putTiles]);
 
   // The order the windows lie in, the one in front last: a window brought forward goes on top
   // and the others keep their order beneath it (only the one in front was raised before, so
@@ -950,10 +957,10 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
   const maxi = state.maximised && shown.includes(state.maximised) ? state.maximised : null;
   // the nest draws every shown program (too small ones scaled), so none waits for room
   const tiles = overlay || nesting ? shown : inTiles(shown, state.focus, fits(size.w, size.h));
+  // one program at a time: the others stay mounted and hidden, so a change of arrangement keeps
+  // what is typed in them
   const drawn = single
-    ? state.focus && shown.includes(state.focus)
-      ? [state.focus]
-      : []
+    ? shown
     : only
     ? shown.filter((k) => k === only)
     : // free windows lie over each other, none waits for room; tiles keep their place under a
@@ -974,7 +981,7 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
   overlayMs.current = overlay ? leaveMs(theme, "overlay", reduced) : 0;
   // eslint-disable-next-line react-hooks/refs -- as above: the zoom's length, read when it plays
   nestMs.current = reduced ? 0 : Math.min(Math.max(theme.motion.ms, 0), 2000);
-  const rects = layoutRects(theme.layout.kind, drawn.length);
+  const rects = layoutRects("tile", drawn.length);
   // the tiled windows' places: per screen, the shown windows of its group (dwindle.ts), with a
   // small gap between them
   const placed = new Map<string, { box: Box; info: TileInfo }>();
@@ -989,7 +996,7 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
     for (const p of nestRects(nestTree, area, nestZoom, measured ? MIN_TILE : { w: 0, h: 0 }))
       nestPlaced.set(p.key, { ...p, rect: { x: p.rect.x / uw, y: p.rect.y / uh, w: p.rect.w / uw, h: p.rect.h / uh } });
   }
-  if (overlay && !nesting) {
+  if (tiling) {
     const aspect = size.w > 0 && size.h > 0 ? size.w / size.h : 16 / 9;
     const gx = size.w > 0 ? 3 / size.w : 0.002;
     const gy = size.h > 0 ? 3 / size.h : 0.003;
@@ -1134,7 +1141,9 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
       const h = handlers.get(key);
       if (!h) return null;
       const view = viewOf(state, info);
-      const talk = talks[key];
+      const behind = single && key !== state.focus;
+      if (behind) style.display = "none";
+      const talk = behind ? undefined : talks[key];
       // the folded-out talk takes the right part of the window's frame, below its title bar
       if (talk?.open) (style as Record<string, string | number>)["--talk-share"] = TALK_SHARE;
       return (
@@ -1196,7 +1205,7 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
         style={{ left: pct(snapPreview.x), top: pct(snapPreview.y), width: pct(snapPreview.w), height: pct(snapPreview.h) }}
       />
     )}
-    {drawn.length === 0 && !board && (
+    {(single ? !state.focus || !drawn.includes(state.focus) : drawn.length === 0) && !board && (
       <div className="dt-empty">
         <p>{t("desktop.empty")}</p>
         <button type="button" className="primary" onClick={() => setPalette(true)}>
@@ -1225,41 +1234,35 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
       <NewBuildNotice tick={uiTick} />
       {!overlay && banner}
       {!overlay && <PersonaPrompt api={api} />}
-      {single ? (
-        <>
-          {overlay && (
-            <div className="dt-screen" style={onPrimary}>
-              {banner}
-              <PersonaPrompt api={api} />
-            </div>
-          )}
-          <div className={`dt-single dt-single-${nav}`} style={overlay ? onPrimary : undefined}>
-            {nav === "palette" && !solo && (
-              <div className="dt-single-find">
-                <button type="button" aria-label={t("desktop.paletteSearch")} onClick={() => setPalette(true)}>
-                  <span aria-hidden="true">⌕</span> <span className="dt-label">{t("desktop.paletteSearch")}</span>{" "}
-                  <kbd aria-hidden="true">{t("desktop.paletteKey")}</kbd>
-                </button>
-              </div>
-            )}
-            {stageEl}
-            {nav !== "palette" && taskbar}
-          </div>
-        </>
-      ) : (
-        <>
-          {stageEl}
-          {overlay ? (
-            <div className="dt-screen" ref={screenArea} style={onPrimary}>
-              {banner}
-              <PersonaPrompt api={api} />
-              {taskbar}
-            </div>
-          ) : (
-            taskbar
-          )}
-        </>
+      {single && overlay && (
+        <div className="dt-screen" style={onPrimary}>
+          {banner}
+          <PersonaPrompt api={api} />
+        </div>
       )}
+      {/* the same elements in every arrangement: switching it mounts no window again */}
+      <div className={single ? `dt-single dt-single-${nav}` : "dt-arrange"} style={single && overlay ? onPrimary : undefined}>
+        {single && nav === "palette" && !solo && (
+          <div className="dt-single-find">
+            <button type="button" aria-label={t("desktop.paletteSearch")} onClick={() => setPalette(true)}>
+              <span aria-hidden="true">⌕</span> <span className="dt-label">{t("desktop.paletteSearch")}</span>{" "}
+              <kbd aria-hidden="true">{t("desktop.paletteKey")}</kbd>
+            </button>
+          </div>
+        )}
+        {stageEl}
+        {single ? (
+          nav !== "palette" && taskbar
+        ) : overlay ? (
+          <div className="dt-screen" ref={screenArea} style={onPrimary}>
+            {banner}
+            <PersonaPrompt api={api} />
+            {taskbar}
+          </div>
+        ) : (
+          taskbar
+        )}
+      </div>
       <FrameMeter />
       {palette && <CommandPalette entries={entries} onClose={() => setPalette(false)} />}
       {addNode && <AddNodeDialog api={api} onClose={() => setAddNode(false)} />}

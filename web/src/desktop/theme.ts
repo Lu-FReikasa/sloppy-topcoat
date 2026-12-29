@@ -785,7 +785,7 @@ export const DT_CLASSES: readonly string[] = [
   "dt-clock", "dt-clock-zone", "dt-me", "dt-me-menu",
   "dt-palette", "dt-palette-backdrop", "dt-palette-list", "dt-pal-current",
   "dt-engine-dashboard", "dt-dashboard", "dt-dashboard-stacked", "dt-pane", "dt-pane-program", "dt-pane-open",
-  "dt-single", "dt-single-sidebar", "dt-single-tabs", "dt-single-palette", "dt-single-nav", "dt-single-find",
+  "dt-arrange", "dt-single", "dt-single-sidebar", "dt-single-tabs", "dt-single-palette", "dt-single-nav", "dt-single-find",
 ];
 
 /** What is probably wrong in a style sheet that is still valid: rules for classes the desktop does

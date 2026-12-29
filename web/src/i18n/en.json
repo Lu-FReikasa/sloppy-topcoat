@@ -4005,15 +4005,6 @@
     "name": "Name",
     "base": "Starts from the style sheet of",
     "baseNone": "none",
-    "layout": "Arrangement of the applications",
-    "layouts": {
-      "tile": "Tiles (one large, the others around)",
-      "columns": "Columns",
-      "rows": "Rows",
-      "focus": "One large, the rest at the side",
-      "cascade": "Overlapping, the front one on top",
-      "nest": "Nested, with zoom (levels of groups)"
-    },
     "barPosition": "Taskbar",
     "positions": {
       "bottom": "bottom",
@@ -4511,8 +4502,6 @@
       "effectNone": "Darkened only (lighter on the graphics card)",
       "lookHint": "A new background rebuilds the overlay at once. Each screen has its own overlay; ⇄ in a window's title sends it to the next screen.",
       "meter": "Ctrl+Shift+F shows the frame meter (frames per second, graphics card).",
-      "tileNew": "Tile windows",
-      "tileHint": "Every window on a screen gets its share of it, new ones too; off, the windows float where they were.",
       "clipperKey": "Key for the assistant at a window"
     }
   },
@@ -4593,7 +4582,6 @@
       "chatlist": "List of conversations",
       "client-keys": "Keys",
       "client-look": "Backdrop and screens",
-      "client-tile": "Tile windows",
       "assistant-name": "Name of the assistant",
       "assistant-address": "Form of address",
       "assistant-quality": "Quality of new chats",
@@ -4610,7 +4598,8 @@
       "memory-notes": "Notes about you",
       "household": "Household",
       "shell": "Interface in the browser",
-      "assistant-voice": "Voice"
+      "assistant-voice": "Voice",
+      "window-mode": "Arrange windows"
     },
     "languageHint": "Applies to you on every device.",
     "core": "What the AI gets up front",
@@ -4822,7 +4811,6 @@
     "shape": "Base, layout, taskbar",
     "base": "Base",
     "baseNone": "none",
-    "layout": "Layout",
     "bar": "Taskbar",
     "findings": "Findings of the hub",
     "css": "Style sheet",
@@ -5830,5 +5818,14 @@
     "listen": "Listen",
     "speaking": "Speaking …",
     "sample": "Hello, this is how I sound. The backup is running, and two terabytes are free on the server."
+  },
+  "windowMode": {
+    "title": "Arrange windows",
+    "free": "Free",
+    "tiles": "Tiles",
+    "nest": "Nested",
+    "single": "One at a time",
+    "hint": "For this device, with every theme. Each arrangement keeps the places of its windows.",
+    "navHint": "Applies to the window desktop. This browser shows the classic navigation."
   }
 }

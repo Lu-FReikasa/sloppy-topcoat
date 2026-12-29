@@ -4005,15 +4005,6 @@
     "name": "Name",
     "base": "Beginnt mit dem Stylesheet von",
     "baseNone": "keinem",
-    "layout": "Anordnung der Anwendungen",
-    "layouts": {
-      "tile": "Kacheln (eines groß, die anderen drumherum)",
-      "columns": "Spalten",
-      "rows": "Zeilen",
-      "focus": "Eines groß, der Rest an der Seite",
-      "cascade": "Überlappend, das vordere oben",
-      "nest": "Verschachtelt, mit Zoom (Ebenen von Gruppen)"
-    },
     "barPosition": "Taskleiste",
     "positions": {
       "bottom": "unten",
@@ -4511,8 +4502,6 @@
       "effectNone": "Nur abgedunkelt (schont die Grafikkarte)",
       "lookHint": "Ein neuer Hintergrund baut das Overlay sofort neu auf. Jeder Bildschirm hat sein eigenes Overlay; ⇄ im Fenstertitel schickt ein Fenster auf den nächsten Bildschirm.",
       "meter": "Strg+Umschalt+F zeigt den Bildmesser (Bilder pro Sekunde, Grafikkarte).",
-      "tileNew": "Fenster kacheln",
-      "tileHint": "Jedes Fenster bekommt seinen Teil des Bildschirms, neue auch; aus, schweben die Fenster dort, wo sie waren.",
       "clipperKey": "Taste für den Assistenten am Fenster"
     }
   },
@@ -4593,7 +4582,6 @@
       "chatlist": "Liste der Unterhaltungen",
       "client-keys": "Tasten",
       "client-look": "Hintergrund und Bildschirme",
-      "client-tile": "Fenster kacheln",
       "assistant-name": "Name des Assistenten",
       "assistant-address": "Anrede",
       "assistant-quality": "Qualität neuer Chats",
@@ -4610,7 +4598,8 @@
       "memory-notes": "Notizen über dich",
       "household": "Haushalt",
       "shell": "Oberfläche im Browser",
-      "assistant-voice": "Stimme"
+      "assistant-voice": "Stimme",
+      "window-mode": "Fenster anordnen"
     },
     "languageHint": "Gilt für dich auf jedem Gerät.",
     "core": "Was die KI vorab bekommt",
@@ -4822,7 +4811,6 @@
     "shape": "Basis, Anordnung, Taskleiste",
     "base": "Basis",
     "baseNone": "keine",
-    "layout": "Anordnung",
     "bar": "Taskleiste",
     "findings": "Befunde des Hubs",
     "css": "Stylesheet",
@@ -5830,5 +5818,14 @@
     "listen": "Probe hören",
     "speaking": "Spricht …",
     "sample": "Hallo, so klinge ich. Das Backup läuft, und auf dem Server sind noch zwei Terabyte frei."
+  },
+  "windowMode": {
+    "title": "Fenster anordnen",
+    "free": "Frei",
+    "tiles": "Kacheln",
+    "nest": "Verschachtelt",
+    "single": "Einzeln",
+    "hint": "Gilt für dieses Gerät, mit jedem Theme. Jede Anordnung merkt sich die Plätze ihrer Fenster.",
+    "navHint": "Gilt für den Fenster-Desktop. Dieser Browser zeigt die klassische Navigation."
   }
 }

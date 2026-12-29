@@ -267,6 +267,15 @@
       },
       "controls": [
         {
+          "key": "windowMode.free",
+          "label": {
+            "en": "Free",
+            "de": "Frei"
+          },
+          "en": "Arrange windows: how the desktop's windows stand. Free (in the overlay only), as tiles, nested with levels to zoom into, or one at a time. It holds for this device, with every theme.",
+          "de": "Fenster anordnen: wie die Fenster des Desktops stehen. Frei (nur im Overlay), als Kacheln, verschachtelt mit Ebenen zum Hineinzoomen oder einzeln. Gilt für dieses Gerät, mit jedem Theme."
+        },
+        {
           "key": "themes.builtin",
           "label": {
             "en": "built in",
@@ -318,15 +327,6 @@
           },
           "en": "What lies behind the overlay is blurred or only darkened. Darkened is lighter on the graphics card. The overlay is rebuilt at once.",
           "de": "Was hinter dem Overlay liegt, wird weichgezeichnet oder nur abgedunkelt. Abgedunkelt schont die Grafikkarte. Das Overlay baut sich sofort neu auf."
-        },
-        {
-          "key": "client.settings.tileNew",
-          "label": {
-            "en": "Tile windows",
-            "de": "Fenster kacheln"
-          },
-          "en": "On: all windows on a screen share its space, new ones too. Off: each one floats, first where its tile was.",
-          "de": "An: Alle Fenster eines Bildschirms teilen sich seinen Platz, neue auch. Aus: Jedes schwebt für sich, zuerst dort, wo seine Kachel war."
         }
       ]
     },
@@ -3011,15 +3011,6 @@
           },
           "en": "For admins: whose look the theme builds on. Your own style sheet comes on top of it. With \"none\" you start without any.",
           "de": "Für Admins: auf welchem Aussehen das Theme aufbaut. Dein eigenes Stylesheet kommt obendrauf. Mit „keinem“ beginnst du ohne."
-        },
-        {
-          "key": "themes.layout",
-          "label": {
-            "en": "Arrangement of the applications",
-            "de": "Anordnung der Anwendungen"
-          },
-          "en": "For admins: how applications share the screen in the browser. In the overlay each keeps its place; only \"Nested\" counts there. Copies of \"Terminal Single\" and \"Dashboard\" ignore it in the browser.",
-          "de": "Für Admins: wie sich offene Anwendungen im Browser den Bildschirm teilen. Im Overlay behält jede ihren Platz; nur „Verschachtelt“ gilt dort. Kopien von „Terminal Single“ und „Dashboard“ beachten es im Browser nicht."
         },
         {
           "key": "themes.barPosition",

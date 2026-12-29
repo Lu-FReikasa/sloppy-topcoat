@@ -14,7 +14,8 @@
 //   npm run build && npm run overlay-layout   (needs `playwright` or `playwright-core` and a Chromium)
 //
 // SCREENS=1920x1080@1,2560x1440@1.5 picks the screens, LANGS=de, LOOKS=terminal limit the run
-// (LOOKS=terminal-single checks the single engine).
+// (LOOKS=terminal-single checks the single engine). MODE=free|tiles|nest|single sets the person's
+// window arrangement (D152); left out, each look brings what it had before the choice existed.
 // SHOTS=<dir> keeps two screenshots of each step: `*.png` as the page draws itself (see-through)
 // and `*-desk.png` over a busy desktop with the client's dark tint, as a person sees it.
 // CHANNEL=msedge (or chrome) uses an installed browser instead of Playwright's own Chromium;
@@ -183,13 +184,14 @@ try {
             deviceScaleFactor: dpr,
             locale: lang,
           });
-          await ctx.addInitScript((client) => {
+          await ctx.addInitScript(([client, mode]) => {
+            if (mode) localStorage.setItem("topcoat.windows.mode", mode);
             localStorage.setItem("topcoat.devToken", "t");
             localStorage.setItem("topcoat.shell", "windows");
             window.topcoatClient = Object.assign(window.topcoatClient || {}, {
               config: client,
             });
-          }, CLIENT);
+          }, [CLIENT, process.env.MODE ?? ""]);
           const page = await ctx.newPage();
           watchCsp(page, (m) => problems.push(`content security policy: ${m}`));
           const errors = [];
@@ -302,7 +304,7 @@ try {
             );
           // the single engine (Terminal Single, #40) shows the program in front alone
           const expected =
-            scene.desk.maximised || look === "terminal-single"
+            scene.desk.maximised || look === "terminal-single" || process.env.MODE === "single"
               ? 1
               : scene.desk.open.length;
           if (m.programs < expected)

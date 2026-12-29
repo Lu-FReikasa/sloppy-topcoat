@@ -152,39 +152,3 @@ export function saveTiles(tiles: Tiles): void {
     /* no storage: the tiles last as long as the page */
   }
 }
-
-const NEW_KEY = "topcoat.overlay.tileNew";
-const TILE_EVENT = "topcoat:tile-mode";
-
-/** Are the overlay's windows tiled? (the person's switch in the client's settings, per machine;
- *  the key kept its old name, from when it only covered new windows) */
-export function tileNew(): boolean {
-  try {
-    return window.localStorage.getItem(NEW_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-export function setTileNew(on: boolean): void {
-  try {
-    window.localStorage.setItem(NEW_KEY, on ? "1" : "0");
-  } catch {
-    /* no storage */
-  }
-  window.dispatchEvent(new Event(TILE_EVENT));
-}
-
-/** Calls `fn` when the switch changes: in this page, or in another screen's page (storage event). */
-export function onTileNew(fn: (on: boolean) => void): () => void {
-  const here = () => fn(tileNew());
-  const there = (e: StorageEvent) => {
-    if (e.key === NEW_KEY) fn(tileNew());
-  };
-  window.addEventListener(TILE_EVENT, here);
-  window.addEventListener("storage", there);
-  return () => {
-    window.removeEventListener(TILE_EVENT, here);
-    window.removeEventListener("storage", there);
-  };
-}

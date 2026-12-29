@@ -5,6 +5,7 @@
 // base and its own colour variables). Settings › Appearance picks a theme with it; Settings ›
 // Themes puts its actions under each card.
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useStoredWindowMode, type WindowMode } from "./windowMode";
 import { useTranslation } from "react-i18next";
 import { boardGrid } from "./dashboardGrid";
 import { cssPlain, cssProblems, isBuiltin, layoutRects, regionNames, themeEngine, type ThemeManifest } from "./theme";
@@ -54,13 +55,13 @@ export function sketchColours(theme: ThemeManifest): Record<string, string> {
 }
 
 /** Where the sketch's windows stand on the stage (0..1), and which of them is the one in front: the
- *  desktop's three windows as its layout places them; the single engine's one program over the whole
- *  stage; the dashboard's regions as its grid places them (in equal cells: column and row sizes are
+ *  desktop's three windows as the person's arrangement places them (D152); one at a time, one program
+ *  over the whole stage; the dashboard's regions as its grid places them (in equal cells: column and row sizes are
  *  left out, a `16rem` would not fit a picture this small), stacked when the grid is refused, as the
  *  engine stacks them. */
-export function sketchRects(theme: ThemeManifest): { rects: Rect[]; front: number | null } {
+export function sketchRects(theme: ThemeManifest, mode: WindowMode = "tiles"): { rects: Rect[]; front: number | null } {
   const engine = themeEngine(theme);
-  if (engine === "single") return { rects: [{ x: 0, y: 0, w: 1, h: 1 }], front: 0 };
+  if (mode === "single" && engine !== "dashboard") return { rects: [{ x: 0, y: 0, w: 1, h: 1 }], front: 0 };
   if (engine === "dashboard") {
     const names = regionNames(theme);
     if (names.length === 0) return { rects: [{ x: 0, y: 0, w: 1, h: 1 }], front: null };
@@ -79,8 +80,7 @@ export function sketchRects(theme: ThemeManifest): { rects: Rect[]; front: numbe
     });
     return { rects, front: null };
   }
-  const kind = theme.layout.kind === "nest" ? "tile" : theme.layout.kind;
-  return { rects: layoutRects(kind, SKETCH_WINDOWS), front: SKETCH_WINDOWS - 1 };
+  return { rects: layoutRects(mode === "free" ? "cascade" : "tile", SKETCH_WINDOWS), front: SKETCH_WINDOWS - 1 };
 }
 
 /** A small drawing of a theme from its data: the stage, its windows (or panes) as its engine and
@@ -93,7 +93,8 @@ const GAP_Y = 2;
 
 function ThemeSketch({ theme }: { theme: ThemeManifest }) {
   const c = sketchColours(theme);
-  const { rects, front } = sketchRects(theme);
+  const mode = useStoredWindowMode();
+  const { rects, front } = sketchRects(theme, mode ?? undefined);
   const bar = theme.bar.position;
   const side = bar === "left" || bar === "right";
   const across = bar === "top" || bar === "bottom";

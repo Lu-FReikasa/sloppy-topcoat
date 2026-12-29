@@ -201,6 +201,7 @@ The programs (Chat, Research, Development, Administration, Projects), their righ
 | [D147](decisions/D147.md) | Tool groups are loaded on request: a profile line per group in `tools.load` instead of every definition | Decided 2026-12-19 |
 | [D150](decisions/D150.md) | One click allows the sheet changes a person asks for in their own message (typed or spoken, also as a follow-up or handed to Sheets), for 30 days, revocable; diff and undo in the chat | Decided 2026-12-22 |
 | [D151](decisions/D151.md) | Seven areas in the navigation, one entry per view; `proto/ui/moved.json` lands old names | Decided 2026-12-22; chat parts open |
+| [D152](decisions/D152.md) | How windows are arranged (free, tiles, nested, one at a time) is the person's choice per device; a theme decides the look only | Decided 2026-12-29; theme families open |
 | [D153](decisions/D153.md) | "Running now": one line in words per piece of work of the machines, none left out; one source for the view, the Overview and the counter | Decided 2026-12-22 |
 | [D105](decisions/D105.md) | Applications as plug-ins: data in the hub, code only as a node of its own | Current |
 | [D59](decisions/D59.md) | Flows | Removed |

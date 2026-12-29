@@ -196,15 +196,6 @@
           "de": "Auf welchem Aussehen das Theme aufbaut; alles Eigene kommt obendrauf. Mit „keine“ beginnt es ohne."
         },
         {
-          "key": "themeWorkshop.layout",
-          "label": {
-            "en": "Layout",
-            "de": "Anordnung"
-          },
-          "en": "How open applications share the screen in the browser. In the overlay each keeps the place you gave it; only \"Nested\" counts there too.",
-          "de": "Wie sich offene Anwendungen im Browser den Bildschirm teilen. Im Overlay behält jede den Platz, den du ihr gegeben hast; nur „Verschachtelt“ gilt auch dort."
-        },
-        {
           "key": "themeWorkshop.bar",
           "label": {
             "en": "Taskbar",

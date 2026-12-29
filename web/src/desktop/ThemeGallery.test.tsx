@@ -57,8 +57,8 @@ describe("the gallery of themes (#42)", () => {
 });
 
 describe("the sketch follows the theme's engine", () => {
-  it("draws one program over the stage for the single engine", () => {
-    expect(sketchRects({ ...WALL, engine: "single" })).toEqual({ rects: [{ x: 0, y: 0, w: 1, h: 1 }], front: 0 });
+  it("draws one program over the stage when the person has one at a time", () => {
+    expect(sketchRects(WALL, "single")).toEqual({ rects: [{ x: 0, y: 0, w: 1, h: 1 }], front: 0 });
   });
 
   it("draws the dashboard's regions where its grid puts them, and stacks them when the grid is refused", () => {

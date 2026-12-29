@@ -8,8 +8,9 @@ import { SETTINGS, settingLabel, settingOffered, settingProps } from "../setting
 import { clientConfig } from "./client";
 import type { PaletteEntry } from "./CommandPalette";
 import { navViews, programTitle, viewTitle } from "./programs";
-import { openProgram, setView, type DesktopState } from "./state";
+import { openProgram, overlayOf, setView, type DesktopState } from "./state";
 import { allThemes } from "./theme";
+import { setWindowMode, WINDOW_MODES } from "./windowMode";
 
 export interface PaletteDeps {
   programs: Workspace[];
@@ -46,6 +47,7 @@ export function usePaletteEntries({
   const { t } = useTranslation();
   return useMemo<PaletteEntry[]>(() => {
     const out: PaletteEntry[] = [];
+    const inOverlay = overlayOf(window.location.search);
     for (const p of programs) {
       const title = programTitle(p, t);
       out.push({
@@ -106,6 +108,14 @@ export function usePaletteEntries({
         run: () => callTalk(front),
       });
     }
+    for (const m of WINDOW_MODES.filter((x) => x !== "free" || inOverlay))
+      out.push({
+        id: `w-${m}`,
+        label: t(`windowMode.${m}`),
+        hint: t("windowMode.title"),
+        words: "fenster anordnen window arrange",
+        run: () => setWindowMode(m),
+      });
     if (nestKeys) {
       const words = "nest zoom ebene level gruppe group";
       for (const [id, go] of [["zoomIn", "in"], ["zoomOut", "out"], ["overview", "all"]] as const)
