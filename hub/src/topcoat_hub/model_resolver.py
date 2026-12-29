@@ -341,6 +341,8 @@ class ModelResolver:
             )
             if best is not None:
                 out.append((node, best.name))
+        if entries and job_context().user_id is not None:
+            out, views = await self._for_person(out, role)
         if role == "answer" and self.gateway.choice_mode == "neu" and len(out) > 1:
             # the switch (choice.py): the profile of the answer prefers the best rated model that is
             # loaded; the others stay behind it in the old order
@@ -360,6 +362,32 @@ class ModelResolver:
                 choice_rules.profile_for("chat"),
             )
         return out, where
+
+    async def _for_person(
+        self, chain: list[tuple[str, str]], role: str
+    ) -> tuple[list[tuple[str, str]], dict[str, Any]]:
+        """``chain`` without the nodes the person may not use (D157). A guest's own nodes the row
+        does not name stand at its end, so work goes on there when no shared node takes it."""
+        person = job_context().user_id
+        views = {v.name: v for v in await self.gateway.node_views()}
+        out = [(node, model) for node, model in chain if node in views]
+        listed = {node for node, _ in out}
+        wanted = list(dict.fromkeys(model for _, model in chain))
+        for name, view in views.items():
+            if view.owner_id != person or person in view.admins or name in listed:
+                continue
+            have = [m for m in wanted if m in view.models]
+            if not have:
+                best = best_model(
+                    [
+                        ModelFacts(m, view.sizes_mb.get(m), view.speeds.get(m), loaded)
+                        for m, loaded in view.models.items()
+                    ],
+                    role,
+                )
+                have = [best.name] if best else []
+            out += [(name, m) for m in have]
+        return out, views
 
     async def sleeping_for(
         self, role: str, application: str | None, picked: str | None = None

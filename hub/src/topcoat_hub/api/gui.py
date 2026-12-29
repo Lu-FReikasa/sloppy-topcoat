@@ -11,7 +11,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from topcoat_hub import __version__, clock, folder_releases, node_rename, stack_parts
@@ -20,6 +20,7 @@ from topcoat_hub.api.gui_answers import (
     ActionResult,
     Activity,
     ConfigChange,
+    NodeAccess,
     NodeBenchmark,
     NodeConfig,
     NodeDetail,
@@ -36,7 +37,14 @@ from topcoat_hub.config import Settings
 from topcoat_hub.db import get_db
 from topcoat_hub.gateway import split_model
 from topcoat_hub.live import ActionTimeout, EventBus, NodeOffline, NodeReadOnly
-from topcoat_hub.models import Node, NodeInventory, ToolCall, User
+from topcoat_hub.models import (
+    PSEUDO_USER_IDS,
+    Node,
+    NodeInventory,
+    NodeShare,
+    ToolCall,
+    User,
+)
 from topcoat_hub.protocol import DEFAULT_RESIDENT_PRIORITY, ProtocolError
 from topcoat_hub.service import NodeService
 from topcoat_hub.services import services
@@ -618,15 +626,91 @@ async def wake_node(
     return {"sent": len(macs), "broadcast": settings.wol_broadcast, "port": settings.wol_port}
 
 
+async def _node_access(db: AsyncSession, node: Node, user: CurrentUser) -> dict[str, Any]:
+    people = (
+        await db.scalars(select(User).where(User.id.notin_(PSEUDO_USER_IDS)).order_by(User.name))
+    ).all()
+    shared = set(
+        (await db.scalars(select(NodeShare.user_id).where(NodeShare.node_id == node.id))).all()
+    )
+    owner = next((p for p in people if p.id == node.owner_id), None)
+    house = owner is None or owner.role == "admin"
+    return {
+        "owner_id": str(owner.id) if owner else None,
+        "owner_name": owner.name if owner else None,
+        "can_change": node.owner_id == user.uuid or (user.is_admin and house),
+        "users": [
+            {"id": str(p.id), "name": p.name, "shared": p.id in shared}
+            for p in people
+            if p.id != node.owner_id
+        ],
+    }
+
+
+@router.get("/nodes/{node_id}/access", response_model=NodeAccess)
+async def get_node_access(
+    node_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    user: CurrentUser = Depends(require_admin),
+) -> dict[str, Any]:
+    """Whose node this is and who else may use its models (D157)."""
+    node = await db.get(Node, node_id)
+    if node is None:
+        raise HTTPException(404, {"code": "not_found", "message": "unknown node"})
+    return await _node_access(db, node, user)
+
+
+class NodeAccessChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    owner_id: uuid.UUID | None = None  # None = unchanged
+    shared: list[uuid.UUID] = Field(max_length=100)
+
+
+@router.put("/nodes/{node_id}/access", response_model=NodeAccess)
+async def put_node_access(
+    node_id: uuid.UUID,
+    body: NodeAccessChange,
+    db: AsyncSession = Depends(get_db),
+    user: CurrentUser = Depends(require_admin),
+) -> dict[str, Any]:
+    """Share a node, or hand it to another person. Only for a node of one's own (an admin: also
+    of another admin or of nobody): an admin cannot open another person's machine to anyone, and
+    after handing a node over cannot take it back."""
+    node = await db.get(Node, node_id, with_for_update=True)
+    if node is None:
+        raise HTTPException(404, {"code": "not_found", "message": "unknown node"})
+    if not (await _node_access(db, node, user))["can_change"]:
+        raise HTTPException(
+            403, {"code": "forbidden", "message": "only the node's owner changes who may use it"}
+        )
+    owner = body.owner_id or node.owner_id
+    wanted = set(body.shared) - {owner}
+    named = wanted | ({owner} if owner else set())
+    known = set((await db.scalars(select(User.id).where(User.id.in_(named)))).all())
+    if named - known or named & set(PSEUDO_USER_IDS):
+        raise HTTPException(422, {"code": "invalid", "message": "unknown user"})
+    node.owner_id = owner
+    await db.execute(delete(NodeShare).where(NodeShare.node_id == node.id))
+    db.add_all(NodeShare(node_id=node.id, user_id=u) for u in wanted)
+    await db.commit()
+    return await _node_access(db, node, user)
+
+
 @router.post("/pairing-codes", status_code=201)
 async def new_pairing_code(
     request: Request,
+    owner: uuid.UUID | None = Query(None, description="whose node it will be; default: mine"),
     db: AsyncSession = Depends(get_db),
     user: CurrentUser = Depends(require_admin),
 ) -> dict[str, str | None]:
     state = services(request)
+    if owner is not None and (owner in PSEUDO_USER_IDS or await db.get(User, owner) is None):
+        raise HTTPException(422, {"code": "invalid", "message": "unknown user"})
     code: dict[str, str | None] = dict(
-        await create_pairing_code(db, user.id, state.settings.pairing_code_ttl_seconds)
+        await create_pairing_code(
+            db, str(owner) if owner else user.id, state.settings.pairing_code_ttl_seconds
+        )
     )
     # What the GUI needs to print the pair command: the URL nodes should use (None: the
     # address the GUI was opened with) and the CA fingerprint to pin (None: system trust, also

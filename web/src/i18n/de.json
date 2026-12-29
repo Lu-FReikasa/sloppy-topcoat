@@ -281,7 +281,21 @@
     "wake_timeout": "Der Node wurde geweckt, ist aber nicht rechtzeitig online gekommen. Ist er im Standby und Wake-on-LAN eingeschaltet?",
     "no_issue_project": "Es gibt noch keine Akte, in der Issues abgelegt werden. Lege unter Akten eine mit dem Titel „Topcoat“ an (oder dem, den die Einstellung issue_project nennt)."
   },
+  "nodeAccess": {
+    "heading": "Zugriff",
+    "owner": "Besitzer: {{name}}",
+    "house": "die Administratoren",
+    "foreign": "Wer diesen Node nutzen darf, ändert nur sein Besitzer.",
+    "shared": "Dürfen seine Modelle mitnutzen",
+    "handOver": "Übergeben an",
+    "keep": "Besitzer behalten",
+    "save": "Speichern",
+    "saved": "Gespeichert.",
+    "confirmOwner": "Diesen Node an {{name}} übergeben? Du kannst ihn nicht zurücknehmen."
+  },
   "pairing": {
+    "owner": "Wessen Node",
+    "ownerMe": "Meiner",
     "heading": "Node hinzufügen",
     "intro": "Lade auf dem neuen Rechner die Node-Datei für sein Betriebssystem herunter (GitHub → Actions → neuester grüner CI-Lauf auf main → Artifacts „topcoat-node-test-…“) und führe im Download-Ordner einen dieser Befehle aus.",
     "code": "Kopplungscode",

@@ -39,6 +39,7 @@ from topcoat_hub.background import current
 from topcoat_hub.config import Settings
 from topcoat_hub.core_review import CoreReview
 from topcoat_hub.gateway import Gateway, GatewayError, background_work
+from topcoat_hub.job_log import for_person
 from topcoat_hub.memory import MemoryService
 from topcoat_hub.memory_check import CrossCheck
 from topcoat_hub.memory_clarify import question_context
@@ -236,6 +237,7 @@ class MemoryCare:
     # --- one run ------------------------------------------------------------------------------
 
     @background_work
+    @for_person
     async def run(
         self, user_id: uuid.UUID, trigger: str, only_with_work: bool = False
     ) -> uuid.UUID | None:
