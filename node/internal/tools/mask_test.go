@@ -230,6 +230,17 @@ func TestMaskReadsALongLineInOneGo(t *testing.T) {
 	}
 }
 
+func TestMaskReadsLongValuesInOneGo(t *testing.T) {
+	start := time.Now()
+	for _, part := range []string{`token="a" + `, `token=(`, `token: {"a":`, `"token"] = `, `user, token = "a", `, `token=\"`, "token='", "x::", `\`} {
+		Mask(strings.Repeat(part, 1<<17/len(part)))
+	}
+	Mask("token=" + strings.Repeat(`\`, 1<<19))
+	if d := time.Since(start); d > time.Minute {
+		t.Fatalf("took %s", d)
+	}
+}
+
 func TestMaskSourceKeepsCodeAndHidesLiterals(t *testing.T) {
 	for _, code := range []string{
 		`    def for_repo(cls, settings: Settings, token: str, repo: str) -> "GitHubReader":`,
@@ -373,10 +384,108 @@ func TestMaskSourceKeepsTheBracketsOfTheCode(t *testing.T) {
 
 func TestMaskSourceReadsALongLineInOneGo(t *testing.T) {
 	start := time.Now()
-	for _, part := range []string{`token="a",`, `f(token=`, `"token",`, `token: basic 'a `, "token=`", `,/[a`, `token=((`, "${`"} {
+	for _, part := range []string{`token="a",`, `f(token=`, `"token",`, `["token"] = `, `user, token = "a", `, `token: basic 'a `, "token=`", `,/[a`, `token=((`, "${`"} {
 		MaskSource("a.js", strings.Repeat(part, 1<<15/len(part)))
 	}
 	if d := time.Since(start); d > 20*time.Second {
 		t.Fatalf("took %s", d)
+	}
+}
+
+func TestMaskReadsAValueToItsEnd(t *testing.T) {
+	// § stands for the secret in the text, and for the mask in the result
+	for _, c := range []struct{ in, want string }{
+		{`f(password: str = "§")`, `f(password: § = "§")`},
+		{`const password string = "§"`, ""},
+		{`x["password"] = "§"`, ""},
+		{`os.environ['PASSWORD'] = '§'`, ""},
+		{`auth = password: "§"`, `auth = §`},
+		{`x; auth = password: "§"`, `x; auth = § "§"`},
+		{`password += "§"`, ""},
+		{`password ??= "§"`, ""},
+		{`password != "§"`, ""},
+		{`password: "a" + "§"`, `password: "§" + "§"`},
+		{`user, password = "a", "§"; b = "c"`, `user, password = "§", "§"; b = "c"`},
+		{`password, user = "§", "a"`, ""},
+		{`(user, password) = ("a", "§")`, ""},
+		{"password:\n  '§'\nuser: 'a'", ""},
+		{"x: password:\n\n  # c\n  '§'\nuser = 'a'", ""},
+		{"{\\\"password\\\":\\\"§\\\",\\\"user\\\":\\\"a b\\\"}", "{\\\"password\\\":§\\\",\\\"user\\\":\\\"a b\\\"}"},
+		{`password := "§" + "§"`, `password := §`},
+		{"password=x\r\nb", "password=«masked:password»\r\nb"},
+		{`password = "a""§"`, `password = "§""§"`},
+		{`password = """§"""`, ""},
+		{`password = b"§"`, `password = «masked:password»"§"`},
+		{`password = new String("§")`, `password = §`},
+		{"password = 'a' \\\n  '§'\nuser = 'a'", "password = '§' \\\n  '§'\nuser = 'a'"},
+	} {
+		want := c.want
+		if want == "" {
+			want = c.in
+		}
+		want = strings.ReplaceAll(want, "§", "«masked:secret_key»")
+		if got, _ := Mask(strings.ReplaceAll(c.in, "§", "correct horse9")); got != want {
+			t.Errorf("%q, want %q", got, want)
+		}
+	}
+	for _, c := range []struct{ in, gone, keep string }{
+		{`Foo(password=SecretStr("§"), name="jane")`, "§", `name="jane"`},
+		{`x password=os.getenv("A", "§") user="jane"`, "§", `user="jane"`},
+		{"password = (\n  '§'\n  '§'\n)\nuser = 'jane'", "§", "user = 'jane'"},
+		{"password = SecretStr(\r\n  '§',\r\n)\r\nuser = 'jane'", "§", "user = 'jane'"},
+		{`password=a user="jane"`, "=a", `user="jane"`},
+		{`msg="password=a" user="jane"`, "=a", `user="jane"`},
+		{`invalid token user="jane"`, "«", `user="jane"`},
+		{"PASSWORD:\nNAME: 'jane'", "«", "NAME: 'jane'"},
+		{"auth:\n  'user': 'jane'", "«", "'user': 'jane'"},
+		{"class Token:\n    'jane'", "«", "'jane'"},
+		{"token = (\n  'jane',\n  'joe',\n)", "'joe',\n)«", "'jane'"},
+		{`token, err := load("jane")`, "«", `load("jane")`},
+		{"see `password: a`, or \"jane\"", ": a", `or "jane"`},
+	} {
+		got, _ := Mask(strings.ReplaceAll(c.in, "§", "correct horse9"))
+		if strings.Contains(got, strings.ReplaceAll(c.gone, "§", "horse9")) || !strings.Contains(got, c.keep) {
+			t.Errorf("%q -> %q", c.in, got)
+		}
+	}
+}
+
+func TestMaskSourceReadsAValueToItsEnd(t *testing.T) {
+	for _, c := range []struct{ path, in, want string }{
+		{"a.py", `x["password"] = "§"`, ""},
+		{"a.go", `m["password"] = "§"`, ""},
+		{"a.py", `password += "§"`, ""},
+		{"a.ts", `password ??= "§";`, ""},
+		{"a.ts", `password ||= "§";`, ""},
+		{"a.py", `password, user = "§", "a"`, ""},
+		{"a.go", `user, password := "a", "§"`, `user, password := "§", "§"`},
+		{"a.rs", `let (user, password) = ("a", "§");`, ""},
+		{"a.py", "password = (\n    '§'\n    'b'\n)\nx = 'c'", "password = (\n    '§'\n    '§'\n)\nx = 'c'"},
+		{"a.py", "password = \\\n    '§'\nx = 'c'", ""},
+		{"a.py", "password = x or \\\n    '§'\nx = 'c'", ""},
+		{"a.py", "password = '§\r\nx = 'c'", ""},
+		{"a.py", `ok = password == "a" or "§"`, `ok = password == "§" or "§"`},
+		{"a.go", `var user, password string = "a", "§"`, `var user, password string = "§", "§"`},
+		{"a.ts", "const password =\r\n  '§';\r\nx = 'c'", ""},
+		{"a.ts", "  password:\n    '§',\n  x: 'c'", ""},
+		{"a.py", "password = os.getenv(\n    'A',\n    '§',\n)\nx = 'c'", "password = os.getenv(\n    '§',\n    '§',\n)\nx = 'c'"},
+	} {
+		want := c.want
+		if want == "" {
+			want = c.in
+		}
+		want = strings.ReplaceAll(want, "§", "«masked:secret_key»")
+		if got, _ := MaskSource(c.path, strings.ReplaceAll(c.in, "§", "correct horse9")); got != want {
+			t.Errorf("%s: %q, want %q", c.path, got, want)
+		}
+	}
+	for path, code := range map[string]string{
+		"a.py":  "token, name = load('a')\ncounts[token] = 'a'\nif token != other and x == 'a':\n    'b'\nNAMES_TOKEN = (\n    'a',\n    'b',\n)\nif token:\n    'c'\nr.auth == 'Bearer ' + token",
+		"a.go":  "token, err := load(\"a\")\nf(user, token)\ncase Token:\n\t\"a\"",
+		"a.tsx": "const { token, user } = useAuth('a');\nconst tokenField = (\n  <>\n    <p id='a' />\n  </>\n);",
+	} {
+		if got, n := MaskSource(path, code); got != code || n != 0 {
+			t.Errorf("code changed: %q", got)
+		}
 	}
 }

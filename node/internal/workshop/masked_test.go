@@ -217,3 +217,43 @@ func TestSearchCutsAVeryLongLineBetweenWords(t *testing.T) {
 		t.Fatalf("%q (%d)", text, n)
 	}
 }
+
+func TestDiffShowsALineAsTheFileDoes(t *testing.T) {
+	eachLineEnd(t, func(t *testing.T, eol string) {
+		f := newFixture(t, nil)
+		file := func(value, last string) string {
+			lines := []string{"def f(token: str):", "    return token", "", "password = str("}
+			for range 6 {
+				lines = append(lines, "    'part'")
+			}
+			return strings.Join(append(lines, "    '"+value+"'", ")", "x = '"+last+"'"), eol) + eol
+		}
+		write(t, f.src, "app/part.py", file("horse one", "a"))
+		run(t, f.src, "-c", "core.autocrlf=false", "add", "-A")
+		run(t, f.src, "commit", "-q", "-m", "part")
+		f.must(t, "repo.sync", repoIn{"repo": "demo"})
+		dir, _ := f.w.clone("demo")
+		before := shownFile(t, f, "app/part.py")
+		write(t, dir, "app/part.py", file("horse two", "b"))
+		write(t, dir, "app/new.go", "package app\n\nfunc g(token string) string { return token }\n")
+		after := shownFile(t, f, "app/part.py")
+
+		got := f.must(t, "repo.diff", repoIn{"repo": "demo"})
+		diff := got["diff"].(string)
+		for _, want := range []string{"-" + before[10], "+" + after[10], "-" + before[12], "+" + after[12], "+func g(token string) string { return token }"} {
+			if !strings.Contains(diff, "\n"+want+"\n") {
+				t.Errorf("%q is not in\n%s", want, diff)
+			}
+		}
+		if strings.Contains(diff, "horse") || strings.Contains(strings.Join(before, ""), "horse") {
+			t.Errorf("not masked:\n%s", diff)
+		}
+		found := f.must(t, "repo.search", repoIn{"repo": "demo", "query": "horse"})["text"].(string)
+		if !strings.HasSuffix(strings.TrimSuffix(found, "\r"), strings.TrimSuffix(after[10], "\r")) {
+			t.Errorf("search shows %q, the file %q", found, after[10])
+		}
+		if got["masked"].(float64) != 5 { // three lines around the change, one before and one after it
+			t.Errorf("masked %v:\n%s", got["masked"], diff)
+		}
+	})
+}
