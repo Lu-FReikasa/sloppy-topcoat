@@ -242,15 +242,10 @@ func (w *Workshop) viewRun(r *testRun) map[string]any {
 	if r.state != runRunning {
 		end = r.finished
 	}
-	tail := r.tail
-	if len(tail) > testOutputBytes {
-		tail = "[… earlier output left out]\n" + tail[len(tail)-testOutputBytes:]
-	}
-	tail, _ = tools.Mask(tail)
 	m := map[string]any{
 		"repo": r.repo, "job_id": r.id, "template": r.template, "state": r.state,
 		"running": r.state == runRunning, "elapsed_ms": end.Sub(r.started).Milliseconds(),
-		"log": tail, "idle_limit_seconds": int(r.idleLimit / time.Second), "hard_limit_seconds": int(r.capLimit / time.Second),
+		"log": maskedTail(r.tail), "idle_limit_seconds": int(r.idleLimit / time.Second), "hard_limit_seconds": int(r.capLimit / time.Second),
 	}
 	if r.state == runRunning {
 		m["quiet_for_ms"] = now.Sub(r.lastChange).Milliseconds()

@@ -3,6 +3,7 @@ package workshop
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"regexp"
 	"slices"
 	"strconv"
@@ -55,10 +56,11 @@ func (w *Workshop) browserOp(ctx context.Context, op string, args any) (any, err
 		return nil, err
 	}
 	// a secret-looking value in the page's text never leaves the node
-	if masked, n := tools.Mask(string(out)); n > 0 && json.Valid([]byte(masked)) {
-		out = json.RawMessage(masked)
+	masked, _, err := tools.MaskJSON(out)
+	if err != nil {
+		return nil, fmt.Errorf("the browser's answer cannot be read: %w", err)
 	}
-	return out, nil
+	return masked, nil
 }
 
 func inRange(name string, v, lo, hi int) error {
