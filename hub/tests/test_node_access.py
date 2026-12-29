@@ -18,7 +18,7 @@ def _chat(client: TestClient, headers: dict[str, str], model: str = "small"):
 
 
 def _guest(clean_db: str) -> tuple[str, dict[str, str]]:
-    user_id, headers = make_user(clean_db, "guest")
+    user_id, headers = make_user(clean_db, "guest", nodes=False)
     return str(user_id), headers
 
 
