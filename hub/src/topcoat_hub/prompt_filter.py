@@ -26,7 +26,7 @@ from urllib.parse import quote, quote_plus
 
 from sqlalchemy.engine import make_url
 
-from topcoat_hub import memory_filter
+from topcoat_hub import memory_filter, secret_layouts
 
 log = logging.getLogger(__name__)
 
@@ -362,6 +362,26 @@ def _is_beside(m: re.Match[str]) -> bool:
     )
 
 
+def _in_layout(value: str, kind: int) -> bool:
+    """The memory filter's test, but code, a path or an address is no value."""
+    bare = value.strip(".:!?* ")
+    if not memory_filter._in_layout(value, kind) or bare.startswith(("$", "«", _KEPT)):
+        return False
+    if kind in (secret_layouts.COMMAND, secret_layouts.DIGITS):
+        return True
+    return any(map(_mixed, bare.split())) and not (
+        _CODE.fullmatch(bare)
+        or _PATH.fullmatch(bare)
+        or "=" in bare.rstrip("=")
+        or bare.startswith(("/", "http://", "https://"))
+    )
+
+
+def _is_number(name: str, value: str) -> bool:
+    """A PIN or a token of digits only."""
+    return value.isdigit() and bool(secret_layouts.values(f"{name}: {value}", _in_layout))
+
+
 def _without_keys(text: str) -> str:
     """Private keys, API keys and tokens, whatever stands around them."""
     plain, places, left_out = _plain(text)
@@ -416,6 +436,7 @@ _TEXT_ENDS = re.compile(r"(?<![\\\"])(?:\\{0,16}\")+(?=[,}\]:]|$)")
 
 def _by_shape(text: str) -> str:
     apart, pairs = memory_filter._apart(text), memory_filter._pairs(text)
+    layouts = secret_layouts.values(text, _in_layout)
 
     def address(m: re.Match[str]) -> str:
         # a variable, filled in elsewhere
@@ -455,7 +476,7 @@ def _by_shape(text: str) -> str:
     text = memory_filter._PASSWORD_VALUE.sub(said, text)
     text, _ = memory_filter._without_apart(text, apart)
     text, _ = memory_filter._without_pairs(text, pairs)
-    return text
+    return secret_layouts.without(text, layouts, REDACTED)
 
 
 def holds_hidden(tool_input: Any) -> bool:
@@ -519,11 +540,15 @@ def _arguments(text: str, shapes: bool) -> str:
 
     def walk(value: Any, key: str) -> Any:
         if isinstance(value, str):
-            if shapes and key and _is_value(key, value, True):
+            if shapes and key and (_is_value(key, value, True) or _is_number(key, value)):
                 return HIDDEN
             return _masked(value, shapes)
         if isinstance(value, dict):
-            return {_masked(k, shapes): walk(v, k) for k, v in value.items()}
+            named = value.get("name") or value.get("key")  # {"name": "PASSWORD", "value": "X"}
+            named = named if isinstance(named, str) else "value"
+            return {
+                _masked(k, shapes): walk(v, named if k == "value" else k) for k, v in value.items()
+            }
         if isinstance(value, list):
             return [walk(v, key) for v in value]
         return value

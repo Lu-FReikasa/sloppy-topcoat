@@ -1153,3 +1153,13 @@ def test_an_existing_test_does_not_cover_a_change_of_existing_code() -> None:
         assert p is not None, problems
         found = fs.plan_problems(p, code)
         assert any("new test" in x for x in found) is refused, found
+
+
+def test_a_block_that_holds_another_block_s_markers_is_refused() -> None:
+    answer = (
+        "<<<<<<< OLD\nconst a = 1;\n=======\nconst a = 2;\n<<<<<<< OLD\nconst b = 1;\n"
+        "=======\nconst b = 2;\n>>>>>>> NEW\n"
+    )
+    edits, _, problems = fs.parse_blocks(answer, "web/src/a.ts")
+    assert edits == []
+    assert problems and "marker" in problems[0]

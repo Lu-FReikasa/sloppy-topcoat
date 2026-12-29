@@ -14,6 +14,7 @@ from topcoat_hub import (
     __version__,
     agent_contract,
     clock,
+    extensions,
     folder_releases,
     hub_log,
     node_rename,
@@ -761,6 +762,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(research_api.router)
     app.include_router(sheets_api.router)
     app.include_router(sheet_scope_api.router)
+    for ext in extensions.installed():  # D156
+        for router in ext.routers:
+            app.include_router(router)
     app.include_router(wiki_api.router)
     app.include_router(handbook_api.router)
     app.include_router(wiki_api.project_router)

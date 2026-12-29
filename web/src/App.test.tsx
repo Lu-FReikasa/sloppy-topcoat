@@ -75,6 +75,17 @@ describe("App", () => {
     expect(stream?.headers.authorization).toBeUndefined();
   });
 
+  it("asks for the machines only when an admin is signed in", async () => {
+    for (const role of ["user", "admin"]) {
+      const mock = mockFetch(hub({ id: "u1", name: "Ada", role }, { "GET /api/auth/config": { oidc: true } }));
+      vi.stubGlobal("fetch", mock.fetch);
+      const page = render(<App />);
+      await screen.findByRole("button", { name: "Ada" }); // the profile is there
+      expect(mock.calls.some((c) => c.url === "/api/nodes")).toBe(role === "admin");
+      page.unmount();
+    }
+  });
+
   it("names why the sign-in at the issuer failed", async () => {
     window.history.replaceState(null, "", "/?signin_error=no_role#/");
     vi.stubGlobal("fetch", mockFetch({ "GET /api/auth/config": { oidc: true } }).fetch);

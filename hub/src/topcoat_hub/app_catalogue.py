@@ -20,7 +20,11 @@ from topcoat_hub.ui.store import TemplateStore
 TARGETS = tuple((key, applications.names("de")[key]) for key in applications.task_targets())
 # what a task most often needs; a target without one of these says so plainly
 KEY_GROUPS = ("topcoat", "workshop", "wiki", "notes", "project")
-LABELS = {key: label for key, label, _ in tool_groups.GROUPS}
+
+
+def _labels() -> dict[str, str]:
+    return {key: label for key, label, _ in tool_groups.GROUPS}
+
 
 RULES = (
     "Every point of a task must be answerable with what its application can use. A point that "
@@ -37,9 +41,10 @@ def describe(key: str, name: str, scope: dict[str, Any] | None) -> str:
     if scope is None:
         return f"- {key} ({name}): every tool group the person may use, and the internet"
     groups = scope.get("groups")
-    has = list(tool_groups.KEYS) if groups is None else [g for g in groups if g in LABELS]
+    labels = _labels()
+    has = list(tool_groups.KEYS) if groups is None else [g for g in groups if g in labels]
     internet = scope.get("internet") is not False
-    parts = [f"{g} ({LABELS[g]})" for g in has if g != "web"]
+    parts = [f"{g} ({labels[g]})" for g in has if g != "web"]
     if internet:
         parts.append("the internet (web search, public pages)")
     missing = [g for g in KEY_GROUPS if g not in has]
