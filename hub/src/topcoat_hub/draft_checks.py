@@ -51,6 +51,30 @@ def is_test_file(path: str) -> bool:
 SHOWN_LINE = 160  # characters of a broken line said with its syntax error
 
 
+_MARKER = re.compile(r"^(?:<{7}|>{7})(?: |$)|^={7}$")
+_UNDERLINED = (".md", ".rst", ".txt")  # "=======" underlines a heading there
+
+
+def marker_lines(path: str, lines: list[str]) -> list[int]:
+    """The (0-based) lines that are left over from an edit block or a merge conflict."""
+    found = [i for i, line in enumerate(lines) if _MARKER.match(line)]
+    if path.endswith(_UNDERLINED):
+        found = [i for i in found if not lines[i].startswith("=")]
+    return found
+
+
+def _marker_problems(path: str, text: str, before: str | None) -> list[str]:
+    """Live 2026-12-29: markers stayed in a TypeScript file, and only the workshop saw it."""
+    lines = text.splitlines()
+    kept = set((before or "").splitlines())
+    return [
+        f"{path}:{i + 1}: a conflict marker is left in the file ({lines[i][:12]!r}); give each "
+        "edit block its own OLD, ======= and NEW"
+        for i in marker_lines(path, lines)
+        if lines[i] not in kept
+    ]
+
+
 def syntax_problems(path: str, text: str) -> list[str]:
     """A Python file that does not parse; a JSON file that does not parse or has a key twice."""
     if path.endswith(".py"):
@@ -1696,6 +1720,7 @@ def file_problems(
         kept = set(before.splitlines())
         added = [ln for ln in added if ln not in kept]
     found = [
+        *_marker_problems(path, text, before),
         *syntax_problems(path, text),
         *unused_imports(path, text),
         *(source_text_tests(path, text) if new else []),
