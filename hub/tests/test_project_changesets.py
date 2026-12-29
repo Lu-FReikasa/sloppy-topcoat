@@ -31,6 +31,7 @@ from topcoat_hub.project_changesets import (
 )
 from topcoat_hub.project_store import Invalid, NotFound, ProjectStore
 from topcoat_hub.project_tools import ProjectTools
+from topcoat_hub.prompt_filter import HIDDEN
 from topcoat_hub.tools import Caller, ToolError
 
 
@@ -102,6 +103,7 @@ def test_the_operations_are_checked() -> None:
             [{"op": "update_node", "node": str(uuid.uuid4()), "body": "a", "body_append": "b"}],
             "only one of",
         ),
+        ([{"op": "update_node", "node": str(uuid.uuid4()), "body": f"a {HIDDEN}"}], "hidden from"),
         ([{"op": "reminder", "node": str(uuid.uuid4())}], "either at a time"),
         (
             [

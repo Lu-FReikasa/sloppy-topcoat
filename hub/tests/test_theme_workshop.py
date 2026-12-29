@@ -15,6 +15,7 @@ from topcoat_hub.api.theme_workshop import Step, result_body
 from topcoat_hub.models import DEV_ADMIN_ID as USER
 from topcoat_hub.project_iterations import theme_in
 from topcoat_hub.project_store import ProjectStore
+from topcoat_hub.prompt_filter import HIDDEN
 from topcoat_hub.ui.theme_patch import starter
 
 DRAFT = {**starter("wire-ws", "Wire"), "css": "--bg: #f0f0f0;"}
@@ -90,6 +91,17 @@ def test_a_patch_that_still_breaks_the_theme_leaves_the_draft(
     _model(client, connect, [broken, broken])
     out = client.post(
         "/api/ui/workshop/turn", json={"theme": DRAFT, "message": "Spirale"}, headers=AUTH
+    ).json()
+    assert not out["applied"] and out["problems"] and out["theme"] == DRAFT
+
+
+def test_a_patch_with_the_placeholder_of_a_hidden_value_leaves_the_draft(
+    client: TestClient, connect: Any
+) -> None:
+    patch = json.dumps({"reply": "x", "set": {"name": f"Wire {HIDDEN}"}})
+    _model(client, connect, [patch, patch])
+    out = client.post(
+        "/api/ui/workshop/turn", json={"theme": DRAFT, "message": "Name"}, headers=AUTH
     ).json()
     assert not out["applied"] and out["problems"] and out["theme"] == DRAFT
 

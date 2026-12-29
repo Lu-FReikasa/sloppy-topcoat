@@ -33,6 +33,7 @@ from topcoat_hub import (
     memory_filter,
     node_actions,
     place_proposals,
+    prompt_filter,
     screen_look,
     screen_reads,
     search_gate,
@@ -660,6 +661,8 @@ class ToolService:
 
         if (other := work_repo.refusal(capability, tool_input)) is not None:
             raise await refuse(403, "other_repo", other)
+        if capability in WORKSHOP_EDITS and prompt_filter.holds_hidden(tool_input):
+            raise await refuse(422, "hidden_value", prompt_filter.NOT_THE_TEXT)
         if not granted(caller, grants, capability):
             # not even "it exists here": a user without a grant learns nothing about the node
             raise await refuse(403, "not_granted", f"you may not use {capability} on this node")
@@ -942,6 +945,8 @@ class ToolService:
 
         if (other := work_repo.refusal(capability, tool_input)) is not None:
             raise await refuse(403, "other_repo", other)
+        if capability in WORKSHOP_EDITS and prompt_filter.holds_hidden(tool_input):
+            raise await refuse(422, "hidden_value", prompt_filter.NOT_THE_TEXT)
         if caller.via != "gui" or not (caller.admin or capability in grants):
             raise await refuse(403, "not_granted", f"you may not run {capability} on this node")
         if EXECUTE not in config.get("allowed_actions", []):

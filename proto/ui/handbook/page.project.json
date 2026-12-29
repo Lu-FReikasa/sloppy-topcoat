@@ -260,8 +260,8 @@
       "picture": {
         "name": "board",
         "shows": {
-          "en": "The board of a case: one column per status.",
-          "de": "Das Board einer Akte: eine Spalte je Status."
+          "en": "The board of a case: a column each for what waits for you, what runs and what rests.",
+          "de": "Das Board einer Akte: je eine Spalte für das, was auf dich wartet, was läuft und was liegt."
         }
       },
       "controls": [
@@ -307,8 +307,8 @@
             "en": "View ▾",
             "de": "Ansicht ▾"
           },
-          "en": "Opens the sorting, your saved views and, on the board with planning on, the column limits.",
-          "de": "Öffnet die Sortierung, deine gespeicherten Ansichten und, auf dem Board mit eingeschalteter Planung, die Höchstzahl je Spalte."
+          "en": "Opens the sorting, your saved views and the switch for finished tasks.",
+          "de": "Öffnet die Sortierung, deine gespeicherten Ansichten und den Schalter für erledigte Aufgaben."
         },
         {
           "key": "project.sortLabel",
@@ -325,8 +325,8 @@
             "en": "Saved views",
             "de": "Gespeicherte Ansichten"
           },
-          "en": "Shows the case the way a saved view keeps it: search, sorting, layout and column limits. Some ready ones, such as \"Overdue\", are there from the start.",
-          "de": "Zeigt die Akte so, wie eine gespeicherte Ansicht es festhält: Suche, Sortierung, Darstellung und Höchstzahl je Spalte. Einige fertige wie „Überfällig“ gibt es von Anfang an."
+          "en": "Shows the case the way a saved view keeps it: search, sorting and layout. Some ready ones, such as \"Overdue\", are there from the start.",
+          "de": "Zeigt die Akte so, wie eine gespeicherte Ansicht es festhält: Suche, Sortierung und Darstellung. Einige fertige wie „Überfällig“ gibt es von Anfang an."
         },
         {
           "key": "project.viewName",
@@ -343,8 +343,8 @@
             "en": "Save this view",
             "de": "Diese Ansicht speichern"
           },
-          "en": "Saves the present search, sorting, layout and column limits as a view of this case.",
-          "de": "Speichert die jetzige Suche, Sortierung, Darstellung und Höchstzahl je Spalte als Ansicht dieser Akte."
+          "en": "Saves the present search, sorting and layout as a view of this case.",
+          "de": "Speichert die jetzige Suche, Sortierung und Darstellung als Ansicht dieser Akte."
         },
         {
           "key": "project.deleteView",
@@ -354,6 +354,15 @@
           },
           "en": "Deletes the chosen saved view at once, without asking. The entries stay. Ready views cannot be deleted.",
           "de": "Löscht die gewählte Ansicht sofort und ohne Rückfrage. Die Einträge bleiben. Fertige Ansichten lassen sich nicht löschen."
+        },
+        {
+          "key": "project.showDone",
+          "label": {
+            "en": "Show done",
+            "de": "Erledigtes anzeigen"
+          },
+          "en": "Shows finished and archived tasks with their results as well. The choice is kept on this device.",
+          "de": "Zeigt auch erledigte und archivierte Aufgaben mit ihren Ergebnissen. Die Wahl wird auf diesem Gerät behalten."
         },
         {
           "key": "project.showReplaced",
@@ -388,26 +397,53 @@
             "en": "Board",
             "de": "Board"
           },
-          "en": "Shows the tasks as cards in one column per status. Archived tasks are not on the board.",
-          "de": "Zeigt die Aufgaben als Karten, eine Spalte je Status. Archivierte Aufgaben stehen nicht auf dem Board."
+          "en": "Shows the tasks as cards by whose turn it is: yours, a running one, a resting one. Each card in your column has one button for what is due.",
+          "de": "Zeigt die Aufgaben als Karten danach, wer dran ist: du, eine laufende, eine liegende. Jede Karte in deiner Spalte hat einen Knopf für das, was ansteht."
         },
         {
-          "key": "project.moveToColumn",
+          "key": "project.board.actions.click",
           "label": {
-            "en": "Move {{ref}} to",
-            "de": "{{ref}} verschieben nach"
+            "en": "To the approval",
+            "de": "Zur Freigabe"
           },
-          "en": "Gives the task another status without dragging the card.",
-          "de": "Gibt der Aufgabe einen anderen Status, ohne die Karte zu ziehen."
+          "en": "Opens the entry where the approval stands. A proposal has its card in \"Waiting for you\", so the button leads there.",
+          "de": "Öffnet den Eintrag, in dem die Freigabe steht. Ein Vorschlag hat seine Karte in „Wartet auf dich“, dann führt der Knopf dorthin."
         },
         {
-          "key": "project.wipLimit",
+          "key": "project.board.actions.answer",
           "label": {
-            "en": "Column limit",
-            "de": "Höchstzahl je Spalte"
+            "en": "Answer",
+            "de": "Antworten"
           },
-          "en": "How many cards a column should hold at most. A fuller column only gets a warning. The limit is kept only in a saved view.",
-          "de": "Wie viele Karten eine Spalte höchstens haben soll. Eine vollere bekommt nur eine Warnung. Behalten wird die Zahl nur in einer gespeicherten Ansicht."
+          "en": "Opens the entry with the question, so you can answer it.",
+          "de": "Öffnet den Eintrag mit der Frage, damit du sie beantworten kannst."
+        },
+        {
+          "key": "project.board.actions.stuck",
+          "label": {
+            "en": "See why",
+            "de": "Grund ansehen"
+          },
+          "en": "Opens the blocked entry, so you can see what holds it up.",
+          "de": "Öffnet den blockierten Eintrag, damit du siehst, woran er hängt."
+        },
+        {
+          "key": "project.board.actions.look",
+          "label": {
+            "en": "Close",
+            "de": "Abschließen"
+          },
+          "en": "Marks the task as done straight from its card, without opening it. A repeating task comes back as open.",
+          "de": "Setzt die Aufgabe direkt auf der Karte auf erledigt, ohne sie zu öffnen. Eine wiederkehrende kommt als offene zurück."
+        },
+        {
+          "key": "project.board.elsewhere",
+          "label": {
+            "en": "{{count}} more things in this case wait for you",
+            "de": "{{count}} weitere Sachen in dieser Akte warten auf dich"
+          },
+          "en": "Shows the cards that wait for you but belong to no task on the board.",
+          "de": "Zeigt die Karten, die auf dich warten, aber zu keiner Aufgabe auf dem Board gehören."
         }
       ]
     },
@@ -579,11 +615,29 @@
         {
           "key": "project.side.back",
           "label": {
-            "en": "← Back to the tree",
-            "de": "← Zurück zum Baum"
+            "en": "‹ {{name}}",
+            "de": "‹ {{name}}"
           },
-          "en": "Closes the entry. Changes you have not saved are lost.",
-          "de": "Schließt den Eintrag. Änderungen, die du nicht gespeichert hast, gehen verloren."
+          "en": "Goes back from the entry to the list or board you came from; Escape does the same. If something typed is not saved, it asks first.",
+          "de": "Führt vom Eintrag zurück zur Liste oder zum Board, von dem du kamst; Escape tut dasselbe. Ist etwas Getipptes nicht gespeichert, fragt es vorher."
+        },
+        {
+          "key": "project.side.previous",
+          "label": {
+            "en": "Previous entry",
+            "de": "Vorheriger Eintrag"
+          },
+          "en": "Opens the entry before this one in the list or on the board. If something typed is not saved, it asks first.",
+          "de": "Öffnet den Eintrag davor in der Liste oder auf dem Board. Ist etwas Getipptes nicht gespeichert, fragt es vorher."
+        },
+        {
+          "key": "project.side.next",
+          "label": {
+            "en": "Next entry",
+            "de": "Nächster Eintrag"
+          },
+          "en": "Opens the entry after this one in the list or on the board. If something typed is not saved, it asks first.",
+          "de": "Öffnet den Eintrag danach in der Liste oder auf dem Board. Ist etwas Getipptes nicht gespeichert, fragt es vorher."
         }
       ]
     },
@@ -1708,13 +1762,6 @@
     "project.calToday": "obvious",
     "project.calMonth": "obvious",
     "project.calWeek": "obvious",
-    "project.taskStatuses.blocked": "obvious",
-    "project.taskStatuses.done": "obvious",
-    "project.taskStatuses.dropped": "obvious",
-    "project.taskStatuses.in_progress": "obvious",
-    "project.taskStatuses.in_review": "obvious",
-    "project.taskStatuses.todo": "obvious",
-    "project.side.close": "obvious",
     "project.nodeTitle": "obvious",
     "chat.copied": "obvious",
     "changes.more": "obvious",

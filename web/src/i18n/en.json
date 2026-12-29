@@ -2882,7 +2882,7 @@
     "notAssigned": "Not assigned",
     "pageSettings": "Settings",
     "planningSwitch": "Planning",
-    "planningSwitchHelp": "Shows the calendar, Gantt, templates, reminders, estimates, start and end dates and column limits. Switched off, everything you entered is kept, and reminders already set still arrive.",
+    "planningSwitchHelp": "Shows the calendar, Gantt, templates, reminders, estimates and start and end dates. Switched off, everything you entered is kept, and reminders already set still arrive.",
     "dueFold": "Due date and priority",
     "title": "Cases",
     "loading": "Loading the areas and cases …",
@@ -3057,7 +3057,7 @@
       "blocked": "Blocked",
       "in_review": "In review",
       "no_date": "No date",
-      "waiting_for_an_answer": "Waiting for an answer"
+      "waiting_for_an_answer": "Waiting for you (board)"
     },
     "quickAdd": "Quick add",
     "quickAddPlaceholder": "Task *label !3 tomorrow 17:00 every week",
@@ -3072,12 +3072,30 @@
       "progress": "Progress",
       "labels": "Labels"
     },
-    "boardHint": "Drag a card to another column, or use the menu on the card.",
+    "board": {
+      "columns": {
+        "you": "Your turn",
+        "running": "Running",
+        "resting": "Resting",
+        "done": "Done"
+      },
+      "tags": {
+        "click": "Click",
+        "answer": "Answer",
+        "stuck": "Stuck",
+        "look": "Look"
+      },
+      "actions": {
+        "click": "To the approval",
+        "answer": "Answer",
+        "stuck": "See why",
+        "look": "Close"
+      },
+      "waitsFor": "waits for {{number}}",
+      "elsewhere_one": "{{count}} more thing in this case waits for you",
+      "elsewhere": "{{count}} more things in this case wait for you"
+    },
     "boardEmpty": "No tasks",
-    "wipLimit": "Column limit",
-    "wipOver": "over the limit",
-    "moveToColumn": "Move {{ref}} to",
-    "moveCard": "Move",
     "complete": "Mark done",
     "runNode": "Start",
     "runBatch": "Approve batch",
@@ -3233,6 +3251,9 @@
     "purged": "Deleted for good.",
     "replaced": "replaced",
     "showReplaced": "Show replaced reports",
+    "showDone": "Show done",
+    "hiddenDone_one": "{{count}} finished entry is not shown.",
+    "hiddenDone": "{{count}} finished entries are not shown.",
     "changeSetsEmpty": "No change sets.",
     "changeSetHint": "The agent prepared these changes. Nothing has happened yet: untick what you do not want and apply the rest with one click.",
     "applySelected": "Apply the ticked ones",
@@ -3403,8 +3424,10 @@
       "open": "Case actions"
     },
     "side": {
-      "back": "← Back to the tree",
-      "close": "Close the details"
+      "back": "‹ {{name}}",
+      "previous": "Previous entry",
+      "next": "Next entry",
+      "confirmLeave": "You typed something here that is not saved. Leave the entry without it?"
     },
     "run": {
       "legend": "Run",
@@ -3452,8 +3475,7 @@
     "addNew": "+ New",
     "viewMenu": "View ▾",
     "planningFold": "Planning",
-    "executionFold": "Execution",
-    "inReviewHint": "agent finished"
+    "executionFold": "Execution"
   },
   "incognito": {
     "title": "Incognito",
@@ -5080,6 +5102,10 @@
         "title": "Title",
         "artist": "Artist, then title"
       },
+      "all": "All songs",
+      "rename": "Rename",
+      "addSongs": "+ Add songs",
+      "contained": "in the setlist",
       "sortedHint": "Sorted or searched: the numbers are the setlist positions. Reorder in setlist order without a search.",
       "noMatch": "No song of the setlist matches."
     },

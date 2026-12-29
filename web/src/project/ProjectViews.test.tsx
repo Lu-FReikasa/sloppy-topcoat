@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, type ApiClient } from "../api/client";
 import i18n from "../i18n";
 import { fakeApi, node, project, TREE } from "../test/projectFixtures";
-import { BoardView, columnAt } from "./BoardView";
+import { BoardView } from "./BoardView";
 import { ProjectPage } from "./ProjectPage";
 import { nextSort, sortMark } from "./TableView";
 import { TODAY_FILTER } from "./TodayView";
@@ -124,7 +124,7 @@ describe("ProjectPage views", () => {
     expect(screen.getByText("Ship it")).toBeTruthy();
   });
 
-  it("applies a saved view and saves the current one with the limits of the board", async () => {
+  it("applies a saved view and saves the current one as a board", async () => {
     const api = fakeApi({ project: project(), nodes: TASKS });
     api.projectViews.mockResolvedValue({
       views: [
@@ -135,7 +135,7 @@ describe("ProjectPage views", () => {
           type: "board",
           filter: "status = in_review",
           sort: "",
-          config: { wip: { in_review: 2 } },
+          config: {},
           favorite: false,
           position: 1,
           builtin: true,
@@ -158,11 +158,8 @@ describe("ProjectPage views", () => {
         expect.objectContaining({ filter: "status = in_review" }),
       ),
     );
-    // a board now, with the limit from the view
-    expect(screen.getByRole("region", { name: "In review" })).toBeTruthy();
-    expect(
-      (screen.getByLabelText("In review: Column limit") as HTMLInputElement).value,
-    ).toBe("2");
+    // a board now
+    expect(screen.getByRole("region", { name: "Your turn" })).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Name of the view"), {
       target: { value: "Mine" },
     });
@@ -173,10 +170,29 @@ describe("ProjectPage views", () => {
         type: "board",
         filter: "status = in_review",
         sort: "",
-        config: { wip: { in_review: 2 } },
+        config: {},
         project_id: "p1",
       }),
     );
+  });
+
+  it('shows the board for the built-in "Waiting for an answer", without its narrow filter', async () => {
+    const api = fakeApi({ project: project(), nodes: TASKS });
+    api.projectViews.mockResolvedValue({
+      views: [
+        {
+          id: "v2", project_id: null, title: "Waiting for an answer", type: "list", filter: "unanswered = true",
+          sort: "created", config: {}, favorite: false, position: 2, builtin: true, revision: 1,
+        },
+      ],
+    });
+    await open(api);
+    fireEvent.click(screen.getByRole("button", { name: /^View/ }));
+    fireEvent.change(screen.getByLabelText("Saved views"), { target: { value: "v2" } });
+    expect(screen.getByRole("region", { name: "Your turn" })).toBeTruthy();
+    expect(screen.getByText("Write plan")).toBeTruthy();
+    await waitFor(() => expect(api.projectTurns).toHaveBeenCalledWith("p1"));
+    expect(api.searchProjectNodes).not.toHaveBeenCalled();
   });
 
   it("makes a task from the quick add line, with its labels", async () => {
@@ -282,156 +298,155 @@ describe("ProjectPage views", () => {
   });
 });
 
+describe("finished work", () => {
+  const DONE = node({ id: "d1", title: "Old invoice", number: "9", status: "done" });
+
+  it("says that something is hidden instead of that there is nothing, and shows it on a click", async () => {
+    const api = fakeApi({ project: project(), nodes: [DONE] });
+    await open(api);
+    expect(screen.queryByText("Old invoice")).toBeNull();
+    expect(screen.queryByText(/Nothing here yet/)).toBeNull();
+    expect(screen.getByText("1 finished entry is not shown.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show done" }));
+    expect(screen.getByText("Old invoice")).toBeTruthy();
+  });
+
+  it("stays on the board while it waits for a click, and is asked about again when the inbox moves", async () => {
+    const api = fakeApi({ project: project(), nodes: [DONE] });
+    api.projectTurns.mockResolvedValue({ turns: { d1: { turn: "click", waits_for: null, entry: "d1" } }, elsewhere: 0 });
+    const page = (tick: number) => <ProjectPage api={api as unknown as ApiClient} project="p1" inboxTick={tick} />;
+    const { rerender } = render(page(0));
+    fireEvent.click(await screen.findByRole("button", { name: "Board" }));
+    expect(await screen.findByRole("button", { name: /^To the approval/ })).toBeTruthy();
+    const before = api.projectTurns.mock.calls.length;
+    api.projectTurns.mockRejectedValue(new ApiError(503, "away", "away"));
+    rerender(page(1));
+    await waitFor(() => expect(api.projectTurns.mock.calls.length).toBe(before + 1));
+    // an answer that fails moves no card
+    expect(screen.getByRole("button", { name: /^To the approval/ })).toBeTruthy();
+  });
+});
+
 describe("the board", () => {
-  it("moves a card with the menu on it, the way for the keyboard", async () => {
-    const api = fakeApi({ project: project(), nodes: TASKS });
+  const show = (tasks: ReturnType<typeof node>[], over: Partial<Parameters<typeof BoardView>[0]> = {}) => {
+    const props = {
+      tasks,
+      turns: null,
+      showDone: false,
+      selectedId: null,
+      now: new Date(),
+      zone: "UTC",
+      onClose: vi.fn(),
+      onOpen: vi.fn(),
+      onWaiting: vi.fn(),
+      ...over,
+    };
+    render(<BoardView {...props} />);
+    return props;
+  };
+  const column = (name: string) => within(screen.getByRole("region", { name }));
+  const cards = [
+    node({ id: "a", title: "Release me", number: "1", ref: "Topcoat 1" }),
+    node({ id: "b", title: "Read me", number: "2", ref: "Topcoat 2", status: "in_review" }),
+    node({ id: "c", title: "At work", number: "3", status: "in_progress" }),
+    node({ id: "d", title: "Later", number: "4" }),
+  ];
+  const turns = {
+    turns: {
+      a: { turn: "click" as const, waits_for: null, entry: "a" },
+      d: { turn: "idle" as const, waits_for: "3", entry: null },
+    },
+    elsewhere: 2,
+  };
+
+  it("puts each task in the column of whose turn it is", () => {
+    show(cards, { turns });
+    expect(column("Your turn").getByText("Release me")).toBeTruthy();
+    expect(column("Your turn").getByText("Read me")).toBeTruthy();
+    expect(column("Running").getByText("At work")).toBeTruthy();
+    expect(column("Resting").getByText("waits for 3")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Done" })).toBeNull();
+  });
+
+  it("closes one card per click, also when the next one slides under a double click", () => {
+    const review = [1, 2].map((i) =>
+      node({ id: `r${i}`, title: `Result ${i}`, number: `${i}`, ref: `Topcoat ${i}`, status: "in_review" }),
+    );
+    const props = show(review);
+    fireEvent.click(screen.getByRole("button", { name: "Close: Topcoat 1" }), { detail: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "Close: Topcoat 2" }), { detail: 1 });
+    expect(props.onClose).toHaveBeenCalledTimes(1);
+    // the keyboard has no such slip
+    fireEvent.click(screen.getByRole("button", { name: "Close: Topcoat 2" }), { detail: 0 });
+    expect(props.onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it("closes a finished piece of work from its card and opens everything else", () => {
+    const props = show(cards, { turns });
+    fireEvent.click(screen.getByRole("button", { name: "Close: Topcoat 2" }));
+    expect(props.onClose).toHaveBeenCalledWith(expect.objectContaining({ id: "b" }));
+    fireEvent.click(screen.getByRole("button", { name: "To the approval: Topcoat 1" }));
+    expect(props.onOpen).toHaveBeenCalledWith("a");
+    fireEvent.click(screen.getByRole("button", { name: "2 more things in this case wait for you" }));
+    expect(props.onWaiting).toHaveBeenCalledOnce();
+  });
+
+  it("leads to what asks: the question under the task, or the list that holds a proposal", () => {
+    const asks = {
+      turns: {
+        a: { turn: "click" as const, waits_for: null, entry: null },
+        d: { turn: "answer" as const, waits_for: null, entry: "q" },
+      },
+      elsewhere: 0,
+    };
+    const props = show(cards, { turns: asks });
+    fireEvent.click(screen.getByRole("button", { name: /^Answer/ }));
+    expect(props.onOpen).toHaveBeenCalledWith("q");
+    fireEvent.click(screen.getByRole("button", { name: "To the approval: Topcoat 1" }));
+    expect(props.onWaiting).toHaveBeenCalledOnce();
+    expect(props.onOpen).toHaveBeenCalledOnce();
+  });
+
+  it("shows a task that was opened again, whatever an older answer said", () => {
+    show([node({ id: "e", title: "Again", number: "5" })], {
+      turns: { turns: { e: { turn: "done", waits_for: null, entry: null } }, elsewhere: 0 },
+    });
+    expect(column("Resting").getByText("Again")).toBeTruthy();
+  });
+
+  it("walks on from the task when the question under it is open, and shows what a filter for done finds", async () => {
+    const nodes = [
+      node({ id: "a", title: "Plan", number: "1" }),
+      node({ id: "q", title: "Which one?", number: "1.1", kind: "report", report_kind: "question", status: null, parent_id: "a" }),
+      node({ id: "b", title: "Check", number: "2" }),
+      node({ id: "d", title: "Old invoice", number: "3", status: "done" }),
+    ];
+    const api = fakeApi({ project: project(), nodes });
+    api.projectTurns.mockResolvedValue({
+      turns: { a: { turn: "answer", waits_for: null, entry: "q" } }, elsewhere: 0,
+    });
     await open(api);
     fireEvent.click(screen.getByRole("button", { name: "Board" }));
-    fireEvent.click(screen.getByRole("button", { name: "Move Topcoat 1 to" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "In review" }));
-    await waitFor(() =>
-      expect(api.updateProjectNode).toHaveBeenCalledWith("t1", {
-        revision: 1,
-        status: "in_review",
-      }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: /^Answer/ }));
+    const side = await screen.findByRole("complementary", { name: "Details" });
+    // what is asked stands before the fields of the entry
+    const answer = within(side).getByRole("textbox", { name: "Answer" });
+    const title = within(side).getByLabelText("Title");
+    expect(answer.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(within(side).getByRole("button", { name: "Next entry" }));
+    expect(await within(side).findByRole("heading", { name: /Check/ })).toBeTruthy();
+    fireEvent.click(within(side).getByRole("button", { name: "‹ Topcoat" }));
+    api.searchProjectNodes.mockResolvedValue({ nodes: [{ ...node({ id: "d", title: "Old invoice", number: "3", status: "done" }), project_title: "Topcoat" }], total: 1, next_after: null });
+    const filter = screen.getByLabelText("Filter");
+    fireEvent.change(filter, { target: { value: "status = done" } });
+    fireEvent.submit(filter);
+    expect(await screen.findByRole("region", { name: "Done" })).toBeTruthy();
+    expect(screen.getByText("Old invoice")).toBeTruthy();
   });
 
-  it("says when a column holds more than its limit, and still lets the card in", () => {
-    const onMove = vi.fn();
-    render(
-      <BoardView
-        tasks={[
-          TASKS[1]!,
-          node({
-            id: "t4",
-            title: "Another",
-            number: "4",
-            status: "in_review",
-          }),
-        ]}
-        limits={{ in_review: 1 }}
-        selectedId={null}
-        now={new Date()}
-        zone="UTC"
-        onMove={onMove}
-        onOpen={() => undefined}
-      />,
-    );
-    const column = screen.getByRole("region", { name: "In review" });
-    expect(within(column).getByRole("status").textContent).toContain(
-      "over the limit",
-    );
-    fireEvent.click(
-      within(column).getAllByRole("button", { name: /^Move .* to$/ })[0]!,
-    );
-    fireEvent.click(within(column).getByRole("menuitem", { name: "Done" }));
-    expect(onMove).toHaveBeenCalledWith(
-      expect.objectContaining({ id: "t2" }),
-      "done",
-    );
-  });
-
-  it("moves a card that is dragged into another column, and opens it on a plain click", () => {
-    const onMove = vi.fn();
-    const onOpen = vi.fn();
-    render(
-      <BoardView
-        tasks={TASKS}
-        limits={{}}
-        selectedId={null}
-        now={new Date()}
-        zone="UTC"
-        onMove={onMove}
-        onOpen={onOpen}
-      />,
-    );
-    const card = screen.getByText("Write plan").closest("li") as HTMLElement;
-    const target = screen.getByRole("region", { name: "Done" });
-    // jsdom has no layout: say which element is under the pointer
-    document.elementFromPoint = vi.fn(() => target);
-    expect(columnAt(5, 5)).toBe("done");
-    fireEvent.pointerDown(card, {
-      button: 0,
-      clientX: 10,
-      clientY: 10,
-      pointerId: 1,
-    });
-    fireEvent.pointerMove(card, { clientX: 60, clientY: 10, pointerId: 1 });
-    fireEvent.pointerUp(card, { clientX: 60, clientY: 10, pointerId: 1 });
-    expect(onMove).toHaveBeenCalledWith(
-      expect.objectContaining({ id: "t1" }),
-      "done",
-    );
-    expect(onOpen).not.toHaveBeenCalled();
-
-    fireEvent.pointerDown(card, {
-      button: 0,
-      clientX: 10,
-      clientY: 10,
-      pointerId: 1,
-    });
-    fireEvent.pointerUp(card, { clientX: 11, clientY: 10, pointerId: 1 });
-    expect(onOpen).toHaveBeenCalledWith("t1");
-    expect(onMove).toHaveBeenCalledTimes(1);
-  });
-
-  it("opens the card's menu on a right-click and offers only the other columns", () => {
-    const onMove = vi.fn();
-    render(
-      <BoardView
-        tasks={TASKS}
-        limits={{}}
-        selectedId={null}
-        now={new Date()}
-        zone="UTC"
-        onMove={onMove}
-        onOpen={() => undefined}
-      />,
-    );
-    const card = screen.getByText("Write plan").closest("li") as HTMLElement;
-    expect(within(card).queryByRole("combobox")).toBeNull();
-    fireEvent.contextMenu(card);
-    const menu = within(card).getByRole("menu");
-    const own = TASKS.find((n) => n.id === "t1")!.status!;
-    expect(
-      within(menu)
-        .getAllByRole("menuitem")
-        .map((b) => b.textContent),
-    ).not.toContain(i18n.t(`project.taskStatuses.${own}`));
-    fireEvent.click(within(menu).getByRole("menuitem", { name: "Blocked" }));
-    expect(onMove).toHaveBeenCalledWith(
-      expect.objectContaining({ id: "t1" }),
-      "blocked",
-    );
-  });
-
-  it("does not move a card dropped on its own column", () => {
-    const onMove = vi.fn();
-    render(
-      <BoardView
-        tasks={TASKS}
-        limits={{}}
-        selectedId={null}
-        now={new Date()}
-        zone="UTC"
-        onMove={onMove}
-        onOpen={() => undefined}
-      />,
-    );
-    const card = screen.getByText("Write plan").closest("li") as HTMLElement;
-    document.elementFromPoint = vi.fn(() =>
-      screen.getByRole("region", { name: "To do" }),
-    );
-    fireEvent.pointerDown(card, {
-      button: 0,
-      clientX: 10,
-      clientY: 10,
-      pointerId: 1,
-    });
-    fireEvent.pointerMove(card, { clientX: 70, clientY: 10, pointerId: 1 });
-    fireEvent.pointerUp(card, { clientX: 70, clientY: 10, pointerId: 1 });
-    expect(onMove).not.toHaveBeenCalled();
+  it("shows finished work in a column of its own when asked", () => {
+    show([node({ id: "e", title: "Old", number: "5", status: "done" })], { showDone: true });
+    expect(column("Done").getByText("Old")).toBeTruthy();
   });
 });
 

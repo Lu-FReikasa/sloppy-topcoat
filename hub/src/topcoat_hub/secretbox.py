@@ -12,6 +12,8 @@ from pathlib import Path
 
 from cryptography.fernet import Fernet, InvalidToken
 
+from topcoat_hub import prompt_filter
+
 KEY_FILE = "secrets.key"
 
 
@@ -50,10 +52,13 @@ class SecretBox:
         return hmac.new(mac_key, payload.encode("utf-8"), hashlib.sha256).hexdigest()[:length]
 
     def encrypt(self, plain: str) -> str:
+        prompt_filter.remember(plain)  # whatever is stored sealed never goes into a prompt
         return self._load().encrypt(plain.encode("utf-8")).decode("ascii")
 
     def decrypt(self, sealed: str) -> str:
         try:
-            return self._load().decrypt(sealed.encode("ascii")).decode("utf-8")
+            plain = self._load().decrypt(sealed.encode("ascii")).decode("utf-8")
+            prompt_filter.remember(plain)
+            return plain
         except (InvalidToken, ValueError) as exc:
             raise SecretError("the stored secret cannot be decrypted with this hub's key") from exc
