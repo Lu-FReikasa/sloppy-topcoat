@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::browser::{self, Browsers, Miss, Page, Tab};
 use crate::capture;
 use crate::guide::{self, Control, Event, Guides, Refusal};
+use crate::reaper::ReaperFiles;
 use crate::registry::{self, RegKey};
 use crate::rules::Rules;
 
@@ -166,6 +167,9 @@ pub struct Reply {
     /// `registry`: the key, or `missing` when it does not exist.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub key: Option<RegKey>,
+    /// `reaper`: what is read of the person's REAPER folder, or `missing` when there is none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reaper: Option<ReaperFiles>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub missing: bool,
     #[serde(skip_serializing_if = "is_zero")]
@@ -232,6 +236,8 @@ pub trait Desktop {
     /// One key below HKCU, the person's own hive (#317); None when it does not exist. Asked only
     /// for paths [`registry::allowed`] lets through.
     fn registry_key(&self, path: &str) -> Result<Option<RegKey>, String>;
+    /// The fixed files and folder names of the person's REAPER folder; None when there is none.
+    fn reaper(&self) -> Result<Option<ReaperFiles>, String>;
     /// The guide of this session (#318), shared with the thread that draws its frame.
     fn guides(&self) -> &Guides;
     /// The browsers whose Topcoat extension is connected now (#322).
@@ -423,6 +429,11 @@ pub fn answer(line: &[u8], desktop: &dyn Desktop) -> Reply {
             Ok(None) => reply.missing = true,
             Err(e) => reply.error = e,
         },
+        "reaper" => match desktop.reaper() {
+            Ok(Some(r)) => reply.reaper = Some(r),
+            Ok(None) => reply.missing = true,
+            Err(e) => reply.error = e,
+        },
         "guide_start" => {
             let Some(plan) = req.plan.as_ref() else {
                 reply.error = "guide_start needs a plan".into();
@@ -605,6 +616,12 @@ mod tests {
                     data: serde_json::json!("onedrive.exe /background"),
                 }],
                 subkeys: vec![],
+            }))
+        }
+        fn reaper(&self) -> Result<Option<ReaperFiles>, String> {
+            Ok(Some(ReaperFiles {
+                themes: vec!["a.ReaperTheme".into()],
+                ..ReaperFiles::default()
             }))
         }
         fn guides(&self) -> &Guides {
@@ -1030,6 +1047,13 @@ mod tests {
         assert_eq!(got[0]["page_hidden"], true);
         assert!(got[0].get("building").is_none());
         assert_eq!(f.settled.get(), 1, "only the first contact waits");
+    }
+
+    #[test]
+    fn reaper_is_answered_from_its_folder() {
+        let got = answer(br#"{"v":1,"op":"reaper"}"#, &fake());
+        assert_eq!(got.reaper.unwrap().themes, ["a.ReaperTheme"]);
+        assert!(got.error.is_empty() && !got.missing);
     }
 
     #[test]

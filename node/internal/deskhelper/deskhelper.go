@@ -37,6 +37,8 @@ const (
 	// OpCapture takes the picture of one window that OpWindows lists (#323): the last resort for
 	// programs that show nothing to UI Automation. Windows draws its capture border meanwhile.
 	OpCapture = "capture"
+	// OpReaper reads the fixed files and folder names of the person's REAPER folder.
+	OpReaper = "reaper"
 )
 
 const (
@@ -98,6 +100,17 @@ type RegValue struct {
 type RegKey struct {
 	Values  []RegValue `json:"values"`
 	Subkeys []string   `json:"subkeys"`
+}
+
+// ReaperFiles is what the helper reads of %APPDATA%\REAPER: the lines of REAPER.ini and of the VST
+// cache the node parses, and the names in three folders.
+type ReaperFiles struct {
+	Settings    string   `json:"settings"`
+	Plugins     string   `json:"plugins"`
+	Themes      []string `json:"themes"`
+	UserPlugins []string `json:"user_plugins"`
+	Scripts     []string `json:"scripts"`
+	Truncated   bool     `json:"truncated,omitempty"`
 }
 
 // Bounds is a rectangle in screen pixels.
@@ -181,8 +194,10 @@ type Reply struct {
 	Building   bool       `json:"building,omitempty"`
 	PageHidden bool       `json:"page_hidden,omitempty"`
 	// OpRegistry: the key, or Missing when it does not exist.
-	Key     *RegKey `json:"key,omitempty"`
-	Missing bool    `json:"missing,omitempty"`
+	Key *RegKey `json:"key,omitempty"`
+	// OpReaper: what was read, or Missing when there is no REAPER folder.
+	Reaper  *ReaperFiles `json:"reaper,omitempty"`
+	Missing bool         `json:"missing,omitempty"`
 	// Guides (#318): the id of a started guide, or why its plan was refused; the events after
 	// After; Ended once the guide is over; Gone when the helper does not know the guide.
 	Guide   string        `json:"guide,omitempty"`
