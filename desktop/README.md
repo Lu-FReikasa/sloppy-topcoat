@@ -63,6 +63,20 @@ the overlay key (`Ctrl+Alt+Space`). UNVERIFIED on real hardware: the WebView2 pr
 windows, recording while the overlay is hidden. If WebView2 refuses without asking, the next step is a
 `PermissionRequested` handler that allows only the microphone, only for the hub's origin.
 
+## Updates from the hub (0.3 on)
+
+Settings › Desktop client shows the version and, when the hub has a newer release, a button that installs it and restarts.
+The client takes only a release signed with a key built into it (D50): the page hands it the signed manifest
+(`?client=update&…`), then downloads the program; the client checks signature, version, size and SHA-256
+(`src/update.rs`), writes the checked program next to itself, renames itself to `<name>.old.exe`, puts the new one
+in its place and starts it; when that fails, the old one goes back. Shortcuts keep working. To go back, rename the `.old.exe`. Install it once into a fixed folder
+(`%LOCALAPPDATA%\Programs\Topcoat\topcoat-desktop.exe`) and point the Start menu and autostart shortcuts there.
+
+A release: bump `version` in `Cargo.toml` and `tauri.conf.json`, build with the public update keys
+(`TOPCOAT_UPDATE_KEYS`, the value of the hub's `TOPCOAT_UPDATE_PUBKEYS`; a build without it cannot update
+itself), then publish the `.exe` on Development › Releases with the key file.
+UNVERIFIED on real hardware: the download inside WebView2, the swap and the restart.
+
 ## Security
 
 - The client opens **no port** and keeps **no token**: the sign-in is in the web view's cookie store, as in a browser.
@@ -115,6 +129,7 @@ and the page in `ui/arrange.*`; the Windows side is UNVERIFIED on real hardware.
 ```bash
 . ~/.cargo/env
 cd desktop/src-tauri
+export TOPCOAT_UPDATE_KEYS='<base64 public key>'    # without it the client cannot update itself
 XWIN_ACCEPT_LICENSE=1 cargo tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc
 ```
 

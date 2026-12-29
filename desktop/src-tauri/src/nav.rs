@@ -244,6 +244,12 @@ pub enum ClientCmd {
     /// A program goes to the overlay of the next screen, on this view (a module of the hub, e.g.
     /// `page.chat`): that page opens it, this one has closed it already.
     Send(String),
+    /// The client replaces itself with a newer release: the signed manifest and its signature
+    /// line. Only says what to expect; `update.rs` checks both and the program that follows.
+    Update {
+        manifest: String,
+        signature: String,
+    },
 }
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
@@ -352,6 +358,10 @@ pub fn client_cmd(to: &Url) -> Option<ClientCmd> {
         "set-look" => get("effect")
             .and_then(|e| Effect::parse(&e))
             .map(|effect| ClientCmd::SetLook { effect }),
+        "update" => Some(ClientCmd::Update {
+            manifest: get("manifest").filter(|m| m.len() <= 2048)?,
+            signature: get("signature").filter(|s| s.len() <= 200)?,
+        }),
         "send" => get("module").filter(|m| module_ok(m)).map(ClientCmd::Send),
         _ => None,
     }

@@ -2689,3 +2689,11 @@ export interface KbPageEdit {
   text?: string;
   delete?: boolean;
 }
+
+/** The newest release of the desktop client (`GET /api/desktop/update`). */
+export interface DesktopUpdate {
+  version: string | null;
+  size: number | null;
+  manifest: string | null;
+  signature: string | null;
+}

@@ -1732,6 +1732,9 @@ request). The hub picks channel (from the node's config), `os` and `arch` (from 
 - `PUT /api/updates/{channel}/{version}/{os}-{arch}/binary` with the raw program and a `Content-Length`
   (`204`; `409 no_manifest`, `400 size_mismatch|hash_mismatch`, `413`)
 - `DELETE /api/updates/{channel}/{version}/{os}-{arch}` (`204`, `404`)
+- Desktop client (D50): its releases use the same store and routes, with `product` `topcoat-desktop` on the
+  channel `desktop` (each only with the other). `GET /api/desktop/update` (any signed-in person) →
+  `{version, size, manifest, signature}`, all null without a release; `GET /api/desktop/update/binary` → the program.
 
 The hub keeps the newest two releases per channel and platform. Without `TOPCOAT_UPDATE_DIR` the
 channel is off; with `TOPCOAT_UPDATE_PUBKEYS` the hub also checks the signature at upload.
