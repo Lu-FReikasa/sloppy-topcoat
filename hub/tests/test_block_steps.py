@@ -76,6 +76,8 @@ def test_a_long_run_of_characters_is_kept_as_its_length() -> None:
     [
         "password: {}", "api_key={}", "--token {}", "https://me:{}@hub.example.lan/",
         "-----BEGIN PRIVATE KEY-----{}-----END PRIVATE KEY-----",
+        "-----BEGIN PGP PRIVATE KEY BLOCK-----{}-----END PGP PRIVATE KEY BLOCK-----",
+        "---- BEGIN SSH2 PRIVATE KEY ----{}---- END SSH2 PRIVATE KEY ----",
     ],
 )  # fmt: skip
 def test_what_is_shortened_does_not_change_what_the_filter_finds(run: str, said: str) -> None:

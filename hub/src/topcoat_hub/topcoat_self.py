@@ -25,7 +25,7 @@ from typing import Any
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import __version__, gui_map, node_rename, tool_groups
+from topcoat_hub import __version__, gui_map, memory_filter, node_rename, tool_groups
 from topcoat_hub.chat_store import ChatStore
 from topcoat_hub.config import REPO_ROOT, Settings
 from topcoat_hub.gui_map import GuiMap
@@ -58,7 +58,6 @@ HIDDEN = "[hidden]"
 _SECRET_KEY = re.compile(r"(token|secret|passw|passphrase|api[_-]?key|private|credential)", re.I)
 _SECRET_TEXT = re.compile(
     r"(?i)\b(token|secret|passw\w*|api[_-]?key|authorization|bearer)\b(\s*[:=]\s*|\s+)\S+"
-    r"|-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)"
     r"|\b(?:sk|ghp|gho|xox[bap]|AKIA)[-_A-Za-z0-9]{16,}\b",
     re.S,
 )
@@ -81,6 +80,8 @@ _CONFIG_HIDDEN = {
 
 def scrub(text: str) -> str:
     """The text with everything that looks like a secret blackened."""
+    for key in memory_filter.PRIVATE_KEYS:
+        text = key.sub(HIDDEN, text)
     return _SECRET_TEXT.sub(HIDDEN, text)
 
 
