@@ -304,6 +304,13 @@ _ASSIGNED = re.compile(rf"=[ \t]{{0,8}}(?:[rbufRBUF]{{1,2}}(?=[\\\"']))?(?P<valu
 # (":{password}@" is what code fills in)
 _ADDRESS = re.compile(_SCHEME + r":(?!\{\w*\}@)(?P<value>[^\s@/]{3,400})(?=@)")
 _Q = r"\\{0,4}[\"']"  # a quote, also escaped
+_SPACE = r"(?:\s|\\{1,4}[rnt]|\\(?=\r?\n)){0,80}"  # also a line break in JSON
+_SKIP = _SPACE + "+"  # all of it, so that it is never read as a value
+_NOTE = rf"{_SPACE}(?:<!--[^<>]{{0,200}}-->{_SPACE})?"
+# where the value of an element stands whose name is an attribute or another element
+_IN_TAG = re.compile(
+    rf"[>\]]{_SKIP}{_CDATA}(?P<value>[^<>\s][^<>\n]{{0,399}}?)(?={_SPACE}{_CDATA_END})"
+)
 _NAMED = r"\b(?:name|key|property)\s{0,8}=\s{0,8}" + _Q
 _AS_VALUE = rf"\bvalue\s{{0,8}}=\s{{0,8}}{_Q}(?P<value>[^\"'<>\n]{{3,400}}?)(?={_Q})"
 # the value of a key: as long as in an element, and no address ("TokenLifetime": "3600")
@@ -321,16 +328,25 @@ def _pair(name: str, value: str = _AS_VALUE) -> str:
 def _named_element(name: str, value: str) -> str:
     """``<string name="name">VALUE</string>``."""
     return (
-        rf"<(?P<tag>[\w:.\-]{{1,60}})\s[^<>]{{0,200}}?{_NAMED}{name}{_Q}[^<>]{{0,200}}>\s{{0,20}}"
-        rf"{_CDATA}(?P<value>{value})(?={_CDATA_END}(?P=tag)\s{{0,20}}>)"
+        rf"<(?P<tag>[\w:.\-]{{1,60}})\s[^<>]{{0,200}}?{_NAMED}{name}{_Q}[^<>]{{0,200}}>{_SKIP}"
+        rf"{_CDATA}(?P<value>{value})(?={_SPACE}{_CDATA_END}(?P=tag)\s{{0,20}}>)"
+    )
+
+
+def _child(tag: str, name: str, value: str) -> str:
+    """``<setting name="name"><value>VALUE</value></setting>``."""
+    return (
+        rf"<{tag}\s[^<>]{{0,200}}?{_NAMED}{name}{_Q}[^<>]{{0,200}}>{_NOTE}<value(?:\s[^<>]{{0,200}})?>"
+        rf"{_SKIP}{_CDATA}(?!\{{[\w .]{{1,80}}\}}\s{{0,20}}<)"  # {Binding Name}
+        rf"(?P<value>{value})(?={_SPACE}{_CDATA_END}value\s{{0,20}}>)"
     )
 
 
 def _next_element(name: str, value: str) -> str:
     """``<key>name</key><string>VALUE</string>``, a property list."""
     return (
-        rf"<key>\s{{0,20}}{name}\s{{0,20}}</key>\s{{0,40}}<(?P<tag>string|data)>\s{{0,20}}"
-        rf"(?P<value>{value})(?=\s{{0,20}}</(?P=tag)>)"
+        rf"<key>\s{{0,20}}{name}\s{{0,20}}</key>\s{{0,40}}<(?P<tag>string|data)>{_SKIP}"
+        rf"(?P<value>{value})(?={_SPACE}</(?P=tag)>)"
     )
 
 
@@ -356,58 +372,118 @@ _PAIRS: tuple[tuple[re.Pattern[str], int, re.Pattern[str]], ...] = tuple(
         (_pair(_LOGIN_NAME), _COMMAND, _ATTRIBUTE),
         (_pair(_KEY_NAME, _AS_KEY), _LOOK, _ATTRIBUTE),
         # the same shape holds the texts of a GUI ("Passwort"): only what looks like a value
-        (_named_element(_LOGIN_NAME, r"[^<>\s]{3,400}?"), _LOOK, _IN_ELEMENT),
-        (_named_element(_KEY_NAME, _NO_PLACE + r"[^<>\s]{8,400}?"), _LOOK, _IN_ELEMENT),
-        (_next_element(_LOGIN_NAME, r"[^<>\n]{3,400}?"), _COMMAND, _IN_ELEMENT),
-        (_next_element(_KEY_NAME, _NO_PLACE + r"[^<>\s]{8,400}?"), _LOOK, _IN_ELEMENT),
+        (_named_element(_LOGIN_NAME, r"[^<>\s]{3,400}?"), _LOOK, _IN_TAG),
+        (_named_element(_KEY_NAME, _NO_PLACE + r"[^<>\s]{8,400}?"), _LOOK, _IN_TAG),
+        (_child("setting", _LOGIN_NAME, r"[^<>\n]{3,400}?"), _COMMAND, _IN_TAG),
+        # other elements with a child of that name are often texts of a GUI
+        (_child(r"[\w:.\-]{1,60}", _LOGIN_NAME, r"[^<>\s]{3,400}?"), _LOOK, _IN_TAG),
+        (
+            _child(r"[\w:.\-]{1,60}", _KEY_NAME, _NO_PLACE + r"[^<>\s]{8,400}?"),
+            _LOOK,
+            _IN_TAG,
+        ),
+        (_next_element(_LOGIN_NAME, r"[^<>\n]{3,400}?"), _COMMAND, _IN_TAG),
+        (_next_element(_KEY_NAME, _NO_PLACE + r"[^<>\s]{8,400}?"), _LOOK, _IN_TAG),
     )
 )
-# A declaration whose value stands in a call, a container, a longer string or on the next line:
-# ``password: str = Field(default="…")``. The type may hold brackets with anything in them
-_DECLARED = re.compile(
-    rf"(?i)(?<![\w.\-])(?:(?P<login>{_LOGIN_NAME})|{_KEY_NAME}){_BLANK}{{0,8}}\??:{_BLANK}{{0,8}}"
-    r"[a-z_&*](?:[\w.\[\]|<>, \t\"'?&*]{0,80}?|[\w.]{0,40}\[[^\n]{0,200}?\][\w.\[\]|, \t]{0,40}?)"
-    r"=(?!=)[ \t]{0,8}(?:\\?\r?\n[ \t]{0,80})?"
-    r"(?P<value>(?=[\w.]{0,80}[(\[{]|(?:[rbuf]{1,2})?\\{0,4}[\"'`]))"
+# A name whose value stands in a call, a container, a longer string, on the next line or behind
+# another one: ``password: str = Field(default="…")``, ``password = getenv("A") or "…"``. A type
+# may hold brackets with anything in them
+_OPENS = r"\$?[\w.]{0,80}[(\[{]|(?:[rbuf]{1,2})?\\{0,4}[\"'`]"
+_JOINS = (
+    rf"{_SPACE}(?:\bor\b|\band\b|\|\||&&|\?[?:]?|\?[^\n?]{{1,80}}?:|\+|\bif\b[^\n]{{1,80}}?\belse\b)"
+    rf"{_SPACE}"
+    r"(?:[rbuf]{0,2}(?=[\"'`\\]))?"
 )
+_VARIABLE = r"\$?[\w.]{1,80}"
+_LEAD = rf"(?:{_VARIABLE}{_JOINS}){{0,4}}"  # what is no string: "settings.a or"
+_DECLARED = re.compile(
+    rf"(?i)(?<![\w\-])(?!\.)(?:(?P<login>{_LOGIN_NAME})|{_KEY_NAME})(?:(?P<typed>{_BLANK}{{0,8}}\??:{_BLANK}{{0,8}}"
+    r"[a-z_&*](?:[\w.\[\]|<>, \t\"'?&*]{0,80}?|[\w.]{0,40}\[[^\n]{0,200}?\][\w.\[\]|, \t]{0,40}?)"
+    rf"=(?!=))|{_BLANK}{{0,8}}:?=(?!=)|\\{{0,4}}[\"']{_BLANK}{{0,8}}(?::|=>)(?![ \t]{{0,8}}[\[{{(])"
+    # password: env.DB || "…"
+    rf"|{_BLANK}{{0,8}}:(?![ \t]{{0,8}}(?:[\[{{(\r\n]|\\)))"
+    r"[ \t]{0,8}(?:(?:\\?\r?\n|\\{3}(?:r\\)?n)[ \t]{0,80})?"
+    rf"(?P<value>(?={_LEAD}(?:{_OPENS})))"
+)
+# the value goes on behind a string or a bracket: the next call or string, or one joined to it
+_GOES_ON = re.compile(rf"(?i)(?:\.\w{{1,40}})?(?=[(\[])|{_JOINS}{_LEAD}(?={_OPENS})")
+_OTHERWISE = re.compile(rf"(?i){_SPACE}:{_SPACE}{_LEAD}(?={_OPENS})")  # a ? b : c
+_BESIDE = re.compile(r"(?i)(?:[ \t]|\\\r?\n|\\{3}(?:r\\)?n){1,80}(?=(?:[rbuf]{1,2})?\\{0,4}[\"'`])")
 _LONG_STRING = r"\"\"\"[\s\S]{3,400}?\"\"\"|\'\'\'[\s\S]{3,400}?\'\'\'"
 _SHORT = r"\\{0,8}\"[^\"\n]{0,2}\"|\\{0,8}'[^'\n]{0,2}'"  # no value, but its quotes count
 _TOKEN = re.compile(
     rf"(?P<string>{_LONG_STRING}|{_LITERAL}|{_SHORT})|(?P<open>[(\[{{])|(?P<close>[)\]}}])"
 )
 # what stands before the string that is the value itself, not a word about it
-_IS_VALUE = re.compile(r"(?i)(?:\bdefault[ \t]*=|\bsecret(?:str|bytes)\(|:)\s*[rbuf]{0,2}$")
+_IS_VALUE = re.compile(
+    r"(?i)(?:\bdefault[ \t]*=|\bsecret(?:str|bytes)\(|^(?:[(\s]|\\{1,4}[rnt]?)*)\s*[rbuf]{0,2}$"
+)
+_IN_A_DICT = re.compile(r"(?i):\s*[rbuf]{0,2}$")
+# the second argument of a lookup, ``getenv("NAME", "…")``, or a part joined to another
+_FALLBACK = re.compile(
+    r"(?i)(?:(?:env|get|getattr|getproperty|lookup|fetch|pop|config)(?:\.\w{1,20})?\([^()]{1,80},"
+    rf"|\bor\b|\|\||\?\?|\+){_SPACE}[rbuf]{{0,2}}$"
+)
 # an argument that says something about the field, and the name of a key ("apiKey", "X-Auth-Token")
 _ABOUT_FIELD = re.compile(
     r"(?i)\b(?:(?:\w{1,20}_)?alias|title|description|pattern|regex|env|name|help|label|placeholder)"
     r"[ \t]*=\s*[rbuf]{0,2}$"
 )
+# the name is the secret itself; "password_error" says something about one
+_IS_LOGIN = re.compile(r"(?i)(?:passw(?:or[dt]|d)|passphrase|kennwort|pwd)\d{0,4}$")
 _NAME_OF_KEY = re.compile(r"(?i)(?=[a-z._\-]*?(?:key|token|secret))[a-z._\-]{3,40}")
 _PLACE = re.compile("(?i)(?!" + _NO_PLACE + ")")
+_QUOTE = re.compile("[\"'`]")
 _REACH = 1000  # characters of a call that are read
 # what is left of a value in quotes when another rule took its end or its start
 _CUT = re.compile(
     r"(?<=[\"'`>])([^\"'`<>\n]{3,400}?)(?=\[REDACTED)"
-    r"|(?<=\])([^\"'`<>\n\[]{3,400})(?=[\"'`<])"
+    r"|(?<=\])([^\"'`<>\[]{3,400})(?=[\"'`<])"
 )
 
 
 def _is_declared(m: re.Match[str], t: re.Match[str], nested: bool) -> bool:
     """Is the string ``t`` the value of the declaration ``m``? ``nested``: in a call or a
     container, where other strings stand too (a name, a title, a pattern)."""
-    if not _is_shown(t, _COMMAND, "string") or re.match(r"\s*:", t.string[t.end() : t.end() + 9]):
+    text, typed = t.string, m.group("typed")
+    if not _is_shown(t, _COMMAND, "string") or (
+        nested and re.match(r"\s*:", text[t.end() : t.end() + 9])
+    ):
         return False  # empty, a placeholder or the key of a container
-    before = t.string[max(m.start("value"), t.start() - 40) : t.start()]
-    itself = not nested or _IS_VALUE.search(before)
-    if not itself and (_ABOUT_FIELD.search(before) or any(c.isspace() for c in t.group())):
+    before = text[max(m.start("value"), t.start() - 100) : t.start()]
+    if (
+        not typed
+        and not before
+        and not re.search(r"\n|\\n", m.group())
+        and t.group()[1:3] not in ('""', "''")
+    ):
+        return False  # NAME = "…": the rules for a name and its value read that
+    itself = not nested or _IS_VALUE.search(before) or (typed and _IN_A_DICT.search(before))
+    if not itself and not typed and not _FALLBACK.search(before):
+        return False  # a plain name is no field: what its call is given is mostly no secret
+    spaced = any(c.isspace() for c in t.group())
+    if not itself and (_ABOUT_FIELD.search(before) or spaced):
         return False
+    if m.group("login") and not typed and not _IS_LOGIN.search(m.group("login")):
+        return not spaced and _is_shown(t, _LOOK, "string")
     if m.group("login"):
         return _is_shown(t, _COMMAND if itself else _LOOK, "string")
-    if _PLACE.match(t.group()) or (
-        not itself and _NAME_OF_KEY.fullmatch(t.group().strip("\\\"'`"))
-    ):
+    bare = t.group().strip("\\\"'`")
+    if _PLACE.match(t.group()) or (not typed and (spaced or len(bare) < 8)):
         return False
-    return _is_shown(t, _LOOK, "string")
+    named = _NAME_OF_KEY.fullmatch(bare)
+    return not (named and not (itself and typed)) and _is_shown(t, _LOOK, "string")
+
+
+def _goes_on(text: str, start: int, at: int) -> re.Match[str] | None:
+    """What joins the part of a value that ends at ``at`` to a next one."""
+    if more := _GOES_ON.match(text, at):
+        return more
+    if "?" in text[start:at]:
+        return _OTHERWISE.match(text, at)
+    # NAME="a" "b" in a shell are two words
+    return None if text[start - 1] == "=" else _BESIDE.match(text, at)
 
 
 def _declared(text: str) -> set[str]:
@@ -415,7 +491,15 @@ def _declared(text: str) -> set[str]:
     found: set[str] = set()
     for m in _DECLARED.finditer(text):
         depth, start = 0, m.start("value")
-        for t in _TOKEN.finditer(text, start, start + _REACH):
+        if text[start - 1] == "=" and re.match(
+            r"[\"']\s{1,8}\\{0,4}[\"']", text[start : start + 16]
+        ):
+            continue  # the end of a string: grep 'NAME=' "$file"
+        at, end = start, start + _REACH
+        while t := _TOKEN.search(text, at, end):
+            if not (depth or m.group("typed")) and _QUOTE.search(text, at, t.start()):
+                break  # a string without its end: what follows is no part of the value
+            at = t.end()
             if t.group("open"):
                 depth += 1
             elif t.group("close"):
@@ -423,7 +507,10 @@ def _declared(text: str) -> set[str]:
             elif t.group() not in found and _is_declared(m, t, depth > 0):
                 found.add(t.group())
             if depth <= 0:
-                break
+                more = _goes_on(text, start, at)
+                if depth < 0 or not more:
+                    break
+                at = more.end()
     return found
 
 
@@ -459,7 +546,7 @@ def _names_a_user(value: str) -> bool:
 
 # what a guide writes where the reader puts the password: $DB_PASS, ${PASS}, <password>, {{ pw }}
 _PLACEHOLDER = re.compile(
-    r"\$\{?[A-Z_][A-Z0-9_]*\}?|\$\{\w+\}|\$(?:\w*_)?(?:pass(?:word|wd)?|pwd?|secret|key|token)"
+    r"\$\{?[A-Z_][A-Z0-9_]*\}?|\$\{[\w.]+\}|\$(?:\w*_)?(?:pass(?:word|wd)?|pwd?|secret|key|token)"
     r"|\$\(.*|<[^<>]*>?|\{\{.*|%\w+%"
 )
 # a method, a type, a version, a date, an address or the name of a variable: no password
@@ -757,7 +844,7 @@ def _without_pairs(
     """``text`` without the values of :func:`_pairs`, and the rules that fired. After every other
     rule, so that none of those finds less."""
     fired: list[str] = []
-    bare = [v.strip("\\\"'` ") for _, values in found for v in values]
+    bare = [v.strip("\\\"'` \r\n") for _, values in found for v in values]
 
     def gone(m: re.Match[str]) -> str:
         fired.append("password")
@@ -769,24 +856,28 @@ def _without_pairs(
         return gone(m) if "[REDACTED" in value and not _MARKER.fullmatch(value) else m.group()
 
     def cut(m: re.Match[str]) -> str:
-        left = m.group().strip("\\ ")
+        left = m.group().strip("\\ \r\n")
         known = any(v.startswith(left) or v.endswith(left) for v in bare)
         if len(left) < 3 or not known:
             return m.group()
         fired.append("password")
         return "[REDACTED:password]"
 
+    def rests(text: str) -> str:
+        if "[REDACTED" in text:
+            for pattern, _, _ in _PAIRS:
+                text = pattern.sub(rest, text)
+        return text
+
+    text = rests(text)
     for place, values in found:
 
         def value(m: re.Match[str], values: set[str] = values) -> str:
             return gone(m) if m.group("value") in values else m.group()
 
-        text = place.sub(value, text)
-    if "[REDACTED" in text:
-        for pattern, _, _ in _PAIRS:
-            text = pattern.sub(rest, text)
-        text = _CUT.sub(cut, text) if bare else text
-    return text, fired
+        # before the next form: a string of code can hold the quote where a value ends
+        text = rests(place.sub(value, text))
+    return (_CUT.sub(cut, text) if bare else text), fired
 
 
 def scrub(text: str, keep_paths: bool = False) -> tuple[str, list[str]]:
