@@ -175,11 +175,11 @@ def values_of(fix: Any) -> tuple[str, ...]:
 
 def no_headway(drafts: Sequence[Any]) -> str | None:
     """Why the repair of a red draft ends early (``drafts``: its row of ``IssueFix``, newest
-    first), or None while it moves: the last two drafts are the same, both were refused before a
-    test for the same reason, or both tests failed with the very same values. A round whose answer did not fit leaves the draft as it was, so it
-    is the same as the one before it. The whole reason is compared, only line numbers left out:
-    one finding of three fewer is headway. Red tests whose values changed are left to
-    :func:`repeats`."""
+    first), or None while it moves: the last two drafts are the same, both were refused before
+    a test for the same reason, or both tests failed with the very same values. A round whose
+    answer did not fit leaves the draft as it was, so it is the same as the one before it. The
+    whole reason is compared, only line numbers left out: one finding of three fewer is headway.
+    Red tests whose values changed are left to :func:`repeats`."""
     if len(drafts) < 2:
         return None
     new, old = drafts[0], drafts[1]
