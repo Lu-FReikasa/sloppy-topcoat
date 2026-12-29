@@ -41,7 +41,7 @@ from topcoat_hub.github_access import GITHUB_NODE_ID, GitHubService
 from topcoat_hub.identity import IDENTITY_NODE_ID, IdentityService
 from topcoat_hub.inventory import CAPABILITY as INVENTORY_CAPABILITY
 from topcoat_hub.inventory import INVENTORY_NODE_ID, InventoryService
-from topcoat_hub.job_log import job_context
+from topcoat_hub.job_log import job_context, set_job_context
 from topcoat_hub.kb_tools import KB_NODE_ID, KbTools
 from topcoat_hub.knowledge import KNOWLEDGE_NODE_ID, READ_CAPABILITY, KnowledgeService
 from topcoat_hub.message_tools import MESSAGES_NODE_ID, MessageTools
@@ -966,6 +966,9 @@ class AgentService:
         return task_id in self._parked
 
     async def _run(self, task_id: uuid.UUID, user_id: uuid.UUID) -> None:
+        # whoever scheduled it (another person's ended run, a restart): the run is its owner's,
+        # also before the loop starts (the wait for a sleeping node looks at nodes, D157)
+        set_job_context(user_id=user_id)
         try:
             with work_repo.working_on(await self._repo_of(task_id, user_id)):
                 if await self._is_coordinator(task_id, user_id) and self.coordinator is not None:

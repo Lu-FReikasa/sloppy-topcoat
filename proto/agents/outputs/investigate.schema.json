@@ -4,6 +4,24 @@
   "title": "A round of an issue's investigation: questions to Dev/Verwaltung/Research, the report, or: already solved",
   "type": "object",
   "properties": {
+    "find": {
+      "type": "array",
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "properties": {
+          "pattern": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "pattern"
+        ]
+      }
+    },
     "questions": {
       "type": "array",
       "maxItems": 3,

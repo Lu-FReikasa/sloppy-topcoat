@@ -29,6 +29,7 @@ from topcoat_hub.config import Settings
 from topcoat_hub.core_mirror import Mirror
 from topcoat_hub.db import release
 from topcoat_hub.embedding import Embedder, EmbeddingError
+from topcoat_hub.job_log import acting_for, for_person
 from topcoat_hub.knowledge_store import KnowledgeStore, utcnow
 from topcoat_hub.models import KnowledgeSource, Node
 from topcoat_hub.tools import Caller, ToolError, ToolService
@@ -280,6 +281,7 @@ class KnowledgeService:
 
     # --- uploads (a source without a node) ------------------------------------------------
 
+    @for_person
     async def put_upload(
         self,
         owner: uuid.UUID,
@@ -394,7 +396,8 @@ class KnowledgeService:
                 away.append((owner, source_id))
         for owner, source_id in away:
             async with self._sm() as db:
-                await self._reembed(KnowledgeStore(db, owner), source_id)
+                with acting_for(owner):
+                    await self._reembed(KnowledgeStore(db, owner), source_id)
 
     async def scheduler(self) -> None:
         interval = self._settings.knowledge_reindex_seconds
@@ -505,6 +508,7 @@ class KnowledgeService:
         """How much of a hit is shown: the whole chunk, or less when the setting says so."""
         return max(int(self._settings.knowledge_hit_chars), 100)
 
+    @for_person
     async def _index(self, owner: uuid.UUID, source_id: uuid.UUID) -> None:
         async with self._sm() as db:
             store = KnowledgeStore(db, owner)

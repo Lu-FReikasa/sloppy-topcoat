@@ -19,6 +19,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub.db import get_db, release
+from topcoat_hub.job_log import set_job_context
 from topcoat_hub.models import DEV_ADMIN_ID, ApiKey, SignInSession, User
 from topcoat_hub.ratelimit import AddressLimiter
 from topcoat_hub.services import services
@@ -120,6 +121,8 @@ async def api_user(request: Request, db: AsyncSession = Depends(get_db)) -> Curr
     connection again when it is asked."""
     user = await _caller(request, db)
     await release(db)
+    # models answer this request only from nodes the person may use (D157)
+    set_job_context(user_id=user.uuid)
     return user
 
 

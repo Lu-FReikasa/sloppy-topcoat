@@ -42,7 +42,7 @@ from topcoat_hub.gateway import (
     pin_target,
     spawn,
 )
-from topcoat_hub.job_log import set_job_context
+from topcoat_hub.job_log import acting_for, set_job_context
 from topcoat_hub.memory import (
     NOTE_MAX_CHARS,
     NOTE_MIN_CHARS,
@@ -376,6 +376,8 @@ class ChatDigester:
     async def _pump(self) -> None:
         """Start what can start now: the next summary when none runs, and a check on each free
         node. Every finished look wakes the queue again."""
+        # whoever kicked the queue started this: the chats need not be theirs (D157)
+        set_job_context(user_id=None)
         try:
             while True:
                 self._again = False
@@ -439,15 +441,16 @@ class ChatDigester:
             for c, _v in waiting:
                 self._checks.pop(c, None)  # the flow wants no second look: the summary stands
             return
-        models = await self.gateway.list_models()
         allowed = self.gateway.background_allowed()
-        chain = await self.gateway.resolver.chain("check")
         configured = ""  # no model is named for the check: the hub picks one (#611)
-        nodes = {e["node"] for m in models for e in m["topcoat"]["nodes"]}
         busy = {a["node"] for a in self.gateway.activity()} | set(self._claimed)
         for conversation_id, (user_id, author) in waiting:
             if conversation_id in self._active or conversation_id not in self._checks:
                 continue
+            with acting_for(user_id):  # the checkers this chat's person may use (D157)
+                models = await self.gateway.list_models()
+                chain = await self.gateway.resolver.chain("check")
+            nodes = {e["node"] for m in models for e in m["topcoat"]["nodes"]}
             free = (nodes if allowed is None else allowed & nodes) - busy
             picked = pick_checker(models, author[0], author[1], configured, chain, free)
             if picked is None:

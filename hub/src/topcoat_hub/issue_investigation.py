@@ -25,7 +25,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from topcoat_hub import code_symbols, named_tests
+from topcoat_hub import code_search, code_symbols, named_tests
 from topcoat_hub.blocks.builtin import MAX_PROBES
 from topcoat_hub.fix_steps import (
     anchor_lines,
@@ -799,6 +799,33 @@ def research_text(answers: list[str]) -> str:
     return "\n\n".join(a if len(a) <= share else a[: share - len(cut)] + cut for a in answers)
 
 
+async def _search_round(
+    search: code_search.Search | None,
+    finds: list[tuple[str, str]],
+    rnd: int,
+    seen: set[str],
+    findings: list[str],
+    out: "Investigation",
+    repeated: list[str],
+) -> int:
+    """The searches of a round, into the findings; how many were new (one asked before goes to
+    ``repeated``)."""
+    new = 0
+    for pattern, path in finds:
+        key = f"find\n{path}\n{pattern}"
+        name = code_search.shown(pattern, path)
+        if key in seen:
+            repeated.append(name)
+            continue
+        seen.add(key)
+        new += 1
+        got = code_search.hits_text(await search(pattern, path) if search else None)
+        findings.append(f"## Runde {rnd}, Suche: {name}\n{got}")
+        out.log.append(f"Runde {rnd}, Suche: {name[:200]}")
+        out.answers.append(f"**Runde {rnd}, Suche:** {name}\n\n```\n{got[:ANSWER_SHOWN]}\n```")
+    return new
+
+
 async def investigate(
     ask: Ask,
     read: Read,
@@ -810,6 +837,7 @@ async def investigate(
     budget_seconds: float = 0.0,
     places: Callable[[], int] | None = None,
     named: named_tests.RunNamed | None = None,
+    search: code_search.Search | None = None,
 ) -> Investigation:
     """The rounds of an issue's investigation; ``start`` is what ``issue_investigate`` read.
     ``review``: a plan that fits the code gets the second look (``review_plan``) before it is
@@ -1016,7 +1044,8 @@ async def investigate(
             )
             findings.append(f"## Runde {rnd}: Plan abgelehnt\n" + "\n".join(problems))
             continue
-        if not asked and not waiting:  # questions that wait for a place are asked now
+        finds = code_search.wanted(doc)
+        if not (asked or waiting or finds):  # questions that wait for a place are asked now
             out.log.append(f"Runde {rnd} ({model or '?'}): keine Fragen, kein Bericht")
             hint = (
                 "YOUR LAST ANSWER WAS NEITHER QUESTIONS NOR A REPORT. Answer with the JSON object "
@@ -1030,6 +1059,7 @@ async def investigate(
             must_report = True
             continue
         repeated: list[str] = []
+        searched = await _search_round(search, finds, rnd, seen, findings, out, repeated)
         jobs: list[tuple[str, str, int]] = []  # (to, question, number of the try)
         for q in asked:
             to = str(q.get("to") or "dev").strip().lower()
@@ -1093,7 +1123,7 @@ async def investigate(
                 + " | ".join(repeated)[:1000]
                 + "\nAsk what those answers left open, or about the step before."
             )
-        if repeated and not sent:
+        if repeated and not (sent or searched):
             # nothing new was asked: what can be found is found (live 2026-11-21, issue 2.10: the
             # lead asked for the code the fix is to write, four rounds long)
             out.log.append(f"Runde {rnd} ({model or '?'}): nur Wiederholungen")

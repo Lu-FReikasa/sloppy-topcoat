@@ -16,7 +16,8 @@ import ipaddress
 import logging
 import os
 import secrets
-from dataclasses import dataclass
+import urllib.parse
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from cryptography import x509
@@ -53,10 +54,19 @@ class TLSMaterial:
     # SHA-256 of the CA certificate (DER) as "sha256:<hex>", when the hub knows its CA.
     ca_fingerprint: str | None = None
     ca_pem: bytes | None = None
+    # the names and addresses the hub's own server certificate is valid for
+    names: frozenset[str] = field(default_factory=frozenset)
 
     @property
     def enabled(self) -> bool:
         return self.mode != "off"
+
+    def fingerprint_for(self, url: str) -> str | None:
+        """The CA to pin for ``url``. None when the hub's certificate does not cover its host: a
+        reverse proxy then answers there with its own certificate, and the pin would refuse it."""
+        host = (urllib.parse.urlsplit(url).hostname or "").lower()
+        covered = host in self.names or f"*.{host.partition('.')[2]}" in self.names
+        return self.ca_fingerprint if covered else None
 
 
 def fingerprint(cert: x509.Certificate) -> str:
@@ -253,6 +263,7 @@ def ensure_auto(tls_dir: Path, hostnames: str) -> TLSMaterial:
         key_file=tls_dir / SERVER_KEY,
         ca_fingerprint=fingerprint(ca),
         ca_pem=_cert_pem(ca),
+        names=frozenset(str(_general_name(n).value) for n in names),
     )
 
 
@@ -271,7 +282,12 @@ def load_files(cert_file: Path, key_file: Path, ca_file: Path | None) -> TLSMate
         ca = x509.load_pem_x509_certificate(ca_file.read_bytes())
         ca_fp, ca_pem = fingerprint(ca), _cert_pem(ca)
     return TLSMaterial(
-        mode="files", cert_file=cert_file, key_file=key_file, ca_fingerprint=ca_fp, ca_pem=ca_pem
+        mode="files",
+        cert_file=cert_file,
+        key_file=key_file,
+        ca_fingerprint=ca_fp,
+        ca_pem=ca_pem,
+        names=frozenset(n.lower() for n in _san_names(chain[0])),
     )
 
 

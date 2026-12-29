@@ -1014,3 +1014,33 @@ def test_a_wiki_term_counts_only_as_a_whole_word() -> None:
     # a long name, such as a test's, is taken whole
     name = "test_the_sheet_keeps_every_row_when_two_people_save_it"
     assert wiki_excerpt([("c.md", f"See {name}.")], f"`{name}`") == f"### c.md\nSee {name}."
+
+
+@pytest.mark.asyncio
+async def test_the_lead_searches_the_code_itself_without_a_model() -> None:
+    searched: list[tuple[str, str]] = []
+
+    async def search(pattern: str, path: str) -> dict[str, Any] | None:
+        searched.append((pattern, path))
+        return {"text": f"{PATH}:1:def parse(text):", "more": False}
+
+    find = json.dumps({"find": [{"pattern": "parse\\(", "path": "hub"}]})
+    asker = Asker({"investigate_round": [find, find, report()]})
+    inv = await ii.investigate(asker, read, "Leere Texte", "### start\ncode", search=search)
+    assert inv.failed == "" and inv.plan is not None
+    assert searched == [("parse\\(", "hub")]  # asked twice, searched once
+    assert [c[0] for c in asker.calls] == ["investigate_round"] * 3  # no probe run
+    assert f"{PATH}:1:def parse(text):" in asker.calls[1][1]["findings"]
+    assert "Suche:** `parse\\(` in hub" in inv.answers[0]
+
+
+def test_a_search_too_broad_or_empty_says_so() -> None:
+    from topcoat_hub import code_search
+
+    many = "\n".join(f"a.py:{n}:x" for n in range(code_search.MAX_HITS + 1))
+    broad = code_search.hits_text({"text": many})
+    assert broad.startswith("Zu breit") and "a.py: 41" in broad and "a.py:3:x" not in broad
+    assert code_search.hits_text({"text": "a.py:1:x", "more": True}).startswith("Zu breit")
+    assert code_search.hits_text({"text": ""}).startswith("0 Treffer")
+    assert code_search.hits_text(None).startswith("Die Suche war nicht möglich")
+    assert code_search.wanted({"find": [{"pattern": " "}, "x", {"pattern": "a"}]}) == [("a", "")]

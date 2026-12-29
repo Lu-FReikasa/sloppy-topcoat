@@ -131,6 +131,28 @@ def test_pairing_code_carries_fingerprint_and_public_url(
     )
 
 
+def test_pairing_code_pins_the_ca_only_where_the_hub_answers_itself(
+    client: TestClient, settings: Settings
+) -> None:
+    def pinned(url: str) -> bool:
+        settings.public_url = url
+        body = client.post("/api/pairing-codes", headers=AUTH).json()
+        return body["ca_fingerprint"] is not None
+
+    assert pinned("https://localhost:8443")
+    assert pinned("https://[::1]:8443/")
+    # a reverse proxy: its certificate is not from the hub's CA
+    assert not pinned("https://proxy.example.lan")
+
+
+def test_files_mode_knows_the_names_of_its_certificate(tmp_path: Path) -> None:
+    tls.ensure_auto(tmp_path, "*.example.lan")
+    cert, key, ca = (tmp_path / n for n in (tls.SERVER_CERT, tls.SERVER_KEY, tls.CA_CERT))
+    material = tls.load_files(cert, key, ca)
+    assert material.fingerprint_for("https://Hub.example.lan:8443") == material.ca_fingerprint
+    assert material.fingerprint_for("https://hub.other.lan") is None
+
+
 def test_no_ca_when_tls_is_off(settings: Settings) -> None:
     from topcoat_hub.main import create_app
 

@@ -219,8 +219,8 @@ describe("the open node as a side panel (#179)", () => {
     done.focus();
     fireEvent.click(done);
     await waitFor(() => expect((within(side).getByLabelText("Status") as HTMLSelectElement).value).toBe("done"));
-    // the button is gone, and Escape still goes back
-    expect(document.activeElement).toBe(side);
+    // the button is gone, and Escape still goes back (the focus moves in an effect after the paint)
+    await waitFor(() => expect(document.activeElement).toBe(side));
     fireEvent.click(within(side).getByRole("button", { name: "Next entry" }));
     expect(await within(side).findByRole("heading", { name: /Check/ })).toBeTruthy();
   });

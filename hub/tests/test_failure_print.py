@@ -113,8 +113,12 @@ def test_a_repair_makes_no_headway_with_the_same_draft_or_the_same_refusal() -> 
     assert fp.no_headway([red]) is None
     unchanged = _draft("b", "die Reparatur passte zweimal nicht: x", "E   KeyError: 'k'\n")
     assert "are the same" in str(fp.no_headway([unchanged, red]))
-    # red tests all end with one sentence: whether they are the same failure is for repeats
-    assert fp.no_headway([_draft("c", red.error, "E   KeyError: 'k'\n"), red]) is None
+    # red tests all end with one sentence: other values are headway, left to repeats; the very
+    # same values after a change are none
+    assert fp.no_headway([_draft("c", red.error, "E   KeyError: 'm'\n"), red]) is None
+    assert "same values" in str(fp.no_headway([_draft("c", red.error, "E   KeyError: 'k'\n"), red]))
+    silent = _draft("c", red.error, "1 failed\n")  # no value named: nothing to compare
+    assert fp.no_headway([silent, _draft("b", red.error, "1 failed\n")]) is None
 
     refused = _draft("b", "passt nicht: hub/x.py:3: f() misses a; hub/x.py:9: f is defined 3 times")
     moved = _draft("c", "passt nicht: hub/x.py:5: f() misses a; hub/x.py:12: f is defined 3 times")

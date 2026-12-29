@@ -20,6 +20,21 @@ function atEdge(p: readonly string[]) {
   return p[0]!.trim() !== "" || p[ROWS - 1]!.trim() !== "" || p.some((l) => l[0] !== " " || l[COLS - 1] !== " ");
 }
 
+/** What a red run says about a scene: the numbers and one picture, as the pipeline's repair reads
+ * them (lines starting "seen| " reach it). */
+function seen(pictures: readonly (readonly string[])[]) {
+  const inkedCols = (p: readonly string[]) => p.flatMap((l) => [l.search(/\S/), l.trimEnd().length - 1]).filter((c) => c >= 0);
+  const cols = pictures.flatMap(inkedCols);
+  const rows = pictures.flatMap((p) => p.flatMap((l, i) => (l.trim() ? [i] : [])));
+  const out = pictures.filter(atEdge);
+  const lines = [
+    `box ${COLS}x${ROWS}; ink in columns ${Math.min(...cols)}-${Math.max(...cols)}, rows ${Math.min(...rows)}-${Math.max(...rows)}`,
+    `${out.length} of ${pictures.length} pictures have ink on the edge; one of them:`,
+    ...(out[0] ?? pictures[0]!).map((l) => `[${l}]`),
+  ];
+  return lines.map((l) => `\nseen| ${l}`).join("");
+}
+
 /** The share of the inked places of two pictures that only one of them inks. */
 function changed(a: readonly string[], b: readonly string[]) {
   let differ = 0;
@@ -73,10 +88,10 @@ describe("the pictures of an empty chat", () => {
       const film = scene.start(dice());
       const pictures = Array.from({ length: 260 }, () => boxed(film()));
       const out = pictures.filter(atEdge).length / pictures.length;
-      expect(out, "share of pictures with ink on the edge: draw the figure smaller, so that it has a margin").toBeLessThan(0.95);
+      expect(out, `share of pictures with ink on the edge: draw the figure smaller, so that it has a margin${seen(pictures)}`).toBeLessThan(0.95);
       const steps = pictures.slice(1).map((p, i) => changed(pictures[i]!, p));
       const mean = steps.reduce((a, b) => a + b, 0) / steps.length;
-      expect(mean, "share of the drawing that changes from one picture to the next: turn or move less per picture").toBeLessThan(0.6);
+      expect(mean, `share of the drawing that changes from one picture to the next: turn or move less per picture${seen(pictures)}`).toBeLessThan(0.6);
     },
   );
 

@@ -13047,6 +13047,83 @@
     "title": "NewBranch",
     "type": "object"
    },
+   "NodeAccess": {
+    "additionalProperties": false,
+    "properties": {
+     "can_change": {
+      "title": "Can Change",
+      "type": "boolean"
+     },
+     "owner_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Owner Id"
+     },
+     "owner_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Owner Name"
+     },
+     "users": {
+      "items": {
+       "$ref": "#/components/schemas/NodePerson"
+      },
+      "title": "Users",
+      "type": "array"
+     }
+    },
+    "required": [
+     "owner_id",
+     "owner_name",
+     "can_change",
+     "users"
+    ],
+    "title": "NodeAccess",
+    "type": "object"
+   },
+   "NodeAccessChange": {
+    "additionalProperties": false,
+    "properties": {
+     "owner_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Owner Id"
+     },
+     "shared": {
+      "items": {
+       "format": "uuid",
+       "type": "string"
+      },
+      "maxItems": 100,
+      "title": "Shared",
+      "type": "array"
+     }
+    },
+    "required": [
+     "shared"
+    ],
+    "title": "NodeAccessChange",
+    "type": "object"
+   },
    "NodeAt": {
     "additionalProperties": false,
     "properties": {
@@ -15082,6 +15159,30 @@
      "revision"
     ],
     "title": "NodePatch",
+    "type": "object"
+   },
+   "NodePerson": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "shared": {
+      "title": "Shared",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "shared"
+    ],
+    "title": "NodePerson",
     "type": "object"
    },
    "NodeSearch": {
@@ -39564,6 +39665,96 @@
     "summary": "Get Node"
    }
   },
+  "/api/nodes/{node_id}/access": {
+   "get": {
+    "description": "Whose node this is and who else may use its models (D157).",
+    "operationId": "get_node_access_api_nodes__node_id__access_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "node_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Node Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NodeAccess"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Node Access"
+   },
+   "put": {
+    "description": "Share a node, or hand it to another person. Only for a node of one's own (an admin: also\nof another admin or of nobody): an admin cannot open another person's machine to anyone, and\nafter handing a node over cannot take it back.",
+    "operationId": "put_node_access_api_nodes__node_id__access_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "node_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Node Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NodeAccessChange"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NodeAccess"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Put Node Access"
+   }
+  },
   "/api/nodes/{node_id}/actions": {
    "post": {
     "operationId": "trigger_action_api_nodes__node_id__actions_post",
@@ -40440,6 +40631,27 @@
   "/api/pairing-codes": {
    "post": {
     "operationId": "new_pairing_code_api_pairing_codes_post",
+    "parameters": [
+     {
+      "description": "whose node it will be; default: mine",
+      "in": "query",
+      "name": "owner",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "uuid",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "whose node it will be; default: mine",
+       "title": "Owner"
+      }
+     }
+    ],
     "responses": {
      "201": {
       "content": {
@@ -40461,6 +40673,16 @@
        }
       },
       "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
      }
     },
     "summary": "New Pairing Code"

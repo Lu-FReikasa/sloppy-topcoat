@@ -42,6 +42,7 @@ from topcoat_hub.config import Settings
 from topcoat_hub.db import release
 from topcoat_hub.embedding import Embedder, EmbeddingError, _fold
 from topcoat_hub.gateway import Gateway, GatewayError, background_work, spawn
+from topcoat_hub.job_log import for_person
 from topcoat_hub.knowledge_rules import keywords
 from topcoat_hub.memory_clarify import (
     UNPROVEN_REASON,
@@ -1947,6 +1948,7 @@ class MemoryService:
         return user_id in self._running
 
     @background_work
+    @for_person
     async def consolidate(self, user_id: uuid.UUID, trigger: str) -> uuid.UUID | None:
         """One consolidation run for one user; the run id, or None if one is already running
         for this user."""
