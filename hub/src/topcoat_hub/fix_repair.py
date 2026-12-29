@@ -20,8 +20,9 @@ So a red draft is repaired in rounds. Each round is one fresh run of ``fix_repai
 Its answer is edit blocks on the draft's files. The hub applies them to the draft, checks the
 result without running anything (draft_checks) and asks once more with the reason when it does not
 fit. The repaired draft then goes through the workshop like any other; red again, the next round
-starts with the new error. The rounds stop when the same failure comes three times, when the last
-two drafts are the same or were refused for the same reason (failure_print), or after
+starts with the new error. The rounds stop when the same failure comes twice with the same values
+or three times with others, when the last two drafts are the same or were refused for the same
+reason (failure_print), or after
 :data:`issue_fixes.REPAIR_ROUNDS` red drafts in a row; then the person decides. A round no model
 answered is no draft: it is not counted, and only a second one right after it ends the repair.
 
@@ -66,7 +67,7 @@ MAX_NAMES = 8
 _TELLING = re.compile(
     r"^(?:FAILED|ERROR)\s|^E\s|Error\b|Exception\b|^\S+\.(?:py|tsx?):\d+(?::\d+)?:|"
     r"\berror\b|^\s*(?:×|FAIL)\s|^>\s|assert|"  # noqa: RUF001 (vitest)
-    r"^gofmt(?:: |\|)|^\s*--- FAIL: |^panic: |^\s*(?:vet: )?[\w./-]+\.go:\d+(?::\d+)?: ",
+    r"^gofmt(?:: |\|)|seen\| |^\s*--- FAIL: |^panic: |^\s*(?:vet: )?[\w./-]+\.go:\d+(?::\d+)?: ",
 )
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 # records the code under test logged, not what broke
@@ -82,7 +83,8 @@ def failure_text(why: str, output: str) -> str:
         if not ln.strip() or not _TELLING.search(ln) or _LOG_RECORD.match(ln):
             continue
         # the diff of gofmt (run-tests.sh) needs its equal lines: two "}" are two lines of it
-        if ln not in telling or ln.startswith("gofmt|"):
+        # "seen|": what a test saw, a drawing or numbers; its equal lines belong to it
+        if ln not in telling or ln.startswith("gofmt|") or "seen| " in ln:
             telling.append(ln)
     body = "\n".join(telling) if telling else "\n".join(lines[-60:])
     text = f"{why}\n\n{body}".strip()
