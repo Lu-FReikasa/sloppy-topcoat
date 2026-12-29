@@ -12,13 +12,13 @@ import logging
 import time
 import uuid
 from dataclasses import replace
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import app_scope, chat, screen_reads, tool_groups, work_repo
+from topcoat_hub import app_scope, chat, extensions, screen_reads, tool_groups, work_repo
 from topcoat_hub.agent_events import task_event
 from topcoat_hub.agent_loop import (
     AgentLoop,
@@ -368,6 +368,11 @@ class ToolsAdapter:
     async def available(self, caller: Caller) -> list[dict[str, Any]]:
         """What the caller is offered; a run with an allow-list is offered nothing outside it."""
         offered = await self._available(caller)
+        # an extension's read tools (D156), in the hub like the notes: never a task's only tools,
+        # except in a program the extension names
+        own = extensions.offered_tools(caller.application)
+        if own and (offered or caller.application is not None):
+            offered = [*offered, *own]
         if caller.allowed_capabilities is None:
             return offered
         return [t for t in offered if t["capability"] in caller.allowed_capabilities]
@@ -528,6 +533,8 @@ class ToolsAdapter:
             return await self.wiki.run_tool(caller, capability, tool_input)
         if node_id == KB_NODE_ID and self.kb is not None:
             return await self.kb.run_tool(caller, capability, tool_input)
+        if (found := extensions.find_tool(node_id, capability)) is not None:
+            return await self._extension_tool(caller, *found, tool_input)
         if node_id == SHEETS_NODE_ID and self.sheets is not None:
             return await self.sheets.run_tool(caller, capability, tool_input)
         if node_id == MODELS_NODE_ID and capability == FIT_CAPABILITY and self.fit is not None:
@@ -544,6 +551,26 @@ class ToolsAdapter:
             url_refusal=url_refusal,
             offline=offline,
         )
+
+    async def _extension_tool(
+        self,
+        caller: Caller,
+        ext: extensions.Extension,
+        tool: extensions.Tool,
+        tool_input: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Run an extension's read tool (D156) after the checks that are the core's."""
+        if caller.application not in ext.applications:
+            raise ToolError(403, "forbidden", "application not allowed")
+        if (why := extensions.input_problem(tool.input_schema, tool_input)) is not None:
+            raise ToolError(400, "bad_input", why)
+        output = await tool.run(self.tools.sessionmaker, caller.user_id, tool_input)
+        return {
+            "ok": True,
+            "output": output,
+            "at": datetime.now(UTC).isoformat(),
+            "bytes": len(str(output)),
+        }
 
     async def _github_plugin(self, caller: Caller) -> uuid.UUID | None:
         """The connected GitHub plug-in node this caller may use, if there is one."""
@@ -679,7 +706,7 @@ class AgentService:
             task = await store.create_task(
                 prompt,
                 model,
-                "gui" if user.is_person else "api",
+                user.starts_as,
                 origin,
                 stored,
                 kind,
@@ -940,7 +967,7 @@ class AgentService:
 
     async def _run(self, task_id: uuid.UUID, user_id: uuid.UUID) -> None:
         # whoever scheduled it (another person's ended run, a restart): the run is its owner's,
-        # also before the loop starts (the wait for a sleeping node looks at nodes, D156)
+        # also before the loop starts (the wait for a sleeping node looks at nodes, D157)
         set_job_context(user_id=user_id)
         try:
             with work_repo.working_on(await self._repo_of(task_id, user_id)):

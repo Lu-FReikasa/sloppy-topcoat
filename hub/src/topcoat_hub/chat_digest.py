@@ -376,7 +376,7 @@ class ChatDigester:
     async def _pump(self) -> None:
         """Start what can start now: the next summary when none runs, and a check on each free
         node. Every finished look wakes the queue again."""
-        # whoever kicked the queue started this: the chats need not be theirs (D156)
+        # whoever kicked the queue started this: the chats need not be theirs (D157)
         set_job_context(user_id=None)
         try:
             while True:
@@ -447,7 +447,7 @@ class ChatDigester:
         for conversation_id, (user_id, author) in waiting:
             if conversation_id in self._active or conversation_id not in self._checks:
                 continue
-            with acting_for(user_id):  # the checkers this chat's person may use (D156)
+            with acting_for(user_id):  # the checkers this chat's person may use (D157)
                 models = await self.gateway.list_models()
                 chain = await self.gateway.resolver.chain("check")
             nodes = {e["node"] for m in models for e in m["topcoat"]["nodes"]}

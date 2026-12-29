@@ -16,7 +16,7 @@ from typing import Any
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from topcoat_hub import folder_releases, kb_proposals, sheet_proposals
+from topcoat_hub import extensions, folder_releases, kb_proposals, sheet_proposals
 from topcoat_hub.models import (
     AgentProposal,
     Message,
@@ -103,7 +103,7 @@ async def of_conversation(
             made += 1
         else:
             waiting.append(capability)
-            inside = inside and kind in _INSIDE
+            inside = inside and (kind in _INSIDE or extensions.is_card(kind))
     sets = await db.scalars(
         select(ProjectChangeSet.status).where(
             ProjectChangeSet.user_id == user_id,

@@ -121,14 +121,14 @@ class Node(Base):
     config: Mapped[dict[str, Any]] = mapped_column(JSONB)
     config_hash: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    # Whose machine this is (D156); None = the house's (the admins')
+    # Whose machine this is (D157); None = the house's (the admins')
     owner_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
     )
 
 
 class NodeShare(Base):
-    """A node's owner lets another person use its models (D156)."""
+    """A node's owner lets another person use its models (D157)."""
 
     __tablename__ = "node_shares"
 
@@ -898,7 +898,7 @@ class AgentTask(Base):
     model: Mapped[str | None] = mapped_column(String(255))  # requested model, None = the default
     # gui | api: where the task was started. A task started with an API key never runs with the
     # rights of an admin (the same rule as for capability calls, D29).
-    via: Mapped[str] = mapped_column(String(10), default="gui")
+    via: Mapped[str] = mapped_column(String(10), default="gui")  # gui | script | api | program
     # tasks | chat: a check that a chat answer started (E3-01d) is not listed on the Tasks page
     origin: Mapped[str] = mapped_column(String(10), default="tasks", server_default="tasks")
     # E3-04: {"nodes": [...]|null, "groups": [...]|null} the task may use, on top of the grants

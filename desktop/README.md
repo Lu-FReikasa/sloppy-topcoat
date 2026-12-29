@@ -44,6 +44,8 @@ stays up while it is in front, Esc belongs to the tool meanwhile, and the overla
 So does a click into a program on a screen where no overlay window is shown (the overlay on the main screen, a program
 on the second one): that program keeps the focus and Esc, and the overlay goes when a program on a covered screen takes
 the focus (client 0.2.2).
+A file dialog the page opened belongs to the overlay (client 0.3.2): the overlay stays behind it, Esc cancels the
+dialog only, and a click into another program hides the overlay as usual.
 `"mode": "windows"` brings back the selector and a native window per program; the tray has both.
 
 Until 0.1 the overlay was one window over the rectangle around all screens (`?screens=…`, still understood by the page):
@@ -69,7 +71,7 @@ Settings › Desktop client shows the version and, when the hub has a newer rele
 The client takes only a release signed with a key built into it (D50): the page hands it the signed manifest
 (`?client=update&…`), then downloads the program; the client checks signature, version, size and SHA-256
 (`src/update.rs`), writes the checked program next to itself, renames itself to `<name>.old.exe`, puts the new one
-in its place and starts it; when that fails, the old one goes back. Shortcuts keep working. To go back, rename the `.old.exe`. Install it once into a fixed folder
+in its place and starts it; when that fails, the old one goes back. Shortcuts keep working, and the overlay opens again by itself (a start by hand or by the autostart stays in the tray). To go back, rename the `.old.exe`. Install it once into a fixed folder
 (`%LOCALAPPDATA%\Programs\Topcoat\topcoat-desktop.exe`) and point the Start menu and autostart shortcuts there.
 
 A release: bump `version` in `Cargo.toml` and `tauri.conf.json`, build with the public update keys

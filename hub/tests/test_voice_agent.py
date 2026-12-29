@@ -500,7 +500,7 @@ def test_the_agents_answers_are_spoken_on_the_dialogues_own_node_when_it_can() -
     service = VoiceService(None, Tools())  # type: ignore[arg-type]
 
     async def none_closed(_caller: Any) -> set[uuid.UUID]:
-        return set()  # node ownership (D156) is test_node_access.py's
+        return set()  # node ownership (D157) is test_node_access.py's
 
     service._closed = none_closed  # type: ignore[method-assign]
     caller = SimpleNamespace(user_id=uuid.uuid4())

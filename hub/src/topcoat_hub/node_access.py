@@ -1,4 +1,4 @@
-"""Who may have a node's models answer for them (D156): the one rule, for the gateway and for the
+"""Who may have a node's models answer for them (D157): the one rule, for the gateway and for the
 node capabilities that run a model (voice)."""
 
 import uuid

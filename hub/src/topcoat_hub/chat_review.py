@@ -663,7 +663,7 @@ class ChatReviewer:
     @background_work
     @for_person
     async def _run_for(self, user_id: uuid.UUID, rows: list[Any]) -> int:
-        models = await self.gateway.list_models()  # those this person may use (D156)
+        models = await self.gateway.list_models()  # those this person may use (D157)
         async with self.sessionmaker() as db:
             store = MemoryStore(db, user_id)
             run = await store.start_run("scheduled", "review")

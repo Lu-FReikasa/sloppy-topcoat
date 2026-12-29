@@ -106,6 +106,7 @@ SECURITY_CORE = (
     "hub/src/topcoat_hub/redaction.py",
     # the secret patterns redaction and the audit rely on
     "hub/src/topcoat_hub/memory_filter.py",
+    "hub/src/topcoat_hub/secret_layouts.py",
     # the machine names that stay out of a web query or address
     "hub/src/topcoat_hub/internal_names.py",
     # the class of a report: what passes on only with an approval
@@ -856,6 +857,10 @@ CONTEXT_LINES = 12  # lines shown on each side of the place a misquoted edit mea
 # the line between the hub's tests and the web checks in the workshop image's output
 # (deploy/workshop/pytest/run-tests.sh)
 WEB_MARK = "=== web: lint, typecheck, tests"
+# the hub test file that makes the workshop image run only what a change of web/ alone needs, and
+# the line such a run says (same script)
+GUI_TESTS = "tests/test_gui_readers.py"
+GUI_MARK = "=== gui-only change"
 # the line after a red web gate, before the hub's checks (same script): the run goes on, because
 # only the hub knows whether the draft can have caused it (#981)
 WEB_GATE_FAILED = "=== web gate failed"
@@ -1259,6 +1264,7 @@ class FixService:
         self.bus: Any = None  # EventBus, to tell the inbox (main.py)
         self._locks: dict[str, asyncio.Lock] = {}
         self._line: dict[uuid.UUID, str] = {}  # clicks waiting for a workshop copy, in order
+        self._old_image = False  # the workshop image does not know GUI_TESTS
         self._tasks: set[asyncio.Future[Any]] = set()
         self._following: set[uuid.UUID] = set()  # fixes whose test run is followed now
         self.waker: Any = None  # async (node_id, model) -> number of packets
@@ -2144,6 +2150,18 @@ class FixService:
                 return None
             raise
 
+    async def _suite_args(
+        self, caller: Caller, node: uuid.UUID, fix: IssueFix, repo: dict[str, Any]
+    ) -> dict[str, Any]:
+        """What the whole run of ``fix`` is started with: a draft of web/ alone runs the hub tests
+        that read the GUI only (live 2026-12-29: 9 of 12 minutes a round were hub tests)."""
+        paths = _draft_paths(fix)
+        if self._old_image or not paths or not all(p.startswith("web/") for p in paths):
+            return repo
+        if await self._live_text(caller, node, f"hub/{GUI_TESTS}") is None:
+            return repo
+        return {**repo, "path": GUI_TESTS}
+
     async def _apply_steps(self, caller: Caller, fix: IssueFix) -> tuple[uuid.UUID, str] | None:
         async with self.sessionmaker() as db:
             issue = await db.get(ProjectNode, fix.issue_id)
@@ -2227,7 +2245,8 @@ class FixService:
             # one whole suite at a time; held until _apply has followed it to its end
             await self._suite.acquire()
             try:
-                started = await self._run(caller, node, fix, "repo.test_start", repo)
+                suite = await self._suite_args(caller, node, fix, repo)
+                started = await self._run(caller, node, fix, "repo.test_start", suite)
             except BaseException:
                 self._suite.release()
                 raise
@@ -2255,6 +2274,7 @@ class FixService:
                     "notes": notes,
                     **broken,
                     **measured,
+                    **({"gui_only": True} if suite.get("path") == GUI_TESTS else {}),
                     **({"quick": f"{', '.join(quick)}: passed"} if quick else {}),
                 },
             )
@@ -2318,6 +2338,24 @@ class FixService:
             if rest > 0:
                 await asyncio.sleep(rest)
 
+    async def _ran_too_little(self, fix: IssueFix, out: dict[str, Any]) -> bool:
+        """A workshop image from before the short run takes its file for a quick check and runs no
+        web test: never a result. The next try runs the whole suite."""
+        tests = fix.tests or {}
+        if not tests.get("gui_only") or out.get("state") not in ("passed", "failed"):
+            return False
+        log_text = str(out.get("log") or "")
+        if any(mark in log_text for mark in (GUI_MARK, WEB_MARK, WEB_GATE_FAILED)):
+            return False  # the web checks ran
+        self._old_image = True
+        await self._infra(
+            fix.id,
+            "the workshop test image is older than the hub: rebuild it; until then every run is "
+            "the whole suite",
+            {**tests, "state": "error"},
+        )
+        return True
+
     async def _follow_run(
         self, caller: Caller, fix_id: uuid.UUID, node: uuid.UUID, job: str
     ) -> dict[str, Any] | None:
@@ -2327,6 +2365,8 @@ class FixService:
         stop_at = WEB_GATE_FAILED if touches_web(_draft_paths(fix)) else ""
         out = await self._wait_job(caller, node, job, stop_at=stop_at)
         fix = await self.get(caller.user_id, fix_id)
+        if await self._ran_too_little(fix, out):
+            return None
         if (fix.tests or {}).get("phase") == "quick" and str(out.get("state")) == "passed":
             # followed again after a restart: the quick check passed, the whole run never started
             # (the workshop went back to the live code); the draft waits for its click again

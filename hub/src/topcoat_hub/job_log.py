@@ -72,7 +72,7 @@ def job_context() -> JobContext:
 @contextlib.contextmanager
 def acting_for(user_id: uuid.UUID) -> Iterator[None]:
     """The requests made inside the block are this person's: they reach only the nodes the person
-    may use (D156). For the hub's own loops that work for one person after another."""
+    may use (D157). For the hub's own loops that work for one person after another."""
     token = set_job_context(user_id=user_id)
     try:
         yield

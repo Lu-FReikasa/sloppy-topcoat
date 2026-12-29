@@ -39667,7 +39667,7 @@
   },
   "/api/nodes/{node_id}/access": {
    "get": {
-    "description": "Whose node this is and who else may use its models (D156).",
+    "description": "Whose node this is and who else may use its models (D157).",
     "operationId": "get_node_access_api_nodes__node_id__access_get",
     "parameters": [
      {
@@ -49004,6 +49004,7 @@
   },
   "/api/stream": {
    "get": {
+    "description": "The live events of a person's open pages: their own, for an admin also the machines'.",
     "operationId": "stream_api_stream_get",
     "responses": {
      "200": {

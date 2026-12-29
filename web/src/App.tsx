@@ -1,6 +1,6 @@
 import { Herald } from "./persona/Herald";
 import { heraldOf, signalTask } from "./persona/heraldNews";
-import { useCallback, useEffect, useMemo, useReducer, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiClient, UnauthorizedError } from "./api/client";
 import { connectStream, LOST_AFTER_MS, type StreamStatus } from "./api/sse";
@@ -112,7 +112,10 @@ function AuthedApp({ token, onLogout, onUnauthorized }: AuthedProps) {
     [token, onUnauthorized],
   );
 
+  // the list of machines is an admin's; before the profile is known nobody is asked for it
+  const mayListNodes = useRef(false);
   const refreshNodes = useCallback((): Promise<boolean> => {
+    if (!mayListNodes.current) return Promise.resolve(false);
     return api.listNodes().then(
       (nodes) => {
         setNodesError(null);
@@ -131,13 +134,18 @@ function AuthedApp({ token, onLogout, onUnauthorized }: AuthedProps) {
     api.me().then(
       (m) => {
         setMe(m);
+        mayListNodes.current = m.role !== "user";
+        refreshNodes();
         // The user's stored choice wins over this browser's language.
         if (isLanguage(m.language) && m.language !== i18n.resolvedLanguage)
           applyLanguage(m.language);
       },
-      () => undefined,
+      () => {
+        // without a profile: ask anyway, the hub guards the route
+        mayListNodes.current = true;
+        refreshNodes();
+      },
     );
-    refreshNodes();
   }, [api, refreshNodes, i18n]);
 
   const saveLanguage = useCallback(

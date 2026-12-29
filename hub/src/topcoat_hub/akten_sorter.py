@@ -159,7 +159,7 @@ class AktenSorter:
                     message_id=message_id,
                 )
                 try:
-                    mine = await self._model()  # one this person may use (D156)
+                    mine = await self._model()  # one this person may use (D157)
                     settled = mine is not None and await self._settled(mine, message_id, turn)
                 except Exception:  # this turn's own trouble: it must not hold up the others
                     log.exception("akten: turn %d could not be filed", message_id)

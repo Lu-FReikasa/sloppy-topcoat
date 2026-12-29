@@ -1,4 +1,4 @@
-"""D156: a node has an owner and may be shared; models answer only from nodes the person may use."""
+"""D157: a node has an owner and may be shared; models answer only from nodes the person may use."""
 
 import uuid
 from typing import Any

@@ -10,9 +10,19 @@ fi
 # One test file (the quick check: the template's `pytest -q` plus a path) is a check of the hub
 # alone: no web gate, no workers. The whole run has no .py argument.
 QUICK=""
+GUI=""
 for arg in "$@"; do
-  case "$arg" in *.py) QUICK=1 ;; esac
+  case "$arg" in tests/test_gui_readers.py) GUI=1 ;; *.py) QUICK=1 ;; esac
 done
+# A change of web/ alone (issue_fixes.GUI_TESTS, given by the hub): the web gate, the hub tests that
+# read web/ (the list in that file) and the web tests; not the whole hub suite, not the node.
+GUI_MARK="=== gui-only change: the hub tests that read web/, then the web checks"
+if [ -n "$GUI" ]; then
+  QUICK=""
+  # shellcheck disable=SC2046  # file names without blanks, one argument each
+  set -- "$@" $(sed -n 's/^    "\(test_[a-z0-9_]*\.py\)",$/tests\/\1/p' /work/hub/tests/test_gui_readers.py)
+  echo "$GUI_MARK"
+fi
 
 # Web gate first (live 2026-12-10: two of four drafts ran the 14 minute hub suite and then failed on one
 # tsc or eslint line that takes seconds to find). Lint and typecheck of web/ run before the hub tests.
@@ -180,7 +190,7 @@ fi
 # network: the modules of node/go.sum are in the image. The output streams (the workshop ends a run
 # that is silent too long).
 node=""
-if [ -f "$WORK/node/go.mod" ] && [ -x /usr/local/go/bin/go ]; then
+if [ -z "$GUI" ] && [ -f "$WORK/node/go.mod" ] && [ -x /usr/local/go/bin/go ]; then
   echo "=== node: gofmt, vet, test"
   rm -rf /tmp/pgdata /tmp/gate /tmp/mypy-cache /tmp/ruff-cache
   rm -f /tmp/node-rc /tmp/gofmt.diff
@@ -211,4 +221,5 @@ fi
 if [ -n "$node" ]; then
   if [ "$node" = 0 ]; then echo "=== node: ok"; else echo "=== node: failed"; fi
 fi
+[ -z "$GUI" ] || echo "$GUI_MARK"  # again: the hub reads the end of the output
 exit $rc

@@ -244,7 +244,7 @@ class VoiceService:
 
     async def _closed(self, caller: Caller) -> set[uuid.UUID]:
         """The nodes whose models may not answer for the caller: listening and speaking are a
-        model's work, so ownership holds for them as for a chat (D156)."""
+        model's work, so ownership holds for them as for a chat (D157)."""
         async with self.sessionmaker() as db:
             return await closed_nodes(db, caller.user_id)
 

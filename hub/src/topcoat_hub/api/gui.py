@@ -31,7 +31,7 @@ from topcoat_hub.api.gui_answers import (
 )
 from topcoat_hub.api.node import create_pairing_code
 from topcoat_hub.api.scheduling import standing_roles
-from topcoat_hub.auth import CurrentUser, api_user, require_admin, sign_in_check
+from topcoat_hub.auth import CurrentUser, api_user, page_user, require_admin, sign_in_check
 from topcoat_hub.build_info import BUILD
 from topcoat_hub.config import Settings
 from topcoat_hub.db import get_db
@@ -653,7 +653,7 @@ async def get_node_access(
     db: AsyncSession = Depends(get_db),
     user: CurrentUser = Depends(require_admin),
 ) -> dict[str, Any]:
-    """Whose node this is and who else may use its models (D156)."""
+    """Whose node this is and who else may use its models (D157)."""
     node = await db.get(Node, node_id)
     if node is None:
         raise HTTPException(404, {"code": "not_found", "message": "unknown node"})
@@ -749,6 +749,11 @@ async def tls_ca(request: Request) -> Response:
     )
 
 
+# the events without an owner that every person's page needs; all others tell of the machines and
+# the hub's own work and go to admins only. A new event is therefore hidden until it is named here.
+EVERYBODYS_EVENTS = frozenset({"ui_access", "ui_prefs", "ui_themes", "ui_plugins"})
+
+
 def _sse(event: str, data: dict[str, Any]) -> str:
     return f"event: {event}\ndata: {json.dumps(data, separators=(',', ':'))}\n\n"
 
@@ -761,10 +766,13 @@ async def sse_stream(
     stop: asyncio.Event | None = None,
     signed_in: Callable[[], Awaitable[bool]] | None = None,
     recheck_seconds: float = 30.0,
+    everything: bool = True,
 ) -> AsyncIterator[str]:
     """Yield SSE frames from the bus until the client goes away or ``stop`` is set (the hub is
     stopping: stopping.py). An event that belongs to one user (``_user`` in its data: the
-    agent's task events, D20) goes to that user's streams only, and ``_user`` is not sent. A
+    agent's task events, D20) goes to that user's streams only, and ``_user`` is not sent; one
+    without an owner goes to an admin (``everything``) or, when it is one of
+    :data:`EVERYBODYS_EVENTS`, to everybody. A
     stream opened by a sign-in session ends within ``recheck_seconds`` once ``signed_in`` says
     the session has ended (signed out, ended by the admin, #343): the browser's reconnect then
     meets the sign-in check again."""
@@ -798,6 +806,8 @@ async def sse_stream(
                 if owner != user_id:
                     continue
                 data = {k: v for k, v in data.items() if k != "_user"}
+            elif not everything and event not in EVERYBODYS_EVENTS:
+                continue
             yield _sse(event, data)
     finally:
         # a stream cancelled while it waits (the client went away) leaves no queue.get behind
@@ -809,9 +819,9 @@ async def sse_stream(
 
 
 @router.get("/stream", response_class=EventStream)
-async def stream(request: Request, user: CurrentUser = Depends(require_admin)) -> StreamingResponse:
+async def stream(request: Request, user: CurrentUser = Depends(page_user)) -> StreamingResponse:
+    """The live events of a person's open pages: their own, for an admin also the machines'."""
     state = services(request)
-    # the admin stream: only a session or the admin token (no key) reaches it
     signed_in = sign_in_check(state.sessionmaker, user)
     return StreamingResponse(
         sse_stream(
@@ -821,6 +831,7 @@ async def stream(request: Request, user: CurrentUser = Depends(require_admin)) -
             user.id,
             stop=stopping(),
             signed_in=signed_in,
+            everything=user.is_admin,
         ),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},

@@ -19,9 +19,10 @@ from sqlalchemy import create_engine, text
 from starlette.websockets import WebSocketDisconnect
 
 from tests.conftest import DEV_TOKEN, assert_clean_shutdown
+from tests.users import make_user
 from topcoat_hub import oidc
 from topcoat_hub.api import voice as voice_api
-from topcoat_hub.auth import origin_ok
+from topcoat_hub.auth import SESSION_COOKIE, origin_ok
 from topcoat_hub.config import Settings
 from topcoat_hub.main import create_app
 from topcoat_hub.oidc import pkce_challenge, safe_next
@@ -241,6 +242,50 @@ def test_with_oidc_the_admin_token_is_not_the_persons_click(
     sign_in(hub, fake)
     assert hub.delete("/api/auth/sessions", headers={"origin": HUB}).status_code == 204
     assert hub.get("/api/me").status_code == 401  # signed out everywhere
+
+
+def open_stream(c: TestClient, headers: list[tuple[bytes, bytes]]) -> int:
+    """The status ``GET /api/stream`` answers with; the page leaves at once (the client of the
+    tests would wait for the end of the stream)."""
+    status: list[int] = []
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "GET",
+        "scheme": "https",
+        "path": "/api/stream",
+        "raw_path": b"/api/stream",
+        "root_path": "",
+        "query_string": b"",
+        "headers": [(b"host", b"testserver"), *headers],
+        "client": ("testclient", 50000),
+        "server": ("testserver", 443),
+        "state": {},
+    }
+
+    async def receive() -> dict[str, Any]:
+        return {"type": "http.disconnect"}
+
+    async def send(message: dict[str, Any]) -> None:
+        if message["type"] == "http.response.start":
+            status.append(message["status"])
+
+    assert c.portal is not None
+    c.portal.call(c.app, scope, receive, send)
+    return status[0]
+
+
+def test_a_page_without_the_admin_role_opens_the_live_stream_a_key_does_not(
+    hub: TestClient, fake: FakeIssuer, clean_db: str
+) -> None:
+    """A page of a person who is no admin said "hub not reachable" for ever: the stream was 403."""
+    sign_in(hub, fake)
+    assert hub.get("/api/me").json()["role"] == "user"
+    cookie = hub.cookies.get(SESSION_COOKIE)
+    assert open_stream(hub, [(b"cookie", f"{SESSION_COOKIE}={cookie}".encode())]) == 200
+    _, key = make_user(clean_db, "with-a-key")
+    assert open_stream(hub, [(b"authorization", key["Authorization"].encode())]) == 403
 
 
 def test_the_admin_row_is_linked_only_to_the_subject_set_by_hand(

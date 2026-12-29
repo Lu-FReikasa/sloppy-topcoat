@@ -9,7 +9,7 @@ from difflib import SequenceMatcher
 from typing import Any
 
 from topcoat_hub.sheets import verses
-from topcoat_hub.sheets.chordpro import Sheet
+from topcoat_hub.sheets.chordpro import Line, Sheet
 from topcoat_hub.sheets.chords import parse_chord
 
 MAX_DETAIL = 6
@@ -50,6 +50,11 @@ def _chord_run(line: str) -> bool:
     """Two chord names standing apart in a sung line ("F      G ..."): a chord line read as text."""
     apart = re.findall(r"(?:^|(?<=\s\s))([A-H][#b]?(?:m|7|m7|sus[24])?)(?=\s\s|$)", line)
     return sum(1 for t in apart if parse_chord(t) is not None) >= 2
+
+
+def _lone_chord(ln: Line) -> bool:
+    """A chord name as the only word under the line's chords ("Bm      [Em]")."""
+    return bool(ln.chords) and parse_chord(ln.lyrics.strip()) is not None
 
 
 def _words(text: str) -> list[str]:
@@ -105,7 +110,14 @@ def findings(sheet: Sheet, sources: list[dict[str, Any]]) -> list[dict[str, Any]
         add("ascii_umlauts", list(dict.fromkeys(ascii_words)))
     if left := [ln for ln in lines if _LEFTOVER.search(ln) and f" {_plain(ln)} " not in sung]:
         add("leftover_lines", left)
-    if run := [ln for ln in lines if _chord_run(ln)]:
+    lone = [
+        ln.lyrics.strip()
+        for s in sheet.sections
+        if s.repeat_of is None and s.kind != "tab"
+        for ln in s.lines
+        if ln.comment is None and _lone_chord(ln)
+    ]
+    if run := [ln for ln in lines if _chord_run(ln)] + lone:
         add("chords_in_lyrics", run)
     own = [s for s in sheet.sections if s.repeat_of is None]
     single = [s for s in own if verses.unnamed(s) and verses.sung_lines(s) == 1]

@@ -366,7 +366,7 @@ class ModelResolver:
     async def _for_person(
         self, chain: list[tuple[str, str]], role: str
     ) -> tuple[list[tuple[str, str]], dict[str, Any]]:
-        """``chain`` without the nodes the person may not use (D156). A guest's own nodes the row
+        """``chain`` without the nodes the person may not use (D157). A guest's own nodes the row
         does not name stand at its end, so work goes on there when no shared node takes it."""
         person = job_context().user_id
         views = {v.name: v for v in await self.gateway.node_views()}

@@ -1,4 +1,4 @@
-"""Nodes have an owner and can be shared (D156).
+"""Nodes have an owner and can be shared (D157).
 
 Every node that exists belongs to the seeded admin row: until now the hub had one person.
 

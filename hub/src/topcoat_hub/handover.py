@@ -576,7 +576,7 @@ class HandoverService:
             if h is None or h.status != "sent":
                 return
         ok = task.status == "done"
-        with acting_for(h.user_id):  # the report is this person's (D156)
+        with acting_for(h.user_id):  # the report is this person's (D157)
             summary = await self._summary(h, task.summary or "", names) if ok else None
         async with self.sessionmaker() as db:
             h = await db.get(Handover, handover_id)

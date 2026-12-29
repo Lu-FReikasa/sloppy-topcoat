@@ -759,7 +759,7 @@ class _NodeView:
     voice_holds_gpu: bool = False
     # when the hub last stored the node's heartbeat or inventory (None: never)
     seen_at: datetime | None = None
-    # D156: who may have this node answer for them
+    # D157: who may have this node answer for them
     owner_id: uuid.UUID | None = None
     users: frozenset[uuid.UUID] = frozenset()  # node_access.node_users
     admins: frozenset[uuid.UUID] = frozenset()
@@ -986,7 +986,7 @@ class Gateway:
         return self._resolver
 
     async def _usable(self) -> list[_NodeView]:
-        """The nodes that may answer for the person the work is for (D156): their own and those
+        """The nodes that may answer for the person the work is for (D157): their own and those
         shared with them; work for no person in particular stays on the admins' machines."""
         person = job_context().user_id
         nodes = await self._nodes()

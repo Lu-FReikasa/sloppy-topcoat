@@ -4,7 +4,7 @@ import { ApiError, type ApiClient } from "../api/client";
 import type { NodeAccess as Access } from "../types";
 import { askConfirm } from "./askConfirm";
 
-/** Whose node this is and who else may use its models (D156). Another person's node is shown, not
+/** Whose node this is and who else may use its models (D157). Another person's node is shown, not
  *  changed: only its owner does that. */
 export function NodeAccess({ api, nodeId }: { api: ApiClient; nodeId: string }) {
   const { t } = useTranslation();

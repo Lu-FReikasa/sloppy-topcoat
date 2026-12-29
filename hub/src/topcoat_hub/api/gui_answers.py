@@ -196,7 +196,7 @@ class NodePerson(Answer):
 class NodeAccess(Answer):
     owner_id: str | None
     owner_name: str | None
-    # False for another person's machine: only its owner changes who may use it (D156)
+    # False for another person's machine: only its owner changes who may use it (D157)
     can_change: bool
     users: list[NodePerson]
 
