@@ -1784,6 +1784,9 @@ class RunService:
                 f"gilt vor dem, was ein Modell vermutet)\n{decided}"
             )
 
+        async def search(pattern: str, path: str) -> dict[str, Any] | None:
+            return await self.fixes.find_live(user_id, pattern, path)
+
         async def outline(path: str) -> list[dict[str, Any]]:
             return await self.fixes.outline_live(user_id, path)
 
@@ -1805,6 +1808,7 @@ class RunService:
             start,
             try_run,
             review=True,
+            search=search,
             outline=outline,
             budget_seconds=budget,
             places=lambda: self.blocks.free_places(user_id),

@@ -1334,7 +1334,11 @@ INVESTIGATE_ROUND: dict[str, Any] = {
                 "Answer with ONE JSON object and nothing else, either further questions:\n"
                 '{"questions": [{"to": "dev" or "admin" or "research", "question": "<one precise '
                 'question>"}]}'
-                f"\n(1 to {MAX_PROBES}; ask only what the findings do not answer yet). Follow the "
+                f"\n(1 to {MAX_PROBES}; ask only what the findings do not answer yet). "
+                "For where a name stands (every caller, every use, where it is defined) do not "
+                'ask dev: add "find": [{"pattern": "<extended regular expression>", "path": '
+                '"<optional folder or file>"}] (up to 5, alone or beside questions); the hub '
+                "searches the live code and gives you every hit. Follow the "
                 "value or the call through the code from where it enters (the request, the "
                 "parsing of the input) to where it is used; when an answer does not explain the "
                 "observed behaviour, ask about the step before it, and do not take the place the "
