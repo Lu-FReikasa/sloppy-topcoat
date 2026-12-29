@@ -11,6 +11,8 @@ import base64
 import re
 from collections.abc import Callable
 
+from topcoat_hub import secret_layouts
+
 _UUID = re.compile(r"^[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$")
 
 # "<secret word> [up to a few words] <is | = | : | set to> <value>". The word may be the end of a
@@ -566,6 +568,21 @@ def _is_shown(m: re.Match[str], counts: int, group: str = "value") -> bool:
     return counts != _LOOK or any(c.isdigit() for c in bare) or any(c.isupper() for c in bare[1:])
 
 
+def _in_layout(value: str, kind: int) -> bool:
+    """Is ``value``, found in one of the layouts of :mod:`topcoat_hub.secret_layouts`, a secret?"""
+    bare = _MARKER.sub("", value).strip(".,;:!?)(\"'`*_ \t")
+    if len(bare) < 3 or bare.lower() in _NOT_A_VALUE or _PLACEHOLDER.fullmatch(bare):
+        return False
+    if kind in (secret_layouts.COMMAND, secret_layouts.DIGITS):
+        return re.fullmatch(r"(?i)\$env:\w+", bare) is None
+    return secret_layouts.mixed(bare) and not _METHOD.fullmatch(bare)
+
+
+def _in_layout_or_text(value: str, kind: int) -> bool:
+    """The same for a removal, where a whole text in quotes behind "password" goes."""
+    return _in_layout(value, kind) or (kind == secret_layouts.SENTENCE and " " in value.strip())
+
+
 # A hash-like word: seven or more hex characters with both letters and digits (a commit).
 _COMMIT = re.compile(r"\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b")
 # The assistant's own acts and words are not what the user said or confirmed.
@@ -660,6 +677,12 @@ def check(text: str, prose: bool = False) -> str | None:
     ``password`` rule then fires only when a value stands behind the word (see
     :func:`_password_in_prose`), every other rule is as strict as ever. Notes, answers and
     anything that leaves the hub always use the strict form."""
+    if rule := _check(text, prose):
+        return rule
+    return "password" if secret_layouts.values(text, _in_layout) else None
+
+
+def _check(text: str, prose: bool = False) -> str | None:
     for name, pattern in _PATTERNS:
         if name == "password" and prose:
             if _password_in_prose(text):
@@ -880,6 +903,19 @@ def _without_pairs(
     return (_CUT.sub(cut, text) if bare else text), fired
 
 
+def _without_found(
+    text: str,
+    apart: list[tuple[re.Pattern[str], str, set[str]]],
+    pairs: list[tuple[re.Pattern[str], set[str]]],
+    layouts: set[str],
+) -> tuple[str, list[str]]:
+    """``text`` without the values read before the other rules ran, and the rules that fired."""
+    text, first = _without_apart(text, apart)
+    text, then = _without_pairs(text, pairs)
+    left = secret_layouts.without(text, layouts, "[REDACTED:password]")
+    return left, [*first, *then, *(["password"] if left != text else [])]
+
+
 def scrub(text: str, keep_paths: bool = False) -> tuple[str, list[str]]:
     """``text`` with everything that looks like a secret **removed** (not pseudonymised), and
     the names of the rules that fired (never the values). Used by the redaction layer and the
@@ -887,6 +923,7 @@ def scrub(text: str, keep_paths: bool = False) -> tuple[str, list[str]]:
     ``keep_paths``: a long absolute path stays (:func:`is_path`), for text a person reads."""
     fired: list[str] = []
     apart, pairs = _apart(text), _pairs(text)
+    layouts = secret_layouts.values(text, _in_layout_or_text)
 
     def hit(name: str) -> None:
         if name not in fired:
@@ -939,9 +976,8 @@ def scrub(text: str, keep_paths: bool = False) -> tuple[str, list[str]]:
         ),
         text,
     )
-    text, more = _without_apart(text, apart)
-    text, last = _without_pairs(text, pairs)
-    for name in (*more, *last):
+    text, last = _without_found(text, apart, pairs, layouts)
+    for name in last:
         hit(name)
     return text, fired
 
@@ -949,4 +985,7 @@ def scrub(text: str, keep_paths: bool = False) -> tuple[str, list[str]]:
 def check_scrubbed(text: str) -> str | None:
     """Last line of defence: the rule that still finds a secret in text that went through
     :func:`scrub` (the removal markers themselves do not count)."""
-    return check(_MARKER.sub("", text))
+    if rule := _check(_MARKER.sub("", text)):
+        return rule
+    # with the markers: without them, the next line would stand where the value was
+    return "password" if secret_layouts.values(text, _in_layout) else None

@@ -4,6 +4,7 @@ import base64
 import json
 import time
 from collections import OrderedDict
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -18,6 +19,7 @@ from topcoat_hub.secretbox import SecretBox
 # built at run time: no line of this file may look like a secret itself
 KEY = "ghp_" + "a1B2" * 9
 PASS = "Sommer" + "2026!x"
+VAL = "Zx9m" + "Q2wLr7Tk"
 
 
 @pytest.fixture(autouse=True)
@@ -412,3 +414,79 @@ def test_a_long_text_is_filtered_in_a_moment(part: str) -> None:
 def test_a_placeholder_is_known_in_another_spelling() -> None:
     assert prompt_filter.holds_hidden({"text": "x: <Hidden" + "-Secret>"})
     assert not prompt_filter.holds_hidden({"text": "hidden_secret = secrets[0]"})
+
+
+# layouts in which the value does not stand directly behind "name =", as (text, value)
+LAYOUTS = [
+    f"- name: DB_PASSWORD\n  value: {VAL}",
+    f'{{"value": "{VAL}", "name": "DB_PASSWORD"}}',
+    f"api_key:\n  {VAL}",
+    f"Passwort:\n{VAL}",
+    f"password: |\n  {VAL}\n",
+    f'setPassword("{VAL}")',
+    f'set_password(user, "{VAL}")',
+    f"define('DB_PASSWORD', '{VAL}')",
+    f'login("me", "{VAL}")',
+    f'auth=("me", "{VAL}")',
+    f"Cookie: a=b, sid={VAL}",
+    f"PHPSESSID={VAL}",
+    f"net use Z: \\\\nas\\share {VAL} /user:me",
+    f"net use Z: \\\\nas\\share /user:me {VAL}",
+    f"echo {VAL} | docker login -u me --password-stdin",
+    f"printf '%s' '{VAL}' | sudo -S true",
+    f'ConvertTo-SecureString "{VAL}" -AsPlainText -Force',
+    f'"{VAL}" | ConvertTo-SecureString -AsPlainText -Force',
+    f"userPassword:: {VAL}",
+    f"postgres://me:ab@{VAL}@db/a",
+    f"password%3D{VAL}%26b",
+    f"password=&quot;{VAL}&quot;",
+    f"\\u0022password\\u0022: \\u0022{VAL}\\u0022",
+    f'"password": "ab {VAL} ef"',
+    f'{{"a": "x password=\\"my {VAL}"}}',
+]
+
+
+@pytest.mark.parametrize("wrap", [str, json.dumps])
+@pytest.mark.parametrize("text", LAYOUTS)
+def test_a_value_goes_in_other_layouts(text: str, wrap: Callable[[str], str]) -> None:
+    assert VAL not in prompt_filter.mask_text(wrap(text))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "net use Z: \\\\nas\\share",
+        "net use Z: /delete",
+        "echo ${PASS} | docker login --password-stdin",
+        "name: DB_HOST\nvalue: Zimmer42Lampe",
+        "name: DB_PASSWORD\nvalueFrom:\n  secretKeyRef: x",
+        "gpio pin: 17",
+        "max_tokens: 482913775201",
+        'getToken("settings")',
+        'login("form", "Anmelden")',
+        "https://hub.example.lan/a?x=me:b@c",
+        "https://x.example.lan:8080/@v1",
+        "ConvertTo-SecureString $env:PW -AsPlainText",
+        "a%3Db and Tom&quot;s Lampe42",
+    ],
+)
+def test_text_in_the_same_layouts_stays(text: str) -> None:
+    assert prompt_filter.mask_text(text) == text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        *("token=482913775201", '"access_token": "482913775201"', '"pin": "482913775201"'),
+        "PIN ist 482913775201",
+    ],
+)
+def test_a_secret_of_digits_goes(text: str) -> None:
+    assert "482913775201" not in prompt_filter.mask_text(text)
+
+
+def test_the_arguments_of_a_call_are_read_by_the_name_beside_the_value() -> None:
+    args = {"env": [{"name": "DB_PASSWORD", "value": VAL}, {"name": "HOST", "value": "nas"}]}
+    out = json.loads(prompt_filter._arguments(json.dumps(args | {"pin": "4711"}), True))
+    assert out["env"][0]["value"] == out["pin"] == prompt_filter.HIDDEN
+    assert out["env"][1]["value"] == "nas"

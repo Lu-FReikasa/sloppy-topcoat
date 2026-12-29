@@ -2,6 +2,7 @@
 
 import json
 import time
+from collections.abc import Callable
 
 import pytest
 
@@ -250,3 +251,80 @@ def test_a_long_text_is_read_in_a_moment(part: str) -> None:
     memory_filter.scrub(text)
     memory_filter.check(text)
     assert time.perf_counter() - start < 3
+
+
+# layouts in which the value does not stand directly behind "name =", as (text, value)
+LAYOUTS = [
+    f"- name: DB_PASSWORD\n  value: {VALUE}",
+    f'{{"value": "{VALUE}", "name": "DB_PASSWORD"}}',
+    f"api_key:\n  {VALUE}",
+    f"Passwort:\n{VALUE}",
+    f"password: |\n  {VALUE}\n",
+    f'setPassword("{VALUE}")',
+    f'set_password(user, "{VALUE}")',
+    f"define('DB_PASSWORD', '{VALUE}')",
+    f'login("me", "{VALUE}")',
+    f'auth=("me", "{VALUE}")',
+    f"Cookie: a=b, sid={VALUE}",
+    f"PHPSESSID={VALUE}",
+    f"net use Z: \\\\nas\\share {VALUE} /user:me",
+    f"net use Z: \\\\nas\\share /user:me {VALUE}",
+    f"echo {VALUE} | docker login -u me --password-stdin",
+    f"printf '%s' '{VALUE}' | sudo -S true",
+    f'ConvertTo-SecureString "{VALUE}" -AsPlainText -Force',
+    f'"{VALUE}" | ConvertTo-SecureString -AsPlainText -Force',
+    f"userPassword:: {VALUE}",
+    f"postgres://me:ab@{VALUE}@db/a",
+    f"password%3D{VALUE}%26b",
+    f"password=&quot;{VALUE}&quot;",
+    f"\\u0022password\\u0022: \\u0022{VALUE}\\u0022",
+    f'"password": "ab {VALUE} ef"',
+    f'{{"a": "x password=\\"my {VALUE}"}}',
+]
+
+
+@pytest.mark.parametrize("wrap", [str, json.dumps])
+@pytest.mark.parametrize("text", LAYOUTS)
+def test_a_value_goes_in_other_layouts(text: str, wrap: Callable[[str], str]) -> None:
+    out, _ = memory_filter.scrub(wrap(text))
+    assert VALUE not in out
+    assert memory_filter.check_scrubbed(out) is None
+    assert memory_filter.check(text, prose=True) is not None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "net use Z: \\\\nas\\share",
+        "net use Z: /delete",
+        "echo ${PASS} | docker login --password-stdin",
+        "name: DB_HOST\nvalue: Zimmer42Lampe",
+        "gpio pin: 17",
+        'getToken("settings42")',
+        'login("form", "Anmelden")',
+        "https://hub.example.lan/a?x=me:b@c",
+        "https://x.example.lan:8080/@v1",
+        "ConvertTo-SecureString $env:PW -AsPlainText",
+        "a%3Db and Tom&quot;s Lampe42",
+    ],
+)
+def test_text_in_the_same_layouts_stays(text: str) -> None:
+    assert memory_filter.scrub(text) == (text, [])
+    assert memory_filter.check(text, prose=True) is None
+
+
+def test_nothing_of_a_quoted_text_is_left() -> None:
+    assert memory_filter.scrub('x = {"password": "ab cd ef"}, 1')[0] == (
+        'x = {"[REDACTED:password]"}, 1'
+    )
+
+
+@pytest.mark.parametrize("text", ["PIN 4711", "PIN: 4711", "Die PIN ist 4711", "SIM-PIN 4711"])
+def test_a_pin_goes_and_the_same_number_elsewhere_stays(text: str) -> None:
+    out, _ = memory_filter.scrub(f"port 4711 is open and everything else is closed. {text}")
+    assert out.count("4711") == 1 and out.startswith("port 4711")
+
+
+@pytest.mark.parametrize("part", ["net use ", "login(", "a=b,", "%22", "echo a |", "pin", "://a:@"])
+def test_other_layouts_are_read_in_a_moment(part: str) -> None:
+    test_a_long_text_is_read_in_a_moment(part)
