@@ -274,6 +274,18 @@ def test_the_repair_of_a_go_draft_hears_what_go_said() -> None:
     assert "undefined: y" in built
 
 
+def test_a_long_draft_keeps_the_start_and_the_end_of_every_file() -> None:
+    files = [
+        {"path": "web/src/a.tsx", "content": "const a = 1\n" + "x" * 40000 + "\nconst aEnd = 1"},
+        {"path": "web/src/a.test.tsx", "content": "test('t')\n" + "y" * 40000 + "\nexpect(last)"},
+        {"path": "web/src/b.ts", "content": "export const b = 2"},
+    ]
+    view = fix_repair.draft_view([], files, {}, "")
+    assert len(view) <= fix_repair.DRAFT_CHARS
+    for text in ("const a = 1", "const aEnd = 1", "test('t')", "expect(last)", "const b = 2"):
+        assert text in view
+
+
 def test_what_a_test_saw_reaches_the_repair_line_by_line() -> None:
     """A drawing has equal lines, and none of them says "error"."""
     output = "noise\nAssertionError: edge\nseen| [ ]\nseen| [#]\nseen| [ ]\nmore noise\n"
