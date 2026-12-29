@@ -25,7 +25,13 @@ PLANNED_GROUPS = ("docs", "mail", "image", "chords")
 EVERYONE = ("settings",)
 # this view stands in Cases, but its calls want the right to the employee (api/research.py)
 RESEARCH_VIEW = "page.research"
-GROUP_KEYS = (*tool_groups.KEYS, *PLANNED_GROUPS)
+
+
+def group_keys() -> tuple[str, ...]:
+    """Every group a template may name: the installed ones (D156 adds some) and the planned."""
+    return (*tool_groups.KEYS, *PLANNED_GROUPS)
+
+
 MODEL_ROLES = ("fast", "deep")
 
 
@@ -133,7 +139,9 @@ def clean_agent(raw: Any) -> dict[str, Any]:
         "nodes": [n for n in scope["nodes"] if isinstance(n, str)][:100]
         if isinstance(scope.get("nodes"), list)
         else None,
-        "groups": [g for g in GROUP_KEYS if g in set(groups)] if isinstance(groups, list) else None,
+        "groups": [g for g in group_keys() if g in set(groups)]
+        if isinstance(groups, list)
+        else None,
         "internet": scope["internet"] if isinstance(scope.get("internet"), bool) else None,
         "memory": scope["memory"] if isinstance(scope.get("memory"), bool) else None,
     }

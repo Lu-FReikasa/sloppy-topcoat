@@ -93,6 +93,14 @@ class CurrentUser:
         return self.via_session or not self.oidc
 
     @property
+    def starts_as(self) -> str:
+        """What an agent task this caller starts is marked with (``AgentTask.via``): ``gui`` the
+        person, ``script`` the admin token once OIDC is configured, ``api`` an API key."""
+        if self.is_person:
+            return "gui"
+        return "api" if self.via_key else "script"
+
+    @property
     def uuid(self) -> uuid.UUID:
         return uuid.UUID(self.id)
 
@@ -294,6 +302,14 @@ async def require_admin(user: CurrentUser = Depends(api_user)) -> CurrentUser:
     return user
 
 
+async def page_user(user: CurrentUser = Depends(api_user)) -> CurrentUser:
+    """What a person's open page asks for, whatever their role: a session or the admin token,
+    never an API key."""
+    if user.via_key:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail={"code": "forbidden"})
+    return user
+
+
 async def admin_user(user: CurrentUser = Depends(api_user)) -> CurrentUser:
     """The steps around the issue programs, which start for an administrator only too
     (project_runs.check_program): the plan, the brief, a large task. Unlike :func:`require_admin`
@@ -304,6 +320,17 @@ async def admin_user(user: CurrentUser = Depends(api_user)) -> CurrentUser:
             detail={"code": "admin_only", "message": "only an administrator can do this"},
         )
     return user
+
+
+# the tasks that may act with their owner's admin role: the person's own and the admin token's
+# (D130); an API key's never do (D29)
+ADMIN_TASKS = ("gui", "script")
+
+
+def task_is_admin(role: str | None, via: str) -> bool:
+    """May a task run with an admin's reach? Only its reads and the workshop's scratch copy: a
+    change still waits for the person's click, whoever started the task."""
+    return role == "admin" and via in ADMIN_TASKS
 
 
 async def person_user(user: CurrentUser = Depends(api_user)) -> CurrentUser:

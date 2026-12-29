@@ -28,6 +28,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import (
+    extensions,
     folder_releases,
     kb_proposals,
     memory_filter,
@@ -424,6 +425,7 @@ class ToolService:
         out.extend(sheet_proposals.offered(caller.application))
         # the standing scope for those changes (D150): proposed here, given only by the click
         out.extend(sheet_scope.offered(caller.application))
+        out.extend(extensions.offered_cards(caller.application))  # D156
         return out
 
     def _file_offers(

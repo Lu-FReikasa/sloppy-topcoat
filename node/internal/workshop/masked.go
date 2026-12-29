@@ -154,6 +154,16 @@ var (
 // diffArgs print the whole staged change.
 var diffArgs = []string{"diff", "--cached", "--no-color", "--no-ext-diff", "--no-textconv"}
 
+// wideDiffLimit is how much of the change with the lines around it is read, wideEnd what stands behind
+// it when that is all of it.
+const (
+	wideDiffLimit = 4 * gitOutputLimit
+	wideEnd       = "\n\x00"
+)
+
+// unread stands for a line of a change that is too large to be looked at with the lines around it.
+const unread = "«masked:too_large»"
+
 // maskDiff masks the staged change that git printed as out.
 func (w *Workshop) maskDiff(ctx context.Context, dir, out string) (string, int, error) {
 	files, err := w.changedKeyFiles(ctx, dir)
@@ -161,11 +171,16 @@ func (w *Workshop) maskDiff(ctx context.Context, dir, out string) (string, int, 
 		return "", 0, err
 	}
 	// a value can go on from a line that the diff does not show
-	wide, err := w.git(ctx, dir, nil, "", append(diffArgs[:len(diffArgs):len(diffArgs)], fmt.Sprintf("-U%d", tools.MaskReach+3), "HEAD")...)
+	wide, err := w.gitLimited(ctx, gitTimeout, wideDiffLimit, dir, nil, "", append(diffArgs[:len(diffArgs):len(diffArgs)], fmt.Sprintf("-U%d", tools.MaskReach+3), "HEAD")...)
 	if err != nil {
 		return "", 0, err
 	}
 	text, keys := maskHunks(out, files)
+	if len(wide) >= wideDiffLimit { // the last line can be cut
+		wide = wide[:strings.LastIndexByte(wide, '\n')+1]
+	} else {
+		wide += wideEnd
+	}
 	text, n := maskDiffLines(text, wide)
 	return text, keys + n, nil
 }
@@ -179,6 +194,8 @@ func maskDiffLines(diff, wide string) (string, int) {
 		line int
 	}
 	shown := map[place]string{}
+	wide, whole := strings.CutSuffix(wide, wideEnd)
+	read := map[place]bool{} // only when wide does not hold all
 	for i, f := range diffFiles(wide) {
 		for _, h := range f.hunks {
 			for _, old := range []bool{true, false} {
@@ -189,6 +206,9 @@ func maskDiffLines(diff, wide string) (string, int) {
 				text := make([]string, len(raw))
 				for k, l := range raw {
 					text[k] = l.text
+					if !whole {
+						read[place{i, old, l.line}] = true
+					}
 				}
 				masked, _ := tools.MaskLinesSource(path, strings.Join(text, "\n"))
 				for k, m := range strings.Split(masked, "\n") {
@@ -217,6 +237,9 @@ func maskDiffLines(diff, wide string) (string, int) {
 					m, ok := shown[place{i, old, l.line}]
 					if !ok || strings.Contains(l.text, tools.PrivateKeyMarker) {
 						m, _ = tools.MaskSource(path, l.text)
+					}
+					if !whole && !read[place{i, old, l.line}] {
+						m = unread
 					}
 					if m != l.text {
 						n += max(1, strings.Count(m, maskMark)-strings.Count(l.text, maskMark))

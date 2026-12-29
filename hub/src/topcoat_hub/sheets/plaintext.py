@@ -80,9 +80,22 @@ def chord_lines(text: str) -> int:
     return sum(1 for ln in text.split("\n") if _chord_tokens(ln.expandtabs(8)) is not None)
 
 
+# chords a page puts in brackets on a chord line ("Bm      [ Em ]": played before the next line)
+_BRACKETS = re.compile(r"(?<!\S)\[([^\[\]]*)\](?!\S)")
+
+
+def _open_brackets(line: str) -> str:
+    """A chord line without the brackets around some of its chords, every column kept. A line with
+    all its chords in brackets is ChordPro and stays."""
+    rest = _BRACKETS.sub(" ", line).split()
+    if rest and any(parse_chord(bare_chord(t)) is not None for t in rest):
+        return _BRACKETS.sub(r" \1 ", line)
+    return line
+
+
 def _chord_tokens(line: str) -> list[tuple[int, str]] | None:
     """The chords of a chord line with their columns, or ``None`` if it is no chord line."""
-    line = _without_remark(line)
+    line = _open_brackets(_without_remark(line))
     tokens = [(m.start(), m.group()) for m in re.finditer(r"\S+", line)]
     if not tokens:
         return None

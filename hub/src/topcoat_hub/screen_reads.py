@@ -30,6 +30,7 @@ from sqlalchemy import Select, String, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from topcoat_hub import extensions
 from topcoat_hub.models import (
     AgentTask,
     Artifact,
@@ -291,6 +292,12 @@ _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 IDS_MAX = 5000
 
 
+def reads_stored(capability: str) -> bool:
+    """Whether a result of this tool may carry stored screen text (:func:`result_marked`): the
+    hub's own reads and every installed extension's (D156)."""
+    return capability.startswith(READ_PREFIXES) or extensions.of_capability(capability) is not None
+
+
 class _TooMany(Exception):
     pass
 
@@ -315,13 +322,13 @@ async def result_marked(
 ) -> bool:
     """Does the result of this hub tool carry screen text (#461): it shows a node or the text of a
     project that holds a result of a marked run (``project.*``: a node's ``project_id``, a
-    project's or node's ``id``, the node a call names), a file of the knowledge base written
-    from a marked report or project (``knowledge.*``), a marked conversation's messages or a marked
-    task's summary (``topcoat.state``), or a marked version of an infrastructure page, a sheet or a
-    wiki page (:func:`_text_marked`)? Only the person's own rows count."""
-    if not capability.startswith(READ_PREFIXES):
+    project's or node's ``id``, the node a call names), a file of the knowledge base written from a
+    marked report or project (``knowledge.*``), a marked chat's messages or task summary
+    (``topcoat.state``), or a marked version of a page or sheet (:func:`_text_marked`)? Own rows."""
+    if not reads_stored(capability):
         return False
-    if capability.startswith(("topcoat.", "kb.", "sheets.", "wiki.")):
+    own = ("topcoat.", "kb.", "sheets.", "wiki.")
+    if capability.startswith(own) or extensions.of_capability(capability) is not None:
         return await _text_marked(db, user_id, capability, call_input, output)
     if capability == "project.list":
         # the list shows each project's title and description only: it carries screen text only
@@ -407,7 +414,11 @@ async def _text_marked(
     db: AsyncSession, user_id: uuid.UUID, capability: str, call_input: Any, output: Any
 ) -> bool:
     """A result of ``topcoat.state``, ``kb.*``, ``sheets.*`` or ``wiki.*``: does it show a marked
-    conversation, task or version?"""
+    conversation, task or version? An extension's result goes to its own check (D156)."""
+    if (ext := extensions.of_capability(capability)) is not None:
+        # install() refuses read tools without one
+        check = ext.screen_marked
+        return check is not None and await check(db, user_id, capability, call_input, output)
     if capability.startswith("topcoat."):
         return capability == "topcoat.state" and await _topcoat_marked(db, user_id, call_input)
     given = call_input if isinstance(call_input, dict) else {}

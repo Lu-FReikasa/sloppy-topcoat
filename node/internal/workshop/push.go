@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"topcoat/node/internal/providers/capability"
@@ -24,6 +25,58 @@ func diffHash(diff string) string {
 // noTextDiff is how git prints a changed file whose lines it does not show.
 var noTextDiff = regexp.MustCompile(`(?m)^Binary files .* differ$`)
 
+// errTooLarge refuses a change that git's output limit cut.
+var errTooLarge = inputErr("the change is larger than %d MB, too large to be checked: make it smaller", gitOutputLimit>>20)
+
+var (
+	// proseLabel is a word with a colon and a sentence behind it ("jwt: fix the test"), with the rest
+	// of the line. placeLabel is a line of a file ("jwt_test.go:85").
+	proseLabel = regexp.MustCompile(`([A-Za-z0-9_.\-]+):([ \t]+[A-Z]?[a-z]{1,14}[,;]?[ \t]+\S[^\n]*)`)
+	placeLabel = regexp.MustCompile(`[A-Za-z0-9_\-]+\.[a-z]{1,4}:\d{1,6}\b`)
+	longWord   = regexp.MustCompile(`[A-Za-z0-9+/_\-]{8,}`)
+	// passwordName is in a name, in small letters, whose value can be a sentence.
+	passwordName = regexp.MustCompile(`pass|pwd|psk|secret`)
+)
+
+func namesPassword(name string) bool {
+	return passwordName.MatchString(strings.ReplaceAll(strings.ToLower(name), "secretar", ""))
+}
+
+// messageText is a commit message without the colons that only name what a sentence is about: the
+// rest of a line behind the name of a secret would be its value. A line keeps them behind the name of
+// a password and in front of a word with letters and digits.
+func messageText(msg string) string {
+	msg = placeLabel.ReplaceAllStringFunc(msg, func(s string) string {
+		if namesPassword(s) {
+			return s
+		}
+		return strings.Replace(s, ":", " ", 1)
+	})
+	return proseLabel.ReplaceAllStringFunc(msg, func(s string) string {
+		m := proseLabel.FindStringSubmatch(s)
+		if namesPassword(m[1]) {
+			return s
+		}
+		for _, l := range longWord.FindAllString(m[2], -1) {
+			if strings.ContainsAny(l, "0123456789") && strings.ContainsFunc(l, unicode.IsLetter) {
+				return s
+			}
+		}
+		return m[1] + " " + m[2]
+	})
+}
+
+// checkMessage refuses a commit message with a value that looks like a secret.
+func checkMessage(msg string) error {
+	if len(msg) >= gitOutputLimit { // git's output was cut here
+		return inputErr("the commit message is too long to be checked")
+	}
+	if _, n := tools.Mask(messageText(msg)); n > 0 {
+		return inputErr("the commit message contains %d value(s) that look like secrets: write it without them", n)
+	}
+	return nil
+}
+
 // secretsIn counts the values in the staged change that look like secrets, as repo.diff shows them.
 // diff is the whole change that git printed; one that git's output limit cut is refused. Every
 // changed file is read as text, also one that git prints without its lines.
@@ -36,7 +89,7 @@ func (w *Workshop) secretsIn(ctx context.Context, dir, diff string) (int, error)
 		}
 	}
 	if len(diff) >= gitOutputLimit {
-		return 0, inputErr("the change is larger than %d MB, too large to be checked: make it smaller", gitOutputLimit>>20)
+		return 0, errTooLarge
 	}
 	_, n, err := w.maskDiff(ctx, dir, diff)
 	if err != nil || n > 0 || !strings.Contains(diff, "\x00") {
@@ -51,7 +104,7 @@ func (w *Workshop) secretsIn(ctx context.Context, dir, diff string) (int, error)
 // exactly that change: if the worktree differs by one byte, nothing is committed.
 //
 // It pushes a branch `topcoat/*` that is not the default branch, never forces, and refuses a
-// change in which the secret scanner finds something.
+// change or a commit message in which the secret scanner finds something.
 func (w *Workshop) capPush() capability.Capability {
 	return wcap{
 		name: "repo.push", confirm: true,
@@ -81,6 +134,9 @@ func (w *Workshop) capPush() capability.Capability {
 			msg := strings.TrimSpace(in.Message)
 			if len(msg) < 3 || len(msg) > maxMessageBytes || !utf8.ValidString(msg) || strings.ContainsRune(msg, 0) {
 				return nil, inputErr("the commit message needs 3 to %d characters of text", maxMessageBytes)
+			}
+			if err := checkMessage(msg); err != nil {
+				return nil, err
 			}
 			if !strings.HasPrefix(in.Branch, "topcoat/") || in.Branch == spec.Branch || !branchRe.MatchString(in.Branch) ||
 				strings.Contains(in.Branch, "..") || strings.HasSuffix(in.Branch, "/") || strings.HasSuffix(in.Branch, ".lock") {

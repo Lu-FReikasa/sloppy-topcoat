@@ -10,6 +10,7 @@ import re
 from typing import Any
 
 from topcoat_hub import (
+    extensions,
     folder_releases,
     kb_proposals,
     node_actions,
@@ -181,6 +182,8 @@ def proposal(p: dict[str, Any], lang: str) -> str:
     given = p.get("input") or {}
     kind, cap, node = p.get("kind"), str(p.get("capability") or ""), str(p.get("node") or "?")
     words = _WORDS[lang]
+    if (found := extensions.card(str(kind or ""))) is not None:  # D156
+        return clip(found[1].title(given, str(p.get("preview") or ""), lang))
     if kind == sheet_proposals.SHEET_EDIT:
         # the diff's first line names the sheet as it was when the card was made
         head = str(p.get("preview") or "").split("\n", 1)[0]

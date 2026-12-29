@@ -2099,3 +2099,53 @@ async def test_no_new_round_after_an_hour_without_a_green_draft(
     await settled(service)
     assert (await service.get(USER, fix.id)).state == "failed"
     assert service.runs.started == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("marked", [True, False])
+async def test_a_draft_of_the_gui_alone_starts_the_short_run(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, marked: bool
+) -> None:
+    """An image that does not know the short run gives no result: the next run is the whole one."""
+    monkeypatch.setattr(fx, "TEST_POLL_PAUSE", 0.01)
+
+    class Gui(FakeTools):
+        def __init__(self) -> None:
+            super().__init__()
+            self.started: list[dict[str, Any]] = []
+
+        async def invoke(self, caller: Any, node: Any, cap: str, data: dict[str, Any]) -> Any:
+            if cap == "repo.test_start":
+                self.started.append(data)
+            if cap == "repo.test_status":
+                log = (fx.GUI_MARK + "\n" if marked else "") + "3 passed"
+                return {"ok": True, "output": {"running": False, "state": "passed", "log": log}}
+            return await super().invoke(caller, node, cap, data)
+
+    tools = Gui()
+    service = _service(client, tools)
+    fix = SimpleNamespace(edits=[{"path": "web/src/a.ts"}], files=[])
+    repo = {"repo": "topcoat"}
+
+    async def there(*_: Any) -> str:
+        return "READERS"
+
+    monkeypatch.setattr(service, "_live_text", there)
+    caller = Caller(USER, True, "gui")
+    args = await service._suite_args(caller, uuid.uuid4(), fix, repo)
+    assert args == {**repo, "path": fx.GUI_TESTS}
+    hub = SimpleNamespace(edits=[{"path": "hub/src/a.py"}], files=fix.edits)
+    assert await service._suite_args(caller, uuid.uuid4(), hub, repo) == repo
+
+    row = SimpleNamespace(id=uuid.uuid4(), tests={"gui_only": True})
+    told: list[str] = []
+
+    async def infra(_: Any, message: str, __: Any) -> None:
+        told.append(message)
+
+    monkeypatch.setattr(service, "_infra", infra)
+    ran = {"state": "passed", "log": fx.GUI_MARK if marked else "3 passed"}
+    assert await service._ran_too_little(row, ran) is not marked
+    assert bool(told) is not marked
+    again = await service._suite_args(caller, uuid.uuid4(), fix, repo)
+    assert again == (args if marked else repo)

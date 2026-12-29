@@ -69,6 +69,7 @@ from topcoat_hub import clock as hub_clock
 from topcoat_hub.agent_events import task_event
 from topcoat_hub.agent_store import BLOCK_ORIGIN, AgentStore
 from topcoat_hub.artifact_store import ArtifactStore
+from topcoat_hub.auth import task_is_admin
 from topcoat_hub.chat import CHARS_PER_TOKEN, language_of_task
 from topcoat_hub.config import Settings
 from topcoat_hub.gateway import CUT, set_context_need
@@ -1165,7 +1166,7 @@ class AgentLoop:
                 )
             user = await store.db.get(User, user_id)
             # an API key never runs with admin rights, and neither does a task it started (D29)
-            admin = bool(user and user.role == "admin" and task.via == "gui")
+            admin = task_is_admin(user.role if user else None, task.via)
             await store.set_status(
                 task, "running", runs=task.runs + 1, started_at=task.started_at or utcnow()
             )
@@ -2912,7 +2913,7 @@ class AgentLoop:
                 await screen_reads.mark_task(db, s.user_id, s.task_id)
                 await db.commit()
             s.screen_mark_stored = True
-        if not s.web.screen_read and a.capability.startswith(screen_reads.READ_PREFIXES):
+        if not s.web.screen_read and screen_reads.reads_stored(a.capability):
             # a stored result with screen text (a marked project's node, a marked report in the
             # knowledge base) is in this run now: nothing of it goes to the internet (#461)
             async with self.sessionmaker() as db:
