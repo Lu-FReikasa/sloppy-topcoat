@@ -1,4 +1,5 @@
 import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { isForYou } from "./turns";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
@@ -64,7 +65,7 @@ export function FilterBar({
   leading?: ReactNode;
   /** The switch between list, table and board, in sight between the search and "View". */
   layouts?: ReactNode;
-  /** The end of the "View" options (the board's column limits). */
+  /** The end of the "View" options (what the chosen layout adds). */
   menuBottom?: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -169,7 +170,7 @@ export function FilterBar({
                 setPicked(e.target.value);
                 const v = views.find((x) => x.id === e.target.value);
                 if (v) {
-                  setText(v.filter);
+                  setText(isForYou(v) ? "" : v.filter);
                   onPickView(v);
                 }
               }}

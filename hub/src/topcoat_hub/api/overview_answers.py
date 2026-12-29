@@ -134,3 +134,18 @@ class OverviewRunning(Answer):
 class OverviewCount(Answer):
     waiting: int  # the number in the navigation
     notices: int  # failures and reminders: a dot there while it is not 0, never a number
+
+
+class TaskTurn(Answer):
+    turn: Literal["click", "answer", "running", "stuck", "look", "idle", "done"]
+    # the number of the unfinished entry an idle task waits for
+    waits_for: str | None
+    # where a click or an answer is given; none for a proposal: its card is in "Waiting for you"
+    entry: str | None
+
+
+class OverviewTurns(Answer):
+    """Whose turn it is on each task of one Akte, by task id."""
+
+    turns: dict[str, TaskTurn]
+    elsewhere: int

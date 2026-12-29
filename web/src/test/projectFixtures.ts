@@ -1,3 +1,4 @@
+import type { CaseTurns } from "../project/turns";
 // Test data for the Projects page: a project, nodes, and a fake of the API it uses whose answers are
 // set per test. Not shipped (tests import it).
 import { fireEvent, screen } from "@testing-library/react";
@@ -133,6 +134,7 @@ export function fakeApi(detail: ProjectDetail) {
     revokeProjectMandate: vi.fn(async () => ({ mandate: MANDATE })),
     startProjectRun: vi.fn(async () => ({ id: "run-1", title: "Plan" })),
     // PPH-04 04e
+    projectTurns: vi.fn(async () => ({ turns: {}, elsewhere: 0 }) as CaseTurns),
     projectViews: vi.fn(async () => ({ views: [] as ProjectSavedView[] })),
     projectLabels: vi.fn(async () => ({ labels: [] as ProjectLabel[] })),
     createProjectLabel: vi.fn(async (b: { title: string }) => ({

@@ -1,7 +1,7 @@
 // The person's switch for the planning functions of the Akten page, the list as the default view and
 // the system's project for what is not assigned yet.
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import type { ApiClient } from "../api/client";
 import i18n from "../i18n";
 import { fakeApi, node, project } from "../test/projectFixtures";
@@ -93,19 +93,17 @@ describe("the planning switch", () => {
     expect(screen.getByRole("list", { name: "Tree" })).toBeTruthy();
   });
 
-  it("uses no column limit of a saved board, and keeps it when the view is saved again", async () => {
+  it("opens a saved board, and saves it again without the old column limits", async () => {
     const api = await openProject(false);
     pickView();
-    expect(screen.getByRole("region", { name: "To do" })).toBeTruthy();
-    expect(screen.queryByText("over the limit")).toBeNull();
-    expect(screen.queryByLabelText("To do: Column limit")).toBeNull();
+    expect(screen.getByRole("region", { name: "Resting" })).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Name of the view"), {
       target: { value: "Again" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save this view" }));
     await waitFor(() =>
       expect(api.createProjectView).toHaveBeenCalledWith(
-        expect.objectContaining({ config: { wip: { todo: 0.5 } } }),
+        expect.objectContaining({ config: {} }),
       ),
     );
   });
@@ -163,9 +161,9 @@ describe("the views of an Akte", () => {
   it("opens every Akte as a list, also after a board", async () => {
     await openProject(false);
     fireEvent.click(screen.getByRole("button", { name: "Board" }));
-    expect(screen.getByRole("region", { name: "To do" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Resting" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /:\s*Topcoat$/ }));
-    expect(screen.queryByRole("region", { name: "To do" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Resting" })).toBeNull();
     expect(screen.getByRole("list", { name: "Tree" })).toBeTruthy();
   });
 
@@ -173,21 +171,18 @@ describe("the views of an Akte", () => {
     const api = fakeApi({ project: project(), nodes: [TASK] });
     const { rerender } = render(<ProjectPage api={as(api)} project="p1" />);
     fireEvent.click(await screen.findByRole("button", { name: "Board" }));
-    expect(screen.getByRole("region", { name: "To do" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Resting" })).toBeTruthy();
     rerender(<ProjectPage api={as(api)} project="p1" node="t1" />);
     expect(await screen.findByRole("list", { name: "Tree" })).toBeTruthy();
   });
 
-  it("brings the clicked card into sight and gives it the focus back when its panel closes", async () => {
+  it("gives the clicked card the focus back when its entry closes", async () => {
     await openProject(false);
-    const seen = vi.fn();
-    Element.prototype.scrollIntoView = seen;
     fireEvent.click(screen.getByRole("button", { name: "Board" }));
     const card = screen.getByRole("button", { name: /Write plan/ });
     fireEvent.click(card);
     await titleField();
-    expect(seen.mock.contexts).toContain(card.closest(".project-card"));
-    fireEvent.click(screen.getByRole("button", { name: "Close the details" }));
+    fireEvent.click(screen.getByRole("button", { name: "‹ Topcoat" }));
     expect(document.activeElement).toBe(card);
   });
 });

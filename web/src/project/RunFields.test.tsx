@@ -101,6 +101,7 @@ describe("the run form", () => {
         onTrash={vi.fn()}
         onChanged={vi.fn()}
         onRestored={vi.fn()}
+        onTyped={vi.fn()}
         onError={vi.fn()}
       />,
     );
