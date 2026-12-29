@@ -1,12 +1,16 @@
 package buildsvc
 
-import "regexp"
+import (
+	"regexp"
+
+	"topcoat/node/internal/tools"
+)
 
 var secretPatterns = []struct {
 	re   *regexp.Regexp
 	keep int
 }{
-	{regexp.MustCompile(`(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)`), 0},
+	{tools.PrivateKey, 0},
 	{regexp.MustCompile(`\b(?:ghp|gho|ghs|ghu|github_pat)_[A-Za-z0-9_]{20,}`), 0},
 	{regexp.MustCompile(`\b(?:sk|pk|rk)-[A-Za-z0-9_-]{20,}`), 0},
 	{regexp.MustCompile(`(?i)\b(bearer|token|authorization)(\s*[:=]\s*|\s+)[A-Za-z0-9._~+/=-]{16,}`), 2},

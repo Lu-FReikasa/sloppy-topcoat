@@ -1327,7 +1327,7 @@ A server can be a node without models: `topcoat-node install --role tools`. The 
 - **Limits.** Output ≤ 64 KiB per call (a log keeps its newest part, a file its start, both say
   `truncated`), files ≤ 256 KiB, ≤ 500 log lines, ≤ 200 containers.
 - **Masking on the node.** Everything that leaves the machine passes `Mask`, in two stages.
-  (1) By shape, anywhere: private keys, provider tokens (`ghp_`, `AKIA`, `sk-` …), JWTs,
+  (1) By shape, anywhere: private keys (PEM, OpenSSH, PGP, SSH2, PuTTY), provider tokens (`ghp_`, `AKIA`, `sk-` …), JWTs,
   `Bearer`/`Basic` credentials, `user:password@` in URLs (the password may contain `/`),
   `Password=…` in connection strings, `--password …` on command lines. (2) By key, **whatever the
   value looks like** (`1`, `true`, a phrase with spaces): the value of every key whose name says

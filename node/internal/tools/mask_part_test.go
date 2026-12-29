@@ -115,7 +115,9 @@ func TestLinesAreMaskedAsInTheWhole(t *testing.T) {
 	begin, end := "-----BEGIN PRIVATE KEY-----", "-----END PRIVATE KEY-----"
 	words := []string{
 		"password", "token", "user", "=", ":", ":=", "=>", " ", " ", `"`, "'", "(", ")", "[", "]", "{", "}", ",", "|", "\\", "#", "//",
-		"--password", "bearer", "basic", "horse123horse456horse789", `"horse3"`, "https://a:horse5@b/", "é", begin, end, "\n", "\n", "\n", "\r\n",
+		"--password", "bearer", "basic", "horse123horse456horse789", `"horse3"`, "https://a:horse5@b/", "é", begin, end,
+		"-----BEGIN PGP PRIVATE KEY BLOCK-----", "-----END PGP PRIVATE KEY BLOCK-----", "---- BEGIN SSH2 PRIVATE KEY ----", "---- END SSH2 PRIVATE KEY ----",
+		"Private-Lines: 1", "Private-MAC: 00", "\n", "\n", "\n", "\r\n",
 	}
 	r := rand.New(rand.NewSource(1)) //nolint:gosec // G404: texts for a test
 	for range 3000 {
@@ -264,5 +266,116 @@ func TestMaskJSONMasksTexts(t *testing.T) {
 	}
 	if _, _, err := MaskJSON([]byte(`{"a":`)); err == nil {
 		t.Error("no error for a document that is cut")
+	}
+}
+
+func TestMaskKnowsTheFormatsOfPrivateKeys(t *testing.T) {
+	body := strings.Repeat("KeyBody+AAAA\n", 20)
+	for name, key := range map[string]string{
+		"pgp":       "-----BEGIN PGP PRIVATE KEY BLOCK-----\n\n" + body + "=ab12\n-----END PGP PRIVATE KEY BLOCK-----",
+		"pgp old":   "-----BEGIN PGP SECRET KEY BLOCK-----\nVersion: 1\n\n" + body + "-----END PGP SECRET KEY BLOCK-----",
+		"openssh":   "-----BEGIN OPENSSH PRIVATE KEY-----\n" + body + "-----END OPENSSH PRIVATE KEY-----",
+		"ssh2":      "---- BEGIN SSH2 ENCRYPTED PRIVATE KEY ----\nComment: \"x\"\n" + body + "---- END SSH2 ENCRYPTED PRIVATE KEY ----",
+		"putty":     "Private-Lines: 20\n" + body + "Private-MAC: 0123456789abcdef",
+		"other end": "-----BEGIN PRIVATE KEY-----\nPrivate-MAC: 00\n" + body + "-----END PRIVATE KEY-----",
+		"no end":    "Private-Lines: 20\n" + strings.TrimSuffix(body, "\n"),
+	} {
+		for _, eol := range []string{"\n", "\r\n"} {
+			first := "PuTTY-User-Key-File-3: ssh-ed25519\nPublic-Lines: 1\nAAAAC3Nz\n"
+			last := "\nafter"
+			if name == "no end" {
+				last = ""
+			}
+			text := strings.ReplaceAll(first+key+last, "\n", eol)
+			lines := strings.Count(key, "\n") + 1
+			want := first + strings.TrimSuffix(strings.Repeat(PrivateKeyMarker+"\n", lines), "\n") + last
+			if got, n := MaskLines(text); strings.ReplaceAll(got, "\r", "") != want || n != 1 {
+				t.Errorf("%s: %q (%d)", name, got, n)
+			}
+			if got, _ := Mask(text); strings.Contains(got, "KeyBody") || strings.HasSuffix(got, "after") != (last != "") {
+				t.Errorf("%s: %q", name, got)
+			}
+			var m lineMasker
+			var got []string
+			for _, l := range strings.Split(strings.ReplaceAll(text, "\r", ""), "\n") {
+				m.read(l)
+				got = append(got, m.mask())
+				m.done()
+			}
+			if strings.Join(got, "\n") != want {
+				t.Errorf("%s, line by line: %q", name, got)
+			}
+		}
+	}
+	var m lineMasker // two keys that share a line
+	for _, l := range []string{"-----BEGIN PRIVATE KEY-----", "KeyBody", "-----END PRIVATE KEY----- Private-Lines: 1", "KeyBody", "Private-MAC: 00 end"} {
+		m.read(l)
+		if got := m.mask(); strings.Contains(got, "KeyBody") {
+			t.Errorf("%q", got)
+		}
+		m.done()
+	}
+	for _, public := range []string{"-----BEGIN PGP PUBLIC KEY BLOCK-----\nabc", "---- BEGIN SSH2 PUBLIC KEY ----\nabc", "-----BEGIN CERTIFICATE-----\nabc"} {
+		if got, n := MaskLines(public); got != public || n != 0 {
+			t.Errorf("%q", got)
+		}
+	}
+}
+
+func TestALongKeyIsMaskedToItsEnd(t *testing.T) {
+	body := strings.Repeat("KeyBody+"+strings.Repeat("A", 56)+"\n", 3000) // about 190 KiB
+	file := "first\n-----BEGIN PGP PRIVATE KEY BLOCK-----\n\n" + body + "=ab12\n-----END PGP PRIVATE KEY BLOCK-----\nlast"
+	var m lineMasker
+	for _, l := range strings.Split(file, "\n") {
+		m.read(l)
+		if got := m.mask(); strings.Contains(got, "KeyBody") || l == "last" && got != l {
+			t.Fatalf("%q", got)
+		}
+		m.done()
+	}
+	for from := 1000; from < len(file); from += 7001 {
+		to := min(from+5000, len(file))
+		before, after := readAround(strings.NewReader(file), int64(from), int64(to))
+		got, _ := maskPart(string(before), file[from:to], string(after))
+		if strings.Contains(got, "AAAA") {
+			t.Fatalf("from %d: %q", from, got[:80])
+		}
+	}
+	public := strings.ReplaceAll(file, "PRIVATE", "PUBLIC")
+	before, after := readAround(strings.NewReader(public), 100000, 105000)
+	if got, n := maskPart(string(before), public[100000:105000], string(after)); n != 0 || got != public[100000:105000] {
+		t.Errorf("%d: %q", n, got[:80])
+	}
+}
+
+func TestKeysThatShareALine(t *testing.T) {
+	const whole = "-----BEGIN PRIVATE KEY-----A-----END PRIVATE KEY----- "
+	for _, first := range []string{
+		whole + "-----BEGIN PRIVATE KEY-----",
+		whole + "Private-Lines: 1 x Private-MAC: 00 -----BEGIN PRIVATE KEY-----",
+		"-----BEGIN PRIVATE KEY----- Private-Lines: 1",
+	} {
+		var m lineMasker
+		var got []string
+		for _, l := range []string{first, "KeyBody", "Private-MAC: 00", "KeyBody", "-----END PRIVATE KEY-----", "after"} {
+			m.read(l)
+			got = append(got, m.mask())
+			m.done()
+		}
+		if all := strings.Join(got, "\n"); strings.Contains(all, "KeyBody") || !strings.HasSuffix(all, "\nafter") {
+			t.Errorf("%s: %q", first, all)
+		}
+	}
+}
+
+func TestCutLinesKeepsALongKeyWhole(t *testing.T) {
+	text := "first\nPrivate-Lines: 50\n" + strings.Repeat(strings.Repeat("KeyBody+", 8)+"\n", 50) + "Private-MAC: 00\nlast\n"
+	for _, n := range []int{2, 20, 51} {
+		if got := CutLines(text, n); got != strings.TrimPrefix(text, "first\n") {
+			t.Errorf("without %d lines: %.40q", n, got)
+		}
+	}
+	if got := CutLines(text, 53); got != "last\n" {
+		t.Errorf("%.40q", got)
 	}
 }

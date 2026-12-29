@@ -16,8 +16,25 @@ import (
 // Marker replaces a secret. It names the rule so a reader knows what was there, never the value.
 func marker(rule string) string { return "«masked:" + rule + "»" }
 
-// privateKey is a PEM block; one without an end line reaches to the end of the text.
-var privateKey = regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)`)
+// keyKinds are the first and the last line of a private key: PEM (OpenSSH and PGP too), SSH2 and the
+// private part of a PuTTY file. first is what start begins with.
+var keyKinds = [...]struct{ first, start, stop string }{
+	{"-----BEGIN ", `-----BEGIN [A-Z0-9 ]*(PRIVATE|SECRET) KEY( BLOCK)?-----`, `-----END [A-Z0-9 ]*(PRIVATE|SECRET) KEY( BLOCK)?-----`},
+	{"---- BEGIN SSH2 ", `---- BEGIN SSH2 [A-Z0-9 ]*PRIVATE KEY ----`, `---- END SSH2 [A-Z0-9 ]*PRIVATE KEY ----`},
+	{"Private-Lines: ", `Private-Lines: [0-9]+`, `Private-(MAC|Hash):[ ]*[0-9A-Fa-f]*`},
+}
+
+// KeyStart matches the first line of a private key, also in git grep -E.
+var KeyStart = keyKinds[0].start + "|" + keyKinds[1].start + "|" + keyKinds[2].start
+
+// PrivateKey is a whole key; one without a last line reaches to the end of the text.
+var PrivateKey = func() *regexp.Regexp {
+	var kinds []string
+	for _, k := range keyKinds {
+		kinds = append(kinds, k.start+`[\s\S]*?(?:`+k.stop+`|$)`)
+	}
+	return regexp.MustCompile(strings.Join(kinds, "|"))
+}()
 
 // passwordPair is Password=…; or pwd=… in a connection string. In a program source it can be code.
 var passwordPair = regexp.MustCompile(`(?i)\b(?:password|passwd|pwd)\s*=\s*([^;&\s'"]+)`)
@@ -32,7 +49,7 @@ var valueRules = []struct {
 	// group is the submatch that is the secret (0 = the whole match).
 	group int
 }{
-	{"private_key", privateKey, 0},
+	{"private_key", PrivateKey, 0},
 	{"api_key", regexp.MustCompile(`\b(?:sk|pk|rk)-[A-Za-z0-9_\-]{16,}`), 0},
 	{"api_key", regexp.MustCompile(`\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}`), 0},
 	{"api_key", regexp.MustCompile(`\bgithub_pat_[A-Za-z0-9_]{20,}`), 0},
@@ -303,7 +320,7 @@ var PrivateKeyMarker = marker("private_key")
 // line ends. It returns the text and the number of keys.
 func MaskKeyBlocks(text string) (string, int) {
 	n := 0
-	text = privateKey.ReplaceAllStringFunc(text, func(m string) string {
+	text = PrivateKey.ReplaceAllStringFunc(text, func(m string) string {
 		n++
 		lines := strings.Split(m, "\n")
 		for i, l := range lines {
