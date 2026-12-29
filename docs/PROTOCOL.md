@@ -926,12 +926,16 @@ registered repositories and offers only named, schema-checked operations (no she
   unless the worktree is on `branch`, `branch` starts with `topcoat/` and is not the default branch,
   the staged diff against `HEAD` hashes to `diff_sha256` (what the person saw) and the secret scan
   finds nothing in it, read as `repo.diff` shows it, with the text of every changed file (a change over
-  4 MB is refused, also by `repo.commit`). It commits, then `git push origin HEAD:refs/heads/<branch>` — never forced. The
+  4 MB is refused, also by `repo.commit`), and in the commit message. It commits, then `git push origin HEAD:refs/heads/<branch>` — never forced. The
   answer is `{repo, pushed, branch, commit, compare_url?}`. `capability.execute` also carries the
   `repo` object of `capability.invoke` (URL, branch, token), and nothing else is added to its keys.
-  `repo.diff` (without `stat`) reports `sha256`, `bytes` and `branch` of the whole change.
+  `repo.diff` (without `stat`) reports `sha256`, `bytes` and `branch` of the whole change; `masked` counts
+  what that scan finds, also in a file git prints without its lines, and a change too large for the scan
+  is `truncated`.
   Masking keeps the lines of a file in place: line numbers of `repo.read`, `repo.search` and `repo.diff` are
   those of the file, and a private key is shown as one `«masked:private_key»` per line.
+  In a change that is too large to be read with the lines around it, the lines behind the limit are shown as
+  `«masked:too_large»`.
   All three show a line the same way. In program sources (`.py .go .rs .ts .tsx .js .jsx .mjs`) they keep the
   code behind a secret-looking name (`token: str`) and hide the string literals in its value.
 - **Large tasks (D109, D110).** The sub-tasks of a large task write one after another on its local
@@ -963,7 +967,8 @@ registered repositories and offers only named, schema-checked operations (no she
     `workshop.merge` `{repo, branch, into?, message?}` (fast-forward, else a merge commit in a
     temporary worktree; a conflict changes nothing and answers `conflicts`), `workshop.publish`
     `{repo, branch}` and `workshop.pull` `{repo, branch}` with the remote as the call's `repo`
-    (never forced; a pull is a fast-forward only), `workshop.remove` `{repo, confirm: true}`.
+    (never forced; a pull is a fast-forward only; a publish runs the secret scan over the message and
+    the change of every commit the remote does not have and names the commit it refuses; a long history takes more than one call), `workshop.remove` `{repo, confirm: true}`.
 - **Browser (E6-02, `browser.*`).** Offered only where `tools.workshop.runner.images.browser` is set and the
   runner is `docker`. A headless Chromium in a throw-away container (no network at all, read-only root
   file system, all capabilities dropped, a copy of the worktree mounted read-only) that serves the built

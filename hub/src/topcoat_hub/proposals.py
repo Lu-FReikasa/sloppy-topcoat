@@ -34,6 +34,7 @@ from topcoat_hub import (
     desktop_guide,
     folder_releases,
     kb_proposals,
+    memory_filter,
     node_actions,
     place_proposals,
     prompt_filter,
@@ -414,6 +415,33 @@ def _guide_view(p: AgentProposal) -> dict[str, Any]:
             {"page": page.page, "why": page.why} for page in desktop_guide.sensitive_pages(plan)
         ]
     }
+
+
+# the ID of a commit or a Gerrit change
+_COMMIT_ID = re.compile(r"\bI?[0-9a-f]{40}(?:[0-9a-f]{24})?\b")
+
+
+def _message_rule(msg: str) -> str | None:
+    """The rule of the secret filter that a commit message breaks. The ID of a commit, the path of a
+    link and the name of a branch are long, but no long token."""
+    rule = memory_filter.check(msg, prose=True)
+    if rule != "long_token":
+        return rule
+    return memory_filter.check(memory_filter.without_names(_COMMIT_ID.sub(" ", msg)), prose=True)
+
+
+def _push_message(message: str) -> str:
+    """The commit message of a push, checked like the change (the node checks it again)."""
+    msg = message.strip()
+    if not 3 <= len(msg) <= 2000 or "\x00" in msg:
+        raise ProposalError(422, "invalid_message", "the commit message needs 3 to 2000 characters")
+    if _message_rule(msg):
+        raise ProposalError(
+            422,
+            "secrets_found",
+            "the commit message contains something that looks like a secret: not sent",
+        )
+    return msg
 
 
 class ProposalService:
@@ -1290,11 +1318,7 @@ class ProposalService:
             raise ProposalError(403, "gui_only", "only the signed-in admin sends a change out")
         if self.repos is None:
             raise ProposalError(503, "unavailable", "not ready")
-        msg = message.strip()
-        if not 3 <= len(msg) <= 2000 or "\x00" in msg:
-            raise ProposalError(
-                422, "invalid_message", "the commit message needs 3 to 2000 characters"
-            )
+        msg = _push_message(message)
         row = await self.repos.find(caller.user_id, ref)
         if row is None:
             raise ProposalError(404, "unknown_repo", "no such repository")

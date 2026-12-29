@@ -106,6 +106,7 @@ SECURITY_CORE = (
     "hub/src/topcoat_hub/redaction.py",
     # the secret patterns redaction and the audit rely on
     "hub/src/topcoat_hub/memory_filter.py",
+    "hub/src/topcoat_hub/secret_layouts.py",
     # the machine names that stay out of a web query or address
     "hub/src/topcoat_hub/internal_names.py",
     # the class of a report: what passes on only with an approval

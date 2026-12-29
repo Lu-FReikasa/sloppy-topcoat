@@ -118,6 +118,7 @@ func TestLinesAreMaskedAsInTheWhole(t *testing.T) {
 		"--password", "bearer", "basic", "horse123horse456horse789", `"horse3"`, "https://a:horse5@b/", "é", begin, end,
 		"-----BEGIN PGP PRIVATE KEY BLOCK-----", "-----END PGP PRIVATE KEY BLOCK-----", "---- BEGIN SSH2 PRIVATE KEY ----", "---- END SSH2 PRIVATE KEY ----",
 		"Private-Lines: 1", "Private-MAC: 00", "\n", "\n", "\n", "\r\n",
+		`"password"`, "set(", "+", "?", "??", "||", ".or(", "in", "==", "!=", "--password=", "\n+", "\n? ", "\n: ", "\n",
 	}
 	r := rand.New(rand.NewSource(1)) //nolint:gosec // G404: texts for a test
 	for range 3000 {
