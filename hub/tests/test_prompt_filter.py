@@ -286,6 +286,29 @@ def test_a_value_beside_its_name_goes(text: str, depth: int) -> None:
         assert json.loads(out)["more"] == 1
 
 
+@pytest.mark.parametrize("depth", [0, 1, 2])
+@pytest.mark.parametrize(
+    "text",
+    [
+        'Das Passwort ist "Winter2026x"',
+        'The password is **"Winter2026x"**',
+        'password is Winter"2026x',
+        'app --db-password "Winter2026 am kalten See"',
+        "app --password Winter2026(See)",
+        'setPassword("Winter2026 am See")',
+        '{"name": "DB_PASSWORD", "value": "Winter2026 am See"}',
+        "passToken=Winter2026See",
+        "https://oauth2:48213/Winter2026@git.example.lan/a.git",
+        "//dbPassword:48213/Winter2026",
+    ],
+)
+def test_nothing_of_the_value_is_left(text: str, depth: int) -> None:
+    for _ in range(depth):
+        text = json.dumps({"output": text})
+    out = prompt_filter.mask_text(text)
+    assert not any(part in out for part in ("Winter", "2026", "See"))
+
+
 def test_a_sentence_in_json_keeps_what_follows_it() -> None:
     text = json.dumps({"a": f"the password is {PASS}", "b": "kept"}, separators=(",", ":"))
     out = prompt_filter.mask_text(text)
