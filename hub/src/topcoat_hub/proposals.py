@@ -32,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import (
     desktop_guide,
+    extensions,
     folder_releases,
     kb_proposals,
     memory_filter,
@@ -348,7 +349,7 @@ def content_hash(p: AgentProposal) -> str:
         sheet_proposals.SHEET_EDIT,
         sheet_scope.SHEET_SCOPE,
         place_proposals.OPEN_PLACE,
-    ):
+    ) or extensions.is_card(p.kind):
         body["kind"] = p.kind  # only then, so every earlier proposal keeps its hash
     raw = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
@@ -395,7 +396,7 @@ def view(p: AgentProposal) -> dict[str, Any]:
         "hash": p.content_hash,
         "status": p.status,
         "expires_at": p.expires_at.isoformat()
-        if p.expires_at and p.kind not in LASTING_KINDS
+        if p.expires_at and p.kind not in LASTING_KINDS and not extensions.is_card(p.kind)
         else None,
         "decided_at": p.decided_at.isoformat() if p.decided_at else None,
         "result": p.result,
@@ -517,6 +518,7 @@ class ProposalService:
             node_says = await self._release_refusals(caller, items, proposable)
             await self._kb_prepare(caller, items, proposable)
             await self._sheet_prepare(caller, items, proposable)
+            await self._extension_prepare(caller, items, proposable, None)
             await self._place_prepare(caller, items, proposable)
             out: list[str] = []
             for i, item in enumerate(items):
@@ -568,6 +570,7 @@ class ProposalService:
             node_says = await self._release_refusals(caller, items, proposable)
             await self._kb_prepare(caller, items, proposable)
             await self._sheet_prepare(caller, items, proposable)
+            await self._extension_prepare(caller, items, proposable, language)
             await self._place_prepare(caller, items, proposable)
             for i, item in enumerate(items):
                 p, why = self._check(
@@ -667,6 +670,8 @@ class ProposalService:
             return self._check_sheet_edit(caller, task_id, item, tool, language)
         if tool.get("kind") == sheet_scope.SHEET_SCOPE:
             return self._check_sheet_scope(caller, task_id, item, tool, language)
+        if extensions.is_card(str(tool.get("kind") or "")):
+            return self._check_extension_card(caller, task_id, item, tool)
         if tool.get("kind") == place_proposals.OPEN_PLACE:
             return self._check_open_place(caller, task_id, item, tool, language)
         fields = {k: _text(item.get(k)) for k in ("reason", "effect", "who_notices", "way_back")}
@@ -944,6 +949,73 @@ class ProposalService:
             expires_at=utcnow() + STAYS_OPEN,
             reason=reason[:MAX_TEXT],
             **sheet_scope.texts(language),
+        )
+        p.content_hash = content_hash(p)
+        return p, ""
+
+    async def _extension_prepare(
+        self,
+        caller: Caller,
+        items: list[dict[str, Any]],
+        proposable: list[dict[str, Any]],
+        language: str | None,
+    ) -> None:
+        """Each card of an extension (D156) among ``items``, prepared by it and put on the item for
+        :meth:`_check`. A key the model wrote into the item is replaced, never read."""
+        lang = "de" if language == "de" else "en"
+        for item in items:
+            item.pop("_extension", None)
+            cap = _text(item.get("capability"))
+            for tool in proposable:
+                found = extensions.card(str(tool.get("kind") or ""))
+                if found is None or not _same_action(tool["capability"], cap):
+                    continue
+                card = found[1]
+                given = item.get("input")
+                if (why := extensions.input_problem(card.input_schema, given)) is not None:
+                    item["_extension"] = extensions.Prepared(
+                        why=f"{card.capability}: the input does not fit ({why})"
+                    )
+                else:
+                    item["_extension"] = await card.prepare(
+                        self.sessionmaker, caller.user_id, dict(given or {}), lang
+                    )
+
+    def _check_extension_card(
+        self,
+        caller: Caller,
+        task_id: uuid.UUID,
+        item: dict[str, Any],
+        tool: dict[str, Any],
+    ) -> tuple[AgentProposal | None, str]:
+        """The card of an extension's change: the core binds it to the person, the run and its
+        hash; the extension gives the input, the diff and the fixed sentences."""
+        cap = tool["capability"]
+        prepared = item.get("_extension")
+        if not isinstance(prepared, extensions.Prepared):
+            return None, f"{cap}: not checked"
+        if prepared.why:
+            return None, prepared.why
+        reason = _text(item.get("reason"))
+        if not reason:
+            return None, f"{cap}: missing reason (what the person asked for)"
+        p = AgentProposal(
+            id=uuid.uuid4(),
+            task_id=task_id,
+            user_id=caller.user_id,
+            node_id=None,
+            node_name=tool["node"],
+            kind=tool["kind"],
+            capability=cap,
+            input=prepared.input,
+            evidence=[],
+            preview=prepared.preview,
+            status="pending",
+            expires_at=utcnow() + STAYS_OPEN,
+            reason=reason[:MAX_TEXT],
+            effect=prepared.effect,
+            who_notices=prepared.who_notices,
+            way_back=prepared.way_back,
         )
         p.content_hash = content_hash(p)
         return p, ""
@@ -1625,6 +1697,8 @@ class ProposalService:
             sheet_scope.SHEET_SCOPE: "days",  # the same for all: one card per person
             place_proposals.OPEN_PLACE: "path",  # none: the settings page of the node
         }
+        for ext in extensions.installed():
+            keys.update({c.kind: c.target for c in ext.cards if c.target})
 
         def target(p: AgentProposal) -> tuple[str, uuid.UUID | None, Any]:
             return p.kind, p.node_id, p.input.get(keys[p.kind])
@@ -1723,8 +1797,13 @@ class ProposalService:
             if p.kind == place_proposals.OPEN_PLACE and not caller.admin:
                 # the pages it opens are an admin's (the card has no deadline: the role may be gone)
                 raise ProposalError(403, "admin_only", "only an admin opens a place on a machine")
-            # the knowledge base and the sheets live in the hub: no node
-            nodeless = p.kind in HUB_KINDS
+            if extensions.is_card(p.kind) and extensions.card(p.kind) is None:
+                # the card stays: it works again once the extension is back
+                raise ProposalError(
+                    409, "extension_missing", "the extension of this proposal is not installed"
+                )
+            # the knowledge base, the sheets and extensions live in the hub: no node
+            nodeless = p.kind in HUB_KINDS or extensions.is_card(p.kind)
             if content_hash(p) != p.content_hash or (p.node_id is None and not nodeless):
                 await db.execute(
                     update(AgentProposal).where(AgentProposal.id == pid).values(status="refused")
@@ -1814,6 +1893,12 @@ class ProposalService:
         if p.kind == sheet_scope.SHEET_SCOPE:
             scope = await sheet_scope.click(self.sessionmaker, caller.user_id, p.id, given)
             return {"ok": True, "output": scope}
+        if (found := extensions.card(p.kind)) is not None:
+            async with self.sessionmaker() as db:
+                marked = p.task_id is not None and await screen_reads.task_marked(
+                    db, caller.user_id, p.task_id
+                )
+            return await found[1].apply(self.sessionmaker, caller.user_id, given, marked)
         if node_id is None:  # refused before the claim; kept for the types
             raise ToolError(409, "content_changed", "the proposal names no node: not run")
         if p.kind == place_proposals.OPEN_PLACE:  # no machine is asked: the page goes there
