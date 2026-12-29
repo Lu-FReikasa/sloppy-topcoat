@@ -280,6 +280,7 @@ LAYOUTS = [
     f"\\u0022password\\u0022: \\u0022{VALUE}\\u0022",
     f'"password": "ab {VALUE} ef"',
     f'{{"a": "x password=\\"my {VALUE}"}}',
+    f'{{\n  "password":\n    "{VALUE}",\n  "user": "me"\n}}',
 ]
 
 
@@ -328,3 +329,12 @@ def test_a_pin_goes_and_the_same_number_elsewhere_stays(text: str) -> None:
 @pytest.mark.parametrize("part", ["net use ", "login(", "a=b,", "%22", "echo a |", "pin", "://a:@"])
 def test_other_layouts_are_read_in_a_moment(part: str) -> None:
     test_a_long_text_is_read_in_a_moment(part)
+
+
+def test_many_different_values_are_removed_in_a_moment() -> None:
+    values = [f"{n * 7919 % 9973:04}x{n}ab" for n in range(9900)]
+    text = "".join(f'set_password(user, "{v}")\n' for v in values) + "alpha 12 beta " * 20000
+    start = time.perf_counter()
+    out, _ = memory_filter.scrub(text)
+    assert time.perf_counter() - start < 5
+    assert out.count("[REDACTED") == len(values) and "ab" not in out

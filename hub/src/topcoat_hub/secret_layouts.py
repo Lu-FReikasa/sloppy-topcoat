@@ -63,7 +63,7 @@ def _name(words: str) -> str:
 _ANY_NAME = _name(f"{_LOGIN}|{_KEY}")
 _QUOTED = r"(?P<q>[\"'`])(?P<quoted>(?:(?!(?P=q))[^\r\n]){4,400}+)(?P=q)"
 _WORD = rf"(?:{_QUOTED}|(?P<bare>[^\s\"'`,;(){{}}\[\]<>|&]{{4,400}}+))"
-_LINE = rf"(?:{_QUOTED}|(?P<bare>[^\s\"'`]{{4,400}}+))[ \t]{{0,8}}(?=[\r\n\"'`]|\Z)"
+_LINE = rf"(?:{_QUOTED}|(?P<bare>[^\s\"'`]{{4,400}}+))[ \t]{{0,8}},?(?=[\r\n\"'`]|\Z)"
 _S = r"[ \t]{0,8}"
 _IS = rf"[\"']?{_S}[:=]{_S}"
 _FIRST = r"(?:[\w.]{1,60}|\"[^\"\n]{0,80}\"|'[^'\n]{0,80}')"  # another argument
@@ -196,6 +196,9 @@ _LONGEST = 400
 # no part of a longer word; an escaped sign in front of it is none
 _STARTS = r"(?:(?<![A-Za-z0-9])|(?<=%[0-9A-Fa-f]{2})|(?<=\\u00[0-9A-Fa-f]{2})|(?<=\\[nrt]))"
 
+_GOES_ON = re.compile(r"[A-Za-z0-9]")
+_HEAD = 3  # no value is shorter
+
 
 def _parts(found: set[str]) -> tuple[set[str], set[str]]:
     """What can be left of a value of several words, before and behind the part that is gone."""
@@ -231,12 +234,29 @@ def without(text: str, found: set[str], marker: str) -> str:
     if not found:
         return text
 
-    def gone(m: re.Match[str]) -> str:
-        # a few digits are a PIN only beside that word
-        short = m.group().isdigit() and len(m.group()) < 10
-        near = m.string[max(0, m.start() - 40) : m.start()].lower()
-        return m.group() if short and "pin" not in near else marker
+    # by their first signs, each with the lengths to try: one long pattern of all values would read
+    # every place of the text once per value
+    sizes: dict[str, set[int]] = {}
+    for value in found:
+        sizes.setdefault(value[:_HEAD], set()).add(len(value))
+    longest_first = {head: sorted(ns, reverse=True) for head, ns in sizes.items()}
+    signs = "".join(sorted({re.escape(value[0]) for value in found}))
 
-    ways = "|".join(re.escape(v) for v in sorted(found, key=len, reverse=True))
-    text = re.sub(rf"{_STARTS}(?:{ways})(?![A-Za-z0-9])", gone, text)
+    out, done = [], 0
+    for m in re.finditer(rf"{_STARTS}(?=[{signs}])", text):
+        start = m.start()
+        if start < done:
+            continue
+        for size in longest_first.get(text[start : start + _HEAD], ()):
+            value, end = text[start : start + size], start + size
+            if value not in found or _GOES_ON.match(text, end):
+                continue
+            # a few digits are a PIN only beside that word
+            short = value.isdigit() and size < 10
+            near = text[max(0, start - 40) : start].lower()
+            if not short or "pin" in near:
+                out += [text[done:start], marker]
+                done = end
+            break
+    text = "".join([*out, text[done:]])
     return _without_parts(text, found)
