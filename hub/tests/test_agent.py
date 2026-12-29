@@ -960,6 +960,46 @@ async def test_task_events_go_to_their_owner_only() -> None:
     assert await asyncio.wait_for(anext(theirs), 1) == ": ping\n\n"
 
 
+async def test_a_persons_stream_tells_nothing_of_the_machines() -> None:
+    from topcoat_hub.api.gui import sse_stream
+    from topcoat_hub.live import EventBus
+
+    bus = EventBus()
+
+    async def never() -> bool:
+        return False
+
+    person = sse_stream(bus, never, 0.05, user_id="u2", everything=False)
+    await anext(person)
+    bus.publish("node_updated", {"id": "n"})
+    bus.publish("work", {})
+    bus.publish("an_event_nobody_named", {"id": "x"})
+    bus.publish("chat_message", {"message_id": 1, "_user": "u1"})
+    bus.publish("ui_access", {})
+    bus.publish("chat_message", {"message_id": 2, "_user": "u2"})
+    assert (await asyncio.wait_for(anext(person), 1)).startswith("event: ui_access")
+    assert await asyncio.wait_for(anext(person), 1) == (
+        'event: chat_message\ndata: {"message_id":2}\n\n'
+    )
+    assert await asyncio.wait_for(anext(person), 1) == ": ping\n\n"
+
+
+def test_with_oidc_a_script_of_the_admin_still_looks_but_a_key_does_not(
+    client: TestClient, vm
+) -> None:
+    """D130: the admin token is no click, yet a task it starts reads with the admin's reach."""
+    client.app.state.settings.oidc_issuer = "https://auth.example.lan/realms/home"
+    key = client.post("/api/keys", headers=AUTH, json={"name": "k"}).json()["key"]
+    use(client, tool("vm-docker", "docker.ps"), finish())
+    done = wait_for(client, start(client).json()["id"], "done")
+    assert done["via"] == "script"
+    assert audit(vm[0])[-1]["capability"] == "docker.ps"
+
+    who = {"Authorization": f"Bearer {key}"}
+    refused = start(client, who=who)
+    assert refused.status_code == 409 and refused.json()["detail"]["code"] == "no_capabilities"
+
+
 def test_the_stream_of_the_admin_carries_their_own_task_progress(client: TestClient, vm) -> None:
     events: list[str] = []
     use(client, tool("vm-docker", "docker.ps"), finish())

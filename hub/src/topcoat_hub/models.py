@@ -881,7 +881,7 @@ class AgentTask(Base):
     model: Mapped[str | None] = mapped_column(String(255))  # requested model, None = the default
     # gui | api: where the task was started. A task started with an API key never runs with the
     # rights of an admin (the same rule as for capability calls, D29).
-    via: Mapped[str] = mapped_column(String(10), default="gui")
+    via: Mapped[str] = mapped_column(String(10), default="gui")  # gui | script | api | program
     # tasks | chat: a check that a chat answer started (E3-01d) is not listed on the Tasks page
     origin: Mapped[str] = mapped_column(String(10), default="tasks", server_default="tasks")
     # E3-04: {"nodes": [...]|null, "groups": [...]|null} the task may use, on top of the grants

@@ -44,6 +44,16 @@ services:
       TOPCOAT_TLS_KEY_FILE: ${TOPCOAT_TLS_KEY_FILE:-}
       TOPCOAT_TLS_CA_FILE: ${TOPCOAT_TLS_CA_FILE:-}
       TOPCOAT_PUBLIC_URL: ${TOPCOAT_PUBLIC_URL:-}
+      # sign-in with OIDC (D130); an empty issuer keeps the token sign-in
+      TOPCOAT_OIDC_ISSUER: ${TOPCOAT_OIDC_ISSUER:-}
+      TOPCOAT_OIDC_CLIENT_ID: ${TOPCOAT_OIDC_CLIENT_ID:-topcoat-hub}
+      TOPCOAT_OIDC_CLIENT_SECRET_FILE: ${TOPCOAT_OIDC_CLIENT_SECRET_FILE:-}
+      TOPCOAT_OIDC_CA_FILE: ${TOPCOAT_OIDC_CA_FILE:-}
+      TOPCOAT_OIDC_ADMIN_ROLE: ${TOPCOAT_OIDC_ADMIN_ROLE:-topcoat-admin}
+      TOPCOAT_OIDC_USER_ROLE: ${TOPCOAT_OIDC_USER_ROLE:-topcoat-user}
+      TOPCOAT_OIDC_ADMIN_SUBJECT: ${TOPCOAT_OIDC_ADMIN_SUBJECT:-}
+      TOPCOAT_SESSION_IDLE_HOURS: ${TOPCOAT_SESSION_IDLE_HOURS:-12}
+      TOPCOAT_SESSION_MAX_DAYS: ${TOPCOAT_SESSION_MAX_DAYS:-7}
       # read once at start and turned into model roles (hub/src/topcoat_hub/node_policy.py,
       # LEGACY_ENV); the roles are edited on the page "Models and roles", not here
       TOPCOAT_GATEWAY_NODE_ORDER: ${TOPCOAT_GATEWAY_NODE_ORDER:-}

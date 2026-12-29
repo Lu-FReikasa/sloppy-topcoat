@@ -706,7 +706,7 @@ class AgentService:
             task = await store.create_task(
                 prompt,
                 model,
-                "gui" if user.is_person else "api",
+                user.starts_as,
                 origin,
                 stored,
                 kind,

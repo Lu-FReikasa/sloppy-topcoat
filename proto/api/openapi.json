@@ -48782,6 +48782,7 @@
   },
   "/api/stream": {
    "get": {
+    "description": "The live events of a person's open pages: their own, for an admin also the machines'.",
     "operationId": "stream_api_stream_get",
     "responses": {
      "200": {
