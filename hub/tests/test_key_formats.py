@@ -5,6 +5,7 @@ import pytest
 from topcoat_hub import memory_filter, releases, topcoat_self
 
 VALUE = "Zx9mQ2wLr7Tk"
+NEW_LINE, ESCAPED = "\n", "\\n"
 
 # the node knows the same formats (node/internal/tools/mask.go)
 KEY_FILES = {
@@ -46,6 +47,21 @@ def test_a_value_glued_to_a_key_goes_too(name: str) -> None:
     ):
         out, _ = memory_filter.scrub(before + KEY_FILES[name])
         assert "Ab3dEf6hJk" not in out and VALUE not in out
+
+
+@pytest.mark.parametrize("name", [name for name in KEY_FILES if name != "openssh"])
+def test_a_quoted_value_around_a_key_goes_whole(name: str) -> None:
+    key = KEY_FILES[name].replace("\n", " ")
+    cut = key[: key.index(VALUE) + len(VALUE)]
+    for text in (
+        f'api_key="Ab3dEf6 hJk{cut}"',  # its end stands in the part of a key without a last line
+        f'<add key="password" value="Ab3dEf6 hJk{cut}"',
+        f'api_key="{key} hJk"',
+        f'api_key="{KEY_FILES[name].replace(NEW_LINE, ESCAPED)} hJk"',
+    ):
+        out, _ = memory_filter.scrub(text)
+        assert not any(part in out for part in ("Ab3dEf6", "hJk", VALUE)), out
+        assert memory_filter.check_scrubbed(out) is None
 
 
 @pytest.mark.parametrize("name", KEY_FILES)

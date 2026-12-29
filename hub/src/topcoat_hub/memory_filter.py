@@ -631,8 +631,20 @@ _KEY_FORMATS = (
 )
 # each match is one whole key, the group its first line
 PRIVATE_KEYS = tuple(re.compile(rf"({first})[\s\S]*?(?:{last}|\Z)") for first, last in _KEY_FORMATS)
-_KEY_CUT = re.compile(rf"(?:{'|'.join(first for first, _ in _KEY_FORMATS[1:])})\n")
+_PEM_BLOCK, *_OTHER_KEYS = PRIVATE_KEYS
+_KEY_CUT = re.compile(
+    rf"(?:{'|'.join(first for first, _ in _KEY_FORMATS[1:])})(\\{{0,8}}[\"'])?[ \n]"
+)
 _KEY_MARKER = "[REDACTED:private_key]"
+
+
+def _first_line(m: re.Match[str]) -> str:
+    """A private key cut to its first line and one blank or line break (:data:`_KEY_CUT`), so that
+    a value around it ends where it did. From a key without a last line the first quote stays too:
+    it can close a value that began before the key."""
+    line, more, _ = m.group()[len(m.group(1)) :].partition("\n")
+    quote = re.search(r"\\{0,8}[\"']", line) if m.end() == len(m.string) else None
+    return f"{m.group(1)}{quote.group() if quote else ''}{more or ' '}"
 
 
 def without_private_keys(text: str) -> str:
@@ -861,18 +873,19 @@ def scrub(text: str, keep_paths: bool = False) -> tuple[str, list[str]]:
         if name not in fired:
             fired.append(name)
 
-    def sub(pattern: re.Pattern[str], name: str, repl: str) -> None:
+    def sub(
+        pattern: re.Pattern[str], name: str, repl: str | Callable[[re.Match[str]], str]
+    ) -> None:
         nonlocal text
         text, n = pattern.subn(repl, text)
         if n:
             hit(name)
 
-    pem, *others = PRIVATE_KEYS
-    sub(pem, "private_key", _KEY_MARKER)
+    sub(_PEM_BLOCK, "private_key", _KEY_MARKER)
     # here the first line stays until the other rules are through: one that reads it as part of a
-    # value (`-u user:…`) finds it, and the marker comes last
-    for key in others:
-        sub(key, "private_key", r"\1\n")
+    # value (`-u user:…`) finds it, and the marker comes after them
+    for key in _OTHER_KEYS:
+        sub(key, "private_key", _first_line)
     sub(_URL_CREDENTIALS, "url_credentials", rf"\1{REDACTED}@")
     for name, pattern in _PATTERNS:
         if name not in ("private_key", "url_credentials"):
@@ -892,8 +905,8 @@ def scrub(text: str, keep_paths: bool = False) -> tuple[str, list[str]]:
 
     text = _without_long_values(text, hit, keep_paths)
     text, more = _without_apart(text, apart)
+    text = _KEY_CUT.sub(rf"{_KEY_MARKER}\1", text)
     text, last = _without_pairs(text, pairs)
-    text = _KEY_CUT.sub(_KEY_MARKER, text)
     for name in (*more, *last):
         hit(name)
     return text, fired
