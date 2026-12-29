@@ -162,12 +162,24 @@ def judged(drafts: Sequence[Any]) -> list[Any]:
 _LINE = re.compile(r"(\.\w+)(?::\d+)+\b|:\d+(?=:)|\blines? \d+(?:-\d+)?", re.I)
 
 
+# the lines that carry a failure's values: assert lines, compiler errors, what a test saw
+_VALUES = re.compile(r"^E\s|AssertionError|error TS\d+|seen\| |\bassert |\bexpected\b")
+
+
+def values_of(fix: Any) -> tuple[str, ...]:
+    """The failure of a tested draft with its numbers, comparable between drafts."""
+    output = str((getattr(fix, "tests", None) or {}).get("output") or "")
+    lines = (_ADDRESS.sub("at …", ln.strip()) for ln in output.splitlines())
+    return tuple(dict.fromkeys(ln for ln in lines if _VALUES.search(ln)))
+
+
 def no_headway(drafts: Sequence[Any]) -> str | None:
     """Why the repair of a red draft ends early (``drafts``: its row of ``IssueFix``, newest
-    first), or None while it moves: the last two drafts are the same, or both were refused before
-    a test for the same reason. A round whose answer did not fit leaves the draft as it was, so it
+    first), or None while it moves: the last two drafts are the same, both were refused before a
+    test for the same reason, or both tests failed with the very same values. A round whose answer did not fit leaves the draft as it was, so it
     is the same as the one before it. The whole reason is compared, only line numbers left out:
-    one finding of three fewer is headway, and red tests are left to :func:`repeats`."""
+    one finding of three fewer is headway. Red tests whose values changed are left to
+    :func:`repeats`."""
     if len(drafts) < 2:
         return None
     new, old = drafts[0], drafts[1]
@@ -181,6 +193,10 @@ def no_headway(drafts: Sequence[Any]) -> str | None:
     refused = not (work_repo.tested(new.tests) or work_repo.tested(old.tests))
     if refused and why and _LINE.sub(r"\1", why) == _LINE.sub(r"\1", before):
         return f"the last two drafts were refused for the same reason: {why[:MAX_REASON]}"
+    said = values_of(new)
+    if said and said == values_of(old) and of_fix(new) == of_fix(old):
+        # other code, the very same values: the change did not touch what fails
+        return f"the same failure twice with the same values: {said[0][:MAX_REASON]}"
     return None
 
 

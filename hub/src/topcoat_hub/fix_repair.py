@@ -20,8 +20,9 @@ So a red draft is repaired in rounds. Each round is one fresh run of ``fix_repai
 Its answer is edit blocks on the draft's files. The hub applies them to the draft, checks the
 result without running anything (draft_checks) and asks once more with the reason when it does not
 fit. The repaired draft then goes through the workshop like any other; red again, the next round
-starts with the new error. The rounds stop when the same failure comes three times, when the last
-two drafts are the same or were refused for the same reason (failure_print), or after
+starts with the new error. The rounds stop when the same failure comes twice with the same values
+or three times with others, when the last two drafts are the same or were refused for the same
+reason (failure_print), or after
 :data:`issue_fixes.REPAIR_ROUNDS` red drafts in a row; then the person decides. A round no model
 answered is no draft: it is not counted, and only a second one right after it ends the repair.
 

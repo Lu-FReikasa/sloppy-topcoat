@@ -19,6 +19,7 @@ from tests.test_issue_fixes import (
     _issue,
     _service,
     edit_no,
+    red_log,
     settled,
 )
 from topcoat_hub import issue_fixes as fx
@@ -463,10 +464,12 @@ async def _silent_round(client: TestClient, service: Any, issue: Any, red: Any) 
 @pytest.mark.asyncio
 async def test_a_round_no_model_answered_gets_one_more(client: TestClient) -> None:
     issue = await _issue(client)
-    service = _service(client, FakeTools(test_state="failed", log=RED_LOG))
+    tools = FakeTools(test_state="failed", log=RED_LOG)
+    service = _service(client, tools)
     before = len(await _blocked_items(client))
-    # two drafts red in the same way: a third one would end the repair
+    # two drafts red in the same test: a third one would end the repair
     for n in range(2):
+        tools.log = red_log(n)
         red = await service.create(USER, issue.id, None, "x", edit_no(n), [])
         await service.apply(ADMIN, red.id)
         await settled(service)
