@@ -7,6 +7,7 @@ package tools
 
 import (
 	"regexp"
+	"sort"
 	"strings"
 
 	"topcoat/node/internal/secretkey"
@@ -48,19 +49,27 @@ var valueRules = []struct {
 	{"password", regexp.MustCompile(`(?i)--(?:password|passwd|token|secret|api-key|apikey)(?:=|\s+)([^\s'"]+)`), 1},
 }
 
+// assign is what stands between a name and its value: an assignment, a comparison, a colon, also with
+// a type in between as in Go, or behind the bracket of a lookup (x["name"] = …).
+const (
+	operator = `(?:[+?|&]{1,2}=|!==?|===?|=>|:=|[?!]?:|=)`
+	assign   = `\s*(?:\]\s*)?` + operator + `\s*`
+)
+
 // keyLine matches "key = value", "key: value" and "- key=value" at the start of a line (.env files,
 // compose environment sections). The whole rest of the line is the value, so a password with
-// spaces goes away completely. Quoted values are left to maskInline, which keeps the quotes and
+// spaces goes away completely. Quoted values are left to secretSpans, which keeps the quotes and
 // whatever follows them (the comma in pretty-printed JSON).
-var keyLine = regexp.MustCompile(`^(\s*(?:-\s+)?(?:export\s+)?)("?)([A-Za-z0-9_.\-]+)("?)(\s*[=:]\s*)(.*)$`)
+var keyLine = regexp.MustCompile(`^(\s*(?:-\s+)?(?:export\s+)?)("?)([A-Za-z0-9_.\-]+)("?)(\s*(?:[+?|&]{1,2}=|:=|[=:])\s*)(.*)$`)
 
 // inlineKey finds key=, key: and "key": anywhere in a line: prefix, opening quote, key, closing
 // quote, separator. inlineValue is the value behind it: a quoted string, a backslash-escaped one
 // (JSON inside a log line) or a run up to whitespace, quote, ';' or '&' (connection strings, URL
 // queries). They are two patterns so that only the value of a secret key is read: a very long line
-// full of pairs (minified code) takes time in step with its length.
+// full of pairs (minified code) takes time in step with its length. textValue finds the literals
+// further on in the value.
 var (
-	inlineKey   = regexp.MustCompile(`(^|[^A-Za-z0-9_.\-])(\\*["']?)([A-Za-z0-9_.\-]+)(\\*["']?)(\s*[=:]\s*)`)
+	inlineKey   = regexp.MustCompile(`(^|[^A-Za-z0-9_.\-])(\\*["']?)([A-Za-z0-9_.\-]+)(\\*["']?)(` + assign + `|\s+(?:\*|\[\])*(?:string|byte)\s*=\s*)`)
 	inlineValue = regexp.MustCompile(`^(?:"(?:[^"\\]|\\.)*"|'[^']*'|\\+["']?[^\s"'\\;&]*|[^\s"';&]+|["'][^\s"']*)`)
 )
 
@@ -93,24 +102,85 @@ func harmlessValue(v string) bool {
 	return strings.HasPrefix(v, "«masked:")
 }
 
-// maskInline masks the values of secret keys anywhere in one line. A pair whose key is no secret
-// is not skipped as a whole: its value may hold more pairs (a JSON document inside a log field).
-func maskInline(line string, n *int) string { return maskPairs(line, nil, n) }
+// span is a part of a line and what is shown in its place.
+type span struct {
+	from, to int
+	with     string
+}
 
-// maskPairs is maskInline. A pair is kept when keep says so of the line from its separator on.
-func maskPairs(line string, keep func(rest string) bool, n *int) string {
+// replaceSpans writes line with the spans replaced. They are in order; one that starts in the span
+// before it only makes that one longer.
+func replaceSpans(line string, spans []span, n *int) string {
+	if len(spans) == 0 {
+		return line
+	}
 	var b strings.Builder
-	last, pos := 0, 0
+	last := 0
+	for _, s := range spans {
+		if s.from < last {
+			last = max(last, s.to)
+			continue
+		}
+		b.WriteString(line[last:s.from])
+		b.WriteString(s.with)
+		last = s.to
+		*n++
+	}
+	b.WriteString(line[last:])
+	return b.String()
+}
+
+// secretSpans finds the values of the secret keys anywhere in a line of text, and the literals
+// further on in those values. A pair whose key is no secret is not skipped as a whole: its value may
+// hold more pairs (a JSON document inside a log field). A pair is left alone when keep says so of the
+// line from its separator on. The second result is the value that goes on in the next line.
+func secretSpans(line string, keep func(rest string) bool) ([]span, carry) {
+	pairs, literals, next := pairSpans(line, keep, true)
+	if t := tupleSpans(line); len(t) > 0 {
+		literals = append(literals, t...)
+	}
+	if len(literals) == 0 {
+		return pairs, next
+	}
+	all := append(pairs, literals...)
+	sort.SliceStable(all, func(i, j int) bool { return all[i].from < all[j].from })
+	return all, next
+}
+
+// maskPairs masks the value directly behind each secret key.
+func maskPairs(line string, keep func(rest string) bool, n *int) string {
+	pairs, _, _ := pairSpans(line, keep, false)
+	return replaceSpans(line, pairs, n)
+}
+
+func pairSpans(line string, keep func(rest string) bool, whole bool) (pairs, literals []span, next carry) {
+	pos, read := 0, 0
+	var open quotes
 	for pos < len(line) {
 		m := inlineKey.FindStringSubmatchIndex(line[pos:])
 		if m == nil {
 			break
 		}
 		key := line[pos+m[6] : pos+m[7]]
-		sep := pos + m[10]
+		sep, op := pos+m[10], strings.TrimSpace(line[pos+m[10]:pos+m[11]])
+		index := op[0] == ']'
+		if index && m[8] == m[9] { // x[key] = …: the key is a variable
+			pos += m[7]
+			continue
+		}
 		pos += m[1] // behind the separator
 		if !secretKey(key) || keep != nil && keep(line[sep:]) {
 			continue
+		}
+		if whole && pos >= read { // else it is a part of the value before it
+			var more []span
+			open.read(line, pos)
+			more, read, next = textValue(line, pos, 0, open.around)
+			literals = append(literals, more...)
+			next = next.after(line, op)
+		}
+		if strings.HasPrefix(op, "!") {
+			continue // a comparison: only what is quoted
 		}
 		v := inlineValue.FindStringIndex(line[pos:])
 		if v == nil {
@@ -136,22 +206,16 @@ func maskPairs(line string, keep func(rest string) bool, n *int) string {
 		if len(val) >= 2 && q != "" && val[len(val)-1] == val[0] {
 			rep += q
 		}
-		b.WriteString(line[last:vs])
-		b.WriteString(rep)
-		last = ve
-		*n++
+		pairs = append(pairs, span{vs, ve, rep})
 	}
-	if last == 0 {
-		return line
-	}
-	b.WriteString(line[last:])
-	return b.String()
+	return pairs, literals, next
 }
 
 // Mask replaces the secrets in text and returns the result with the number of replacements.
 // Text that contains none comes back unchanged. The rules are deliberately on the cautious side:
 // a wrongly hidden value costs a question, a leaked one costs much more. The order is: secrets
-// by shape (whole text), then the value of every secret-looking key, whatever the value looks like.
+// by shape (whole text), then the value of every secret-looking key, whatever the value looks like,
+// with every literal in it (mask_text.go).
 func Mask(text string) (string, int) { return mask(text, "") }
 
 // MaskSource is Mask for the file at path in a repository. In a program source an unquoted value
@@ -177,21 +241,41 @@ func mask(text, ext string) (string, int) {
 				return m
 			}
 			secret := m[loc[2*r.group]:loc[2*r.group+1]]
+			if r.re == passwordPair { // the bracket of a call stays, for the rules by key
+				if secret = strings.TrimRight(secret, "([{"); strings.Trim(secret, `=|\`) == "" || connecting[secret] {
+					return m
+				}
+			}
 			if secret == "" || harmlessValue(secret) {
 				return m
 			}
 			n++
-			return m[:loc[2*r.group]] + marker(r.rule) + m[loc[2*r.group+1]:]
+			return m[:loc[2*r.group]] + marker(r.rule) + m[loc[2*r.group]+len(secret):]
 		})
 	}
 	// key-based rules, line by line
 	lines := strings.Split(text, "\n")
+	var open carry // the value of a secret key that goes on in this line
 	for i, l := range lines {
 		if ext != "" {
-			lines[i] = maskCode(l, ext, &n)
+			lines[i], open = maskCode(l, ext, open, &n)
 			continue
 		}
-		if m := keyLine.FindStringSubmatch(l); m != nil && secretKey(m[3]) && !harmlessValue(m[6]) && !strings.HasPrefix(strings.TrimSpace(m[6]), "\"") && !strings.HasPrefix(strings.TrimSpace(m[6]), "'") {
+		var before []span
+		before, open = open.text(l)
+		if !strings.ContainsAny(l, "=:") {
+			lines[i] = replaceSpans(l, before, &n)
+			continue
+		}
+		spans, next := secretSpans(l, nil)
+		if next.lines > 0 {
+			open = next
+		}
+		if len(before) > 0 {
+			spans = append(before, spans...)
+			sort.SliceStable(spans, func(i, j int) bool { return spans[i].from < spans[j].from })
+		}
+		if m := keyLine.FindStringSubmatch(l); m != nil && secretKey(m[3]) && !harmlessValue(m[6]) && (strings.IndexAny(m[6], `"'`) != 0 || strings.TrimSpace(m[5]) == ":=") {
 			scheme := ""
 			rest := m[6]
 			if f := strings.Fields(rest); len(f) > 1 && authSchemes[strings.ToLower(f[0])] {
@@ -200,13 +284,14 @@ func mask(text, ext string) (string, int) {
 			}
 			if !harmlessValue(rest) {
 				lines[i] = m[1] + m[2] + m[3] + m[4] + m[5] + scheme + marker("secret_key")
+				if strings.HasSuffix(l, "\r") {
+					lines[i] += "\r"
+				}
 				n++
 				continue
 			}
 		}
-		if strings.ContainsAny(l, "=:") {
-			lines[i] = maskInline(l, &n)
-		}
+		lines[i] = replaceSpans(l, spans, &n)
 	}
 	return strings.Join(lines, "\n"), n
 }

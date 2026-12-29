@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { Dialog } from "../components/Dialog";
@@ -40,7 +40,8 @@ const POLL_MS = 3000;
  *  except "capo shapes on/off", which the sheet keeps.
  *
  *  Two views (#148): with no sheet open, the library fills the page (search first, then sort and
- *  artist, then the songs as a table, the setlists beside it). An open sheet takes the whole width;
+ *  artist, then the songs as a table, the setlists to choose beside it; a chosen setlist takes the
+ *  table's place). An open sheet takes the whole width;
  *  only a song opened from a setlist keeps that setlist beside it as a narrow side list. */
 export function SheetsPage({ api, id, tab, proposal }: Props) {
   const { t, i18n } = useTranslation();
@@ -169,17 +170,21 @@ export function SheetsPage({ api, id, tab, proposal }: Props) {
   };
   // taken back or deleted for good in the trash dialog: there is nothing left to undo
   const undoable = deleted && trash.some((s) => s.id === deleted.id) ? deleted : null;
-  const setlists = list && list.length > 0 && (
-    <Setlists
-      api={api}
-      list={list}
-      openId={id}
-      onOpen={() => setSide(true)}
-      onPlay={play}
-      onPrint={(s) => setPrintSongs(setlistSongs(s, list))}
-      onError={fail}
-    />
-  );
+  const setlists = (library?: ReactNode) =>
+    list &&
+    list.length > 0 && (
+      <Setlists
+        api={api}
+        list={list}
+        openId={id}
+        onOpen={() => setSide(true)}
+        onPlay={play}
+        onPrint={(s) => setPrintSongs(setlistSongs(s, list))}
+        onError={fail}
+        library={library}
+        search={search}
+      />
+    );
   return (
     <section ref={shell} className="sheets-shell" data-testid="sheets">
       {id ? (
@@ -200,9 +205,9 @@ export function SheetsPage({ api, id, tab, proposal }: Props) {
             </p>
           )}
           <div className="sheets-open-body">
-            {side && setlists && (
+            {side && list && list.length > 0 && (
               <aside className="sheets-side" aria-label={t("sheets.setlists.title")}>
-                {setlists}
+                {setlists()}
               </aside>
             )}
             {proposal ? (
@@ -252,10 +257,9 @@ export function SheetsPage({ api, id, tab, proposal }: Props) {
           {/* a finished research shows as its sheet in the list; only running and failed ones here */}
           {jobs.some((j) => j.status !== "done") && <Jobs jobs={jobs.filter((j) => j.status !== "done")} />}
           {list !== null && list.length === 0 && <p className="muted">{t("sheets.empty")}</p>}
-          {list && list.length > 0 && (
-            <div className="sheets-library-body">
-              {/* the print link stays with the table: on a phone the setlists stand below it */}
-              <div className="sheets-library-main">
+          {list &&
+            setlists(
+              <>
                 <SheetTable
                   list={list}
                   groups={groups}
@@ -268,10 +272,8 @@ export function SheetsPage({ api, id, tab, proposal }: Props) {
                     {t("sheets.print.list")}
                   </button>
                 )}
-              </div>
-              <aside className="sheets-library-side">{setlists}</aside>
-            </div>
-          )}
+              </>,
+            )}
           {trash.length > 0 && (
             <button type="button" className="link-button small sheets-trash-open" onClick={() => setShowTrash(true)} data-testid="sheets-trash-open">
               {t("sheets.trash.open", { n: trash.length })}

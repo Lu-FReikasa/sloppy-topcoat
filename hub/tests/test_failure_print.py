@@ -134,3 +134,11 @@ def test_a_second_place_named_in_a_refusal_may_move_too() -> None:
     assert fp.no_headway([refused("c", "f", "12:3", "x.py:7; keep one"), old])
     assert fp.no_headway([refused("c", "g", "9", "x.py:4; keep one"), old]) is None
     assert fp.no_headway([refused("c", "f", "9", "y.py:4; keep one"), old]) is None
+
+
+def test_a_round_no_model_answered_is_not_counted_until_a_second_one_follows() -> None:
+    red = _draft("b", "the tests ended failed", "E   KeyError: 'k'\n")
+    silent = _draft("b", fp.NO_ANSWER + "the node is away", "E   KeyError: 'k'\n")
+    assert fp.judged([silent, red]) == [red] == fp.judged([red, silent])
+    assert fp.judged([silent, silent, red]) == [silent, silent, red]
+    assert fp.judged([]) == []

@@ -122,9 +122,10 @@ describe("the open node as a side panel (#179)", () => {
     vi.restoreAllMocks();
   });
 
-  it("shows the node beside the tree, not inside it, and closes it again", async () => {
+  it("opens the node in place of the list, and Back or Escape bring the list again", async () => {
     const task = node({ id: "t1", title: "Plan", number: "1" });
-    const api = fakeApi({ project: project(), nodes: [task] });
+    const next = node({ id: "t2", title: "Check", number: "2" });
+    const api = fakeApi({ project: project(), nodes: [task, next] });
     render(<ProjectPage api={api as unknown as ApiClient} />);
     // the name patterns match a row's accessible name, which holds more than the title
     // ("1 ▸ Plan Task" matches /Plan/, "Topcoat Active" matches /Topcoat/)
@@ -134,19 +135,94 @@ describe("the open node as a side panel (#179)", () => {
     const tree = screen.getByRole("region", { name: "Tree" });
     expect(within(side).getByRole("heading", { name: /Plan/ })).toBeTruthy();
     expect(tree.contains(side)).toBe(false);
+    // the style sheet hides the tree and the Akten by this class
     expect(side.closest(".project")?.classList.contains("has-side")).toBe(true);
-    // the back button (narrow windows) and the close button (wide ones) both close it
-    fireEvent.click(
-      within(side).getByRole("button", { name: "← Back to the tree" }),
-    );
+    fireEvent.click(within(side).getByRole("button", { name: "Next entry" }));
+    expect(within(side).getByRole("heading", { name: /Check/ })).toBeTruthy();
+    fireEvent.click(within(side).getByRole("button", { name: "Previous entry" }));
+    // Escape in a field stays with the field
+    fireEvent.keyDown(within(side).getByLabelText("Title"), { key: "Escape" });
+    expect(screen.getByRole("complementary", { name: "Details" })).toBeTruthy();
+    fireEvent.keyDown(side, { key: "Escape" });
     expect(screen.queryByRole("complementary", { name: "Details" })).toBeNull();
     // the focus goes back to the node's row, not to the page
     expect((document.activeElement as HTMLElement).dataset.nodeId).toBe("t1");
     fireEvent.click(screen.getByRole("button", { name: /Plan/ }));
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Close the details" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "‹ Topcoat" }));
     expect(screen.queryByRole("complementary", { name: "Details" })).toBeNull();
+  });
+
+  const openPlan = async (nodes = [node({ id: "t1", title: "Plan", number: "1" }), node({ id: "t2", title: "Check", number: "2" })]) => {
+    const api = fakeApi({ project: project(), nodes });
+    const page = render(<ProjectPage api={api as unknown as ApiClient} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Topcoat/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Plan/ }));
+    return { api, page, side: await screen.findByRole("complementary", { name: "Details" }) };
+  };
+
+  it("asks before it drops what was typed, whichever way the entry is left", async () => {
+    const { side } = await openPlan();
+    const title = () => within(side).getByLabelText("Title") as HTMLInputElement;
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
+    fireEvent.change(title(), { target: { value: "Plan the move" } });
+    const ways = [
+      () => fireEvent.click(within(side).getByRole("button", { name: "‹ Topcoat" })),
+      () => fireEvent.click(within(side).getByRole("button", { name: "Next entry" })),
+      () => fireEvent.keyDown(side, { key: "Escape" }),
+    ];
+    for (const [i, go] of ways.entries()) {
+      go();
+      await waitFor(() => expect(ask).toHaveBeenCalledTimes(i + 1));
+      expect(title().value).toBe("Plan the move");
+    }
+    ask.mockReturnValue(true);
+    fireEvent.click(within(side).getByRole("button", { name: "Next entry" }));
+    await waitFor(() => expect(title().value).toBe("Check"));
+    // nothing typed there: no question
+    ask.mockClear();
+    fireEvent.click(within(side).getByRole("button", { name: "‹ Topcoat" }));
+    await waitFor(() => expect(screen.queryByRole("complementary", { name: "Details" })).toBeNull());
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it("takes Escape in a field to the entry first, and before the desktop overlay does", async () => {
+    const { side } = await openPlan();
+    const title = within(side).getByLabelText("Title");
+    title.focus();
+    fireEvent.keyDown(title, { key: "Escape" });
+    expect(document.activeElement).toBe(side);
+    expect(side.getAttribute("data-esc-first")).toBe("focus");
+  });
+
+  it("drops the second click of the double click that opened the entry", async () => {
+    const { api, side } = await openPlan();
+    fireEvent.click(within(side).getByRole("button", { name: "‹ Topcoat" }));
+    const at = { detail: 1, clientX: 300, clientY: 200 };
+    fireEvent.click(await screen.findByRole("button", { name: /Plan/ }), at);
+    const again = await screen.findByRole("complementary", { name: "Details" });
+    const done = within(again).getByRole("button", { name: "Mark done" });
+    fireEvent.click(done, at);
+    expect(api.completeProjectNode).not.toHaveBeenCalled();
+    // a click somewhere else is meant
+    fireEvent.click(done, { ...at, clientX: 40 });
+    expect(api.completeProjectNode).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the way to the next entry when this one is marked done", async () => {
+    const plan = node({ id: "t1", title: "Plan", number: "1" });
+    const check = node({ id: "t2", title: "Check", number: "2" });
+    const { api, side } = await openPlan([plan, check]);
+    api.projectProject.mockResolvedValue({
+      project: project(), nodes: [{ ...plan, status: "done", revision: 2 }, check],
+    });
+    const done = within(side).getByRole("button", { name: "Mark done" });
+    done.focus();
+    fireEvent.click(done);
+    await waitFor(() => expect((within(side).getByLabelText("Status") as HTMLSelectElement).value).toBe("done"));
+    // the button is gone, and Escape still goes back
+    expect(document.activeElement).toBe(side);
+    fireEvent.click(within(side).getByRole("button", { name: "Next entry" }));
+    expect(await within(side).findByRole("heading", { name: /Check/ })).toBeTruthy();
   });
 
   it("gives the focus to the tree when the open node goes to the trash", async () => {

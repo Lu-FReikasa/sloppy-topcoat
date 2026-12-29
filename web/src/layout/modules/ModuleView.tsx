@@ -9,12 +9,15 @@ interface BoundaryProps {
   label: string;
   children: ReactNode;
   retryLabel: string;
+  reloadLabel: string;
   failedLabel: string;
 }
 
 /** One page that fails must not take the whole workspace down with it. */
 class Boundary extends Component<BoundaryProps, { error: Error | null }> {
   state = { error: null as Error | null };
+  /** clicks on retry that drew this window's page again */
+  retries = 0;
 
   static getDerivedStateFromError(error: Error) {
     return { error };
@@ -25,10 +28,21 @@ class Boundary extends Component<BoundaryProps, { error: Error | null }> {
   }
 
   /** A page whose chunk could not be fetched after a hub update stays missing: reload the GUI
-   *  (the desktop state is on the hub). Other failures draw the page again. */
+   *  (the desktop state is on the hub). Other failures draw the page again once; a window that
+   *  fails a second time reloads the GUI too, which may be older than the hub. */
   retry() {
-    if (this.state.error instanceof PageLoadError) reloadGui();
-    else this.setState({ error: null });
+    if (this.reloads()) {
+      reloadGui();
+      return;
+    }
+    this.retries++;
+    this.setState({ error: null });
+  }
+
+  /** Whether the next click reloads the whole GUI. The button says so: text typed in the other
+   *  windows is lost then. */
+  reloads() {
+    return this.state.error instanceof PageLoadError || this.retries > 0;
   }
 
   render() {
@@ -38,7 +52,7 @@ class Boundary extends Component<BoundaryProps, { error: Error | null }> {
         <p className="bad">{this.props.failedLabel}</p>
         <p className="muted small">{this.state.error.message}</p>
         <button type="button" onClick={() => this.retry()}>
-          {this.props.retryLabel}
+          {this.reloads() ? this.props.reloadLabel : this.props.retryLabel}
         </button>
       </div>
     );
@@ -72,7 +86,12 @@ export function ModuleView({ win, ctx, winCtx, info }: Props) {
     );
   }
   return (
-    <Boundary label={win.id} retryLabel={t("layout.retry")} failedLabel={t("layout.failed", { module: title })}>
+    <Boundary
+      label={win.id}
+      retryLabel={t("layout.retry")}
+      reloadLabel={t("layout.reload")}
+      failedLabel={t("layout.failed", { module: title })}
+    >
       <div className="ws-page" data-module={win.module}>
         <Suspense fallback={<p className="muted ws-loading">{t("app.loading")}</p>}>
           {renderModule(win.module, ctx, win.props ?? {}, winCtx)}

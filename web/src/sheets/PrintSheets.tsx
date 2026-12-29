@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { Dialog } from "../components/Dialog";
 import { describeError, toActionError } from "../errors";
-import { chooseFit } from "./fit";
+import { chooseCalmFit, noWraps } from "./fit";
 import { move, ORIENTATIONS, pageBox, pageRule, PAPERS, printColumns, type Orientation, type Paper } from "./print";
 import { asWritten, collapseRepeats } from "./collapse";
 import { Body } from "./SheetBody";
@@ -42,6 +42,9 @@ const keyOf = (s: PrintSong): string => s.key ?? s.id;
 
 /** The class on <body> while sheets are printed: the print style then shows only them. */
 export const PRINTING_CLASS = "sheets-printing";
+
+/** Paper is read closer than a screen: down to this size no wrapped line beats a larger font. */
+const CALM_FONT = 14;
 
 /** Print or save as PDF: pick and order the songs, choose the paper, then the browser's
  *  print dialog opens with one song per page. Saved as a PDF, the songs open without the hub. */
@@ -216,11 +219,16 @@ function PrintPages({
       if (!b || !c) return;
       const height = b.clientHeight;
       c.style.height = `${height}px`;
-      const f = chooseFit(printColumns(b.clientWidth), (columns, font) => {
-        c.style.columnCount = String(columns);
-        c.style.fontSize = `${font}px`;
-        return c.scrollWidth <= c.clientWidth + 1;
-      });
+      const f = chooseCalmFit(
+        printColumns(b.clientWidth),
+        (columns, font) => {
+          c.style.columnCount = String(columns);
+          c.style.fontSize = `${font}px`;
+          return c.scrollWidth <= c.clientWidth + 1;
+        },
+        () => noWraps(c),
+        CALM_FONT,
+      );
       c.style.columnCount = String(f.columns);
       c.style.fontSize = `${f.font}px`;
       // too long for one page even in the smallest font: it runs on over the next pages

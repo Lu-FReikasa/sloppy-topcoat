@@ -15,6 +15,7 @@ from tests.conftest import AUTH, TEST_DB_URL
 from tests.fakenode import FakeNode, eventually, pair
 from tests.test_tools import audit_rows, grant, run, set_config
 from tests.users import make_user
+from topcoat_hub.prompt_filter import HIDDEN
 
 ADMIN_ID = uuid.UUID("00000000-0000-4000-8000-000000000001")  # the dev-token admin
 TOKEN = "ghp_workshopTokenForTests0123456789abcdef"
@@ -208,6 +209,20 @@ def test_the_call_hands_the_node_its_repository_and_the_audit_row_has_no_token(
         stored = conn.scalar(text("SELECT input::text FROM tool_calls ORDER BY id DESC LIMIT 1"))
     engine.dispose()
     assert TOKEN not in stored and "github.com" not in stored
+
+
+def test_a_change_with_the_placeholder_of_a_hidden_value_is_refused(
+    client: TestClient, connect: Any
+) -> None:
+    """The model saw a placeholder for a secret: written back it would replace the real value."""
+    node_id, node = dev_node(client, connect)
+    for cap, body in (
+        ("repo.write", {"repo": "acme/app", "path": "a.env", "content": HIDDEN}),
+        ("repo.edit", {"repo": "acme/app", "path": "a.env", "old": "a", "new": HIDDEN}),
+    ):
+        r = run(client, node_id, cap, body)
+        assert r.status_code == 422 and r.json()["detail"]["code"] == "hidden_value"
+    assert node.capability_calls == []
 
 
 def test_a_read_only_repository_can_be_read_but_not_changed(

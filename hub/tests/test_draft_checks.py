@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from topcoat_hub import draft_checks as dc
@@ -668,3 +670,143 @@ def test_a_syntax_error_says_its_line() -> None:
     [problem] = dc.syntax_problems(path, "def f():\n    return (1,\n\nx = ]\n")
     assert problem.startswith(f"{path}:")
     assert "syntax error" in problem and "(the line: " in problem
+
+
+@pytest.mark.asyncio
+async def test_a_package_the_gui_does_not_list_is_refused() -> None:
+    """Live 2.87: a Vue hook in the React GUI passed every step and failed only in the workshop."""
+    read = _reader(
+        {"web/package.json": '{"dependencies": {"react": "1"}, "devDependencies": {"vitest": "1"}}'}
+    )
+    text = (
+        'import { ref, onMounted } from "vue";\n'
+        'import { useState } from "react";\n'
+        'import { jsx } from "react/jsx-runtime";\n'
+        'import { readFileSync } from "node:fs";\n'
+        'import "some-styles/base.css";\n'
+        'export { debounce } from "@scope/tools/debounce";\n'
+        'const later = () => import("lazy-thing");\n'
+    )
+    path = "web/src/shell/useNotice.ts"
+    found = await dc.import_problems({path: text}, read)
+    assert [p.split(": ", 1)[0] for p in found] == [f"{path}:{n}" for n in (1, 5, 6, 7)]
+    assert "'vue'" in found[0] and "React" in found[0] and "@scope/tools" in found[2]
+    assert await dc.package_problems(path, text, read) == found
+
+
+@pytest.mark.asyncio
+async def test_a_package_the_draft_adds_or_an_unread_package_list_is_no_problem() -> None:
+    text = 'import dayjs from "dayjs";\n'
+    added = {"web/src/a.ts": text, "web/package.json": '{"dependencies": {"dayjs": "1"}}'}
+    assert await dc.import_problems(added, _reader({})) == []
+
+    async def unread(paths: list[str]) -> dict[str, str | None]:
+        return {}
+
+    assert await dc.import_problems({"web/src/a.ts": text}, unread) == []
+
+
+@pytest.mark.asyncio
+async def test_a_hub_module_that_does_not_exist_is_refused() -> None:
+    """Live 2.85: the draft's test imported topcoat_hub.settings, which is not there."""
+    read = _reader(
+        {
+            "hub/src/topcoat_hub/__init__.py": "",
+            "hub/src/topcoat_hub/config.py": "class Settings:\n    pass\n",
+        }
+    )
+    test = (
+        "from topcoat_hub.settings import Settings\n"
+        "import topcoat_hub.config\n"
+        "import topcoat_hub.nowhere\n"
+        "import fastapi\n"
+    )
+    found = await dc.import_problems({"hub/tests/test_new.py": test}, read)
+    assert sorted(found) == [
+        "hub/tests/test_new.py:1: there is no module 'topcoat_hub.settings'",
+        "hub/tests/test_new.py:3: there is no module 'topcoat_hub.nowhere'",
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "text",
+    [
+        'import { createHash } from "crypto";\nimport { readFile } from "fs/promises";\n',
+        'export const Hint = () => (\n  <p>\n    Copied from "Inbox"\n  </p>\n);\n',
+        'export const LIMIT = 5 // taken from "vue"\n',
+        '/*\nimport { ref } from "vue";\n*/\n',
+        '/**\n * Like import("vue") elsewhere\n */\n',
+        'const code = `\nimport { ref } from "vue";\n`;\n',
+    ],
+)
+async def test_text_that_names_no_package_of_the_gui_is_no_import(text: str) -> None:
+    """Node's own modules, and "from" in a component's text, a comment or a template literal."""
+    read = _reader({"web/package.json": '{"dependencies": {"react": "1"}}'})
+    assert await dc.package_problems("web/src/a.tsx", text, read) == []
+
+
+@pytest.mark.asyncio
+async def test_every_form_of_an_import_is_seen_past_comments() -> None:
+    read = _reader({"web/package.json": '{"dependencies": {"react": "1"}}'})
+    text = (
+        'import{a}from "one";\n'
+        'import B, * as C from "two";\n'
+        "import {\n  d, // it's here\n  type E,\n} from 'three';\n"
+        'export * from "four"; // from "react"\n'
+        'export type { F } from "five";\n'
+        'type G = import("six").G;\n'
+    )
+    found = await dc.package_problems("web/src/a.ts", text, read)
+    assert [p.split(" here")[0] for p in found] == [
+        f"web/src/a.ts:{line}: there is no package '{name}'"
+        for line, name in [
+            (1, "one"),
+            (2, "two"),
+            (6, "three"),
+            (7, "four"),
+            (8, "five"),
+            (9, "six"),
+        ]
+    ]
+
+
+@pytest.mark.asyncio
+async def test_an_import_that_may_fail_is_not_refused() -> None:
+    read = _reader({"hub/src/topcoat_hub/__init__.py": ""})
+    text = (
+        "try:\n    import topcoat_hub.gone\nexcept ImportError:\n    pass\n"
+        "with pytest.raises(ModuleNotFoundError):\n    import topcoat_hub.gone\n"
+        "try:\n    import topcoat_hub.away\nexcept ValueError:\n    pass\n"
+    )
+    assert await dc.missing_modules({"hub/tests/test_new.py": text}, read) == [
+        "hub/tests/test_new.py:8: there is no module 'topcoat_hub.away'"
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("second", [{"hub/src/topcoat_hub/config.py": "X = 1\n"}, {}])
+async def test_a_read_that_fails_once_calls_no_module_missing(
+    second: dict[str, str | None],
+) -> None:
+    """The live reader answers None for a failed call as it does for a file that is not there."""
+    calls = 0
+
+    async def read(paths: list[str]) -> dict[str, str | None]:
+        nonlocal calls
+        calls += 1
+        if calls > 1:
+            return second
+        return {p: "" if p.endswith("/__init__.py") and "config" not in p else None for p in paths}
+
+    test = {"hub/tests/test_new.py": "import topcoat_hub.config\n"}
+    assert await dc.missing_modules(test, read) == []
+
+
+@pytest.mark.asyncio
+async def test_a_runaway_answer_is_searched_quickly() -> None:
+    read = _reader({"web/package.json": "{}"})
+    start = time.monotonic()
+    for text in ("import a\n" * 8000, "/* " * 20000):  # each took seconds
+        assert await dc.package_problems("web/src/a.ts", text, read) == []
+    assert time.monotonic() - start < 3

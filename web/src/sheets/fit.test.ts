@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { balanceColumns, chooseFit, packColumns, maxColumns, MAX_FONT, MIN_FONT, neighbour, positionOf, sortGroups, visibleGroups } from "./fit";
+import { balanceColumns, chooseCalmFit, chooseFit, noWraps, packColumns, maxColumns, MAX_FONT, MIN_FONT, neighbour, positionOf, sortGroups, visibleGroups } from "./fit";
 import { groupSheets } from "./group";
 import type { SheetSummary } from "./types";
 
@@ -98,5 +98,26 @@ describe("packColumns", () => {
     expect(balanceColumns([], 3)).toEqual([[]]);
     expect(packColumns([], 2, 5)).toEqual([[]]);
     expect(balanceColumns([20, 2, 2], 2)).toEqual([[0], [1, 2]]);
+  });
+});
+
+describe("a fit without wrapped lines", () => {
+  const fits = (_c: number, font: number) => font <= 30;
+
+  it("takes the smaller font that wraps nothing, down to the readable size", () => {
+    expect(chooseCalmFit(1, fits, (_c, font) => font <= 22, 18)).toEqual({ columns: 1, font: 22, fits: true });
+  });
+
+  it("keeps the large font when nothing calm is readable", () => {
+    expect(chooseCalmFit(1, fits, (_c, font) => font <= 15, 18).font).toBe(30);
+    expect(chooseCalmFit(1, fits, () => false, 18).font).toBe(30);
+  });
+
+  it("sees a wrapped line by its pieces standing on two edges", () => {
+    const root = document.createElement("div");
+    root.innerHTML = '<div class="sheet-line"><span class="sheet-seg"></span><span class="sheet-seg"></span></div>';
+    expect(noWraps(root)).toBe(true);
+    root.querySelectorAll(".sheet-seg")[1]!.getBoundingClientRect = () => ({ bottom: 40 }) as DOMRect;
+    expect(noWraps(root)).toBe(false);
   });
 });

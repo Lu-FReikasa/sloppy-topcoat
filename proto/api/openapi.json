@@ -15670,6 +15670,29 @@
     "title": "OverviewRunning",
     "type": "object"
    },
+   "OverviewTurns": {
+    "additionalProperties": false,
+    "description": "Whose turn it is on each task of one Akte, by task id.",
+    "properties": {
+     "elsewhere": {
+      "title": "Elsewhere",
+      "type": "integer"
+     },
+     "turns": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/TaskTurn"
+      },
+      "title": "Turns",
+      "type": "object"
+     }
+    },
+    "required": [
+     "turns",
+     "elsewhere"
+    ],
+    "title": "OverviewTurns",
+    "type": "object"
+   },
    "PageDetail": {
     "additionalProperties": false,
     "properties": {
@@ -25826,6 +25849,53 @@
      "started"
     ],
     "title": "TaskStarted",
+    "type": "object"
+   },
+   "TaskTurn": {
+    "additionalProperties": false,
+    "properties": {
+     "entry": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Entry"
+     },
+     "turn": {
+      "enum": [
+       "click",
+       "answer",
+       "running",
+       "stuck",
+       "look",
+       "idle",
+       "done"
+      ],
+      "title": "Turn",
+      "type": "string"
+     },
+     "waits_for": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Waits For"
+     }
+    },
+    "required": [
+     "turn",
+     "waits_for",
+     "entry"
+    ],
+    "title": "TaskTurn",
     "type": "object"
    },
    "TemplateBody": {
@@ -40234,6 +40304,47 @@
      }
     },
     "summary": "Read Running"
+   }
+  },
+  "/api/overview/turns/{project_id}": {
+   "get": {
+    "description": "Whose turn it is on each task of one Akte (``turns``), for its board.",
+    "operationId": "read_turns_api_overview_turns__project_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Project Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OverviewTurns"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Read Turns"
    }
   },
   "/api/pairing-codes": {

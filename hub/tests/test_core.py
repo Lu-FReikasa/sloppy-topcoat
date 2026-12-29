@@ -24,6 +24,7 @@ from topcoat_hub.memory_store import (
     SecretBlocked,
 )
 from topcoat_hub.models import HOUSEHOLD_ID, SYSTEM_ID
+from topcoat_hub.prompt_filter import HIDDEN
 
 # these tests learn facts from what the person says in a chat (memory_notes_from_every_answer)
 pytestmark = pytest.mark.usefixtures("notes_from_every_answer")
@@ -267,6 +268,11 @@ def test_a_secret_never_becomes_a_proposal_or_a_core_entry(
         with pytest.raises(SecretBlocked):
             await store.propose(
                 action="add", kind="rule", text_=secret, reason="x", evidence={},
+                origin="chat", source_type="chat",
+            )  # fmt: skip
+        with pytest.raises(SecretBlocked):  # it would take the place of the real words
+            await store.propose(
+                action="add", kind="rule", text_=f"Frag {HIDDEN} zuerst", reason="x", evidence={},
                 origin="chat", source_type="chat",
             )  # fmt: skip
         with pytest.raises(SecretBlocked):  # the reason and the example are checked, too

@@ -16,7 +16,7 @@ from typing import Any
 from sqlalchemy import and_, bindparam, case, delete, exists, false, func, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from topcoat_hub import core_rules, memory_filter, memory_subject
+from topcoat_hub import core_rules, memory_filter, memory_subject, prompt_filter
 from topcoat_hub.memory_scope import (
     DEFAULT_APPLICATION,
     PROGRAM_KINDS,
@@ -1363,6 +1363,8 @@ class MemoryStore:
         for value in (text_, example, reason):
             if value and (rule := memory_filter.check(value)):
                 raise SecretBlocked(rule)
+            if prompt_filter.holds_hidden(value):  # it would replace the note's own words
+                raise SecretBlocked("placeholder")
         now = now or datetime.now(UTC)
         fp = self.fingerprint(action, target.id if target else None, kind, text_, core)
         if action == "add" and text_:

@@ -9,7 +9,7 @@ import (
 
 // Masking of program sources, line by line. A line has three kinds of parts:
 //
-//   - String literals and comments are text. The rules of maskInline apply to what is in them, but
+//   - String literals and comments are text. The rules of secretSpans apply to what is in them, but
 //     a plain word in the middle of a sentence is kept ("no token: the hub asks for one"). A comment
 //     can hold code, so its literals are hidden like those of the code.
 //   - The value of a secret key reaches to the end of its expression: every string literal in it is
@@ -18,9 +18,10 @@ import (
 //   - Everything else is code and is kept, except an unquoted value of a secret key that does not
 //     read as an expression, for instance a word with digits.
 //
-// A string or a comment over several lines is not followed: its inner lines are read as code. An
-// apostrophe there can pair with a quote of the text, so a last look hides every quoted word that
-// stands directly behind a secret key.
+// A value goes on in the next line behind an open round bracket or an operator (carry). A string or a
+// comment over several lines is not followed: its inner lines are read as code. An apostrophe there
+// can pair with a quote of the text, so a last look hides every quoted word that stands directly
+// behind a secret key.
 
 // sourceExts are the file extensions of program sources.
 var sourceExts = map[string]bool{".py": true, ".go": true, ".rs": true, ".ts": true, ".tsx": true, ".js": true, ".jsx": true, ".mjs": true}
@@ -40,7 +41,7 @@ var (
 	codeCall = regexp.MustCompile(`^[\[\](){}!*.:=<\-]*[A-Za-z_]\w*(?:(?:\?\.|\.|::)[A-Za-z_]\w*)*[(\[]`)
 	// afterName is what can follow a name in a word that is code.
 	afterName = regexp.MustCompile(`^(?:$|[)\]},]|[?!](?:$|[.,:()\[\]{}])|[|:=?<>!][^\d]*$|<.*>)`)
-	operators = regexp.MustCompile(`^[=!<>+*/|()\[\]{},:\-]+$`)
+	operators = regexp.MustCompile(`^[=!<>+*/|()\[\]{},:\\\-]+$`)
 	openers   = regexp.MustCompile(`^[(\[{]+(?:\*\*?|\.\.\.|-|!)?`)
 	codeToken = regexp.MustCompile("^\\s+([^\\s\"'`;&]+)")
 	// charLiteral is what single quotes hold in Go and Rust. Other single quotes are Rust lifetimes.
@@ -54,7 +55,7 @@ var (
 	formatPrefix = regexp.MustCompile(`(?:^|\W)(?i:f|rf|fr)$`)
 	lookup       = regexp.MustCompile(`(?:\.get|[gG]etenv|\.pop)\($|[\w\])]\[$`)
 	// goKey is inlineKey for Go, where a type can stand between the name and the "=".
-	goKey = regexp.MustCompile(`(^|[^A-Za-z0-9_.\-])(\\*["']?)([A-Za-z0-9_.\-]+)(\\*["']?)(\s*[=:]\s*|\s+[A-Za-z0-9_.*\[\]]+\s*=\s*)`)
+	goKey = regexp.MustCompile(`(^|[^A-Za-z0-9_.\-])(\\*["']?)([A-Za-z0-9_.\-]+)(\\*["']?)(` + assign + `|\s+[A-Za-z0-9_.*\[\]]+\s*=\s*)`)
 	// apostrophe is a letter in front of a single quote (don't), and beforeQuote the words that can
 	// stand directly in front of a string.
 	apostrophe  = regexp.MustCompile(`[A-Za-z]$`)
@@ -65,8 +66,10 @@ var (
 	field         = regexp.MustCompile(`\{[^{}]*\}?`)
 	templateField = regexp.MustCompile(`\$\{[^{}]*\}?`)
 	word          = regexp.MustCompile(`\w+`)
+	comparison    = regexp.MustCompile(`^(?:!==?|===?)$`)
+	nextCondition = regexp.MustCompile(`\s(?:and|or|&&|\|\|)(?:\s|$)`)
 	// quotedWord is a separator and one word in quotes.
-	quotedWord = regexp.MustCompile(`^\s*[=:]\s*(?:"[^"\s+,(){}\[\]<>;]{1,200}"|'[^'\s+,(){}\[\]<>;]{1,200}')`)
+	quotedWord = regexp.MustCompile(`^` + assign + `(?:"[^"\s+,(){}\[\]<>;]{1,200}"|'[^'\s+,(){}\[\]<>;]{1,200}')`)
 )
 
 // literal is a string literal, quotes included, or a comment between two parts of the code. An open
@@ -186,9 +189,10 @@ func splitCode(line, ext string) ([]literal, int) {
 }
 
 // expressionEnd returns where the expression at from ends: at a comma or a semicolon outside of
-// brackets, at a bracket that was opened before it, or at the end of the code.
-func expressionEnd(line string, from, end int, lits []literal) int {
-	depth := 0
+// brackets, at a bracket that was opened before it, or at the end of the code. depth is the number of
+// brackets open at from. The second result says that the expression goes on in the next line.
+func expressionEnd(line string, from, end int, lits []literal, depth int) (int, carry) {
+	groups := 0 // brackets of a list or an object
 	for i := from; i < end; i++ {
 		for len(lits) > 0 && lits[0].start < i {
 			lits = lits[1:]
@@ -198,26 +202,54 @@ func expressionEnd(line string, from, end int, lits []literal) int {
 			continue
 		}
 		switch line[i] {
-		case '(', '[', '{':
+		case '[', '{':
+			groups++
+			depth++
+		case '(':
 			depth++
 		case ')', ']', '}':
 			if depth--; depth < 0 {
-				return i
+				return i, carry{}
+			}
+			if line[i] != ')' {
+				groups--
 			}
 		case ',', ';':
 			if depth == 0 {
-				return i
+				return i, carry{}
 			}
 		}
+	}
+	return end, goesOn(line[from:end], depth, groups > 0)
+}
+
+// comparedEnd returns where the next condition starts behind a comparison: password == x and …
+func comparedEnd(line string, from, end int, lits []literal) int {
+	for i := from; i < end; {
+		at := nextCondition.FindStringIndex(line[i:end])
+		if at == nil {
+			break
+		}
+		if !insideLiteral(lits, i+at[0]) && !literalStart.MatchString(line[i+at[1]:end]) {
+			return i + at[0]
+		}
+		i += at[1]
 	}
 	return end
 }
 
-// maskCode masks one line of a program source.
-func maskCode(line, ext string, n *int) string {
+// cutQuote says that a string in single quotes starts at pos and has no end on the line, for
+// instance because the line was cut.
+func cutQuote(line, ext string, pos int, lits []literal) bool {
+	return pos < len(line) && line[pos] == '\'' && (ext == ".py" || isScript(ext)) && (len(lits) == 0 || lits[0].start != pos)
+}
+
+// maskCode masks one line of a program source. open is the value that goes on from the line before,
+// the second result the one that goes on in the next line.
+func maskCode(line, ext string, open carry, n *int) (string, carry) {
 	lits, comment := splitCode(line, ext)
-	masked := maskSplit(line, ext, lits, comment, n)
-	return maskPairs(masked, func(rest string) bool { return !quotedWord.MatchString(rest) }, n)
+	masked, next := maskSplit(line, ext, lits, comment, open, n)
+	return maskPairs(masked, func(rest string) bool { return !quotedWord.MatchString(rest) }, n), next
 }
 
 // maskComment masks a comment. It is read as code first, for the literals in it, and then as text.
@@ -234,11 +266,12 @@ func maskComment(text, ext string, n *int) string {
 		}
 		at += next
 	}
-	return maskText(text[:len(text)-len(body)]+maskSplit(body, ext, lits, len(body), n), n)
+	masked, _ := maskSplit(body, ext, lits, len(body), carry{}, n)
+	return maskText(text[:len(text)-len(body)]+masked, n)
 }
 
 // maskSplit is maskCode for a line that splitCode has read.
-func maskSplit(line, ext string, lits []literal, comment int, n *int) string {
+func maskSplit(line, ext string, lits []literal, comment int, open carry, n *int) (string, carry) {
 	var b strings.Builder
 	last := 0
 	replace := func(from, to int, with string) {
@@ -250,8 +283,9 @@ func maskSplit(line, ext string, lits []literal, comment int, n *int) string {
 	if ext == ".go" {
 		keys = goKey
 	}
-	secretTo := 0 // the end of the expression a secret key has as its value
-	next := 0     // the first literal that is not written yet
+	secretTo, left := open.code(line, comment, lits) // the end of the expression a secret key has as its value
+	tuple := tupleParts(line, comment, lits)
+	next := 0 // the first literal that is not written yet
 	literals := func(before int) {
 		for ; next < len(lits) && lits[next].start < before; next++ {
 			l := lits[next]
@@ -259,7 +293,7 @@ func maskSplit(line, ext string, lits []literal, comment int, n *int) string {
 				replace(l.start, l.end, maskComment(line[l.start:l.end], ext, n))
 				continue
 			}
-			replace(l.start, l.end, maskLiteral(line[l.start:l.end], ext, l, l.start < secretTo && !lookup.MatchString(line[max(0, l.start-16):l.start]), n))
+			replace(l.start, l.end, maskLiteral(line[l.start:l.end], ext, l, (l.start < secretTo || inParts(tuple, l.start)) && !lookup.MatchString(line[max(0, l.start-16):l.start]), n))
 		}
 	}
 	for pos := 0; pos < comment; {
@@ -268,14 +302,29 @@ func maskSplit(line, ext string, lits []literal, comment int, n *int) string {
 			break
 		}
 		key, sep := line[pos+m[6]:pos+m[7]], pos+m[10]
-		if !secretKey(key) || insideLiteral(lits, sep) {
+		op := strings.TrimSpace(line[sep : pos+m[11]])
+		if !secretKey(key) || insideLiteral(lits, sep) || op[0] == ']' && m[8] == m[9] {
 			pos += m[7] // the next name can follow at once (var token = …)
 			continue
 		}
 		pos += m[1] // behind the separator
 		literals(pos)
+		if cutQuote(line, ext, pos, lits[next:]) {
+			replace(pos+1, len(strings.TrimSuffix(line, "\r")), marker("secret_key"))
+			*n++
+			b.WriteString(line[last:])
+			return b.String(), carry{}
+		}
 		if pos >= secretTo { // else it is a part of the expression before it
-			secretTo = expressionEnd(line, pos, comment, lits[next:])
+			to := comment
+			if comparison.MatchString(op) {
+				to = comparedEnd(line, pos, comment, lits[next:])
+			}
+			secretTo, left = expressionEnd(line, pos, to, lits[next:], 0)
+			left = left.after(line, op)
+		}
+		if codeOperator.MatchString(op) && (op[0] == ']' || op[0] == '!' || strings.HasSuffix(line[:pos], " ")) {
+			continue // what is not quoted is code
 		}
 		end := comment // of the code in front of the next literal
 		if next < len(lits) {
@@ -305,7 +354,7 @@ func maskSplit(line, ext string, lits []literal, comment int, n *int) string {
 		replace(comment, len(line), maskComment(line[comment:], ext, n))
 	}
 	b.WriteString(line[last:])
-	return b.String()
+	return b.String(), left
 }
 
 // maxRegex is how long a regular expression can be. A slash that starts none is read to there.
@@ -392,7 +441,7 @@ func maskLiteral(text, ext string, l literal, secret bool, n *int) string {
 	if ext != ".py" {
 		fields = templateField
 	}
-	if secret && (l.format && ownText(inner, ext, fields) || !l.format && !harmlessValue(inner)) {
+	if secret && (l.format && ownText(inner, ext, fields) || !l.format && !harmlessValue(inner) && !onlyScheme(inner)) {
 		*n++
 		return quote + marker("secret_key") + end
 	}
@@ -408,6 +457,12 @@ func maskLiteral(text, ext string, l literal, secret bool, n *int) string {
 	}
 	b.WriteString(maskText(inner[last:], n))
 	return quote + b.String() + end
+}
+
+// onlyScheme says that a literal is the start of a header: "Bearer " + token.
+func onlyScheme(text string) bool {
+	scheme, more, spaced := strings.Cut(text, " ")
+	return spaced && more == "" && authSchemes[strings.ToLower(scheme)]
 }
 
 // ownText says that the program itself writes a part of a formatted string, next to the fields or as
@@ -432,12 +487,16 @@ func ownText(inner, ext string, fields *regexp.Regexp) bool {
 	return false
 }
 
-// maskText is maskInline for the text of a program: plain words of a sentence are kept.
-func maskText(text string, n *int) string { return maskPairs(text, inSentence, n) }
+// maskText masks the text of a program like any other text: plain words of a sentence are kept.
+func maskText(text string, n *int) string {
+	spans, _ := secretSpans(text, inSentence)
+	return replaceSpans(text, spans, n)
+}
 
 func inSentence(rest string) bool {
-	if strings.HasPrefix(strings.TrimSpace(rest), ":=") { // Go or Python code in a comment, its literal is hidden
-		return true
+	if op := codeOperator.FindString(strings.TrimSpace(rest)); op != "" && op[0] != '=' {
+		// Go or Python code in a comment, its literal is hidden
+		return op == ":=" || !quotedWord.MatchString(rest)
 	}
 	m := sentence.FindStringSubmatch(rest)
 	return m != nil && !authSchemes[strings.ToLower(m[1])]

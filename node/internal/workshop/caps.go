@@ -508,7 +508,7 @@ func (w *Workshop) capDiff() capability.Capability {
 			if _, err := w.git(ctx, dir, nil, "", "add", "-A"); err != nil {
 				return nil, err
 			}
-			args := []string{"diff", "--cached", "--no-color", "--no-ext-diff", "--no-textconv"}
+			args := diffArgs[:len(diffArgs):len(diffArgs)]
 			if in.Stat {
 				args = append(args, "--stat")
 			}
