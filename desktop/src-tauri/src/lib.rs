@@ -623,6 +623,12 @@ pub fn run() {
                     }
                 });
             }
+            if let Some(screens) = update::reopen_after_update(std::env::args()) {
+                if overlay_mode(&handle) {
+                    let h = handle.clone();
+                    tauri::async_runtime::spawn(async move { overlay::reopen(&h, &screens) });
+                }
+            }
             if load_config(&handle).map(|c| c.focus_keys).unwrap_or(true) {
                 start_focus_keys(&handle);
             }

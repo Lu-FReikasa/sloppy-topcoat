@@ -215,6 +215,8 @@ impl Announced {
 
 static EXPECTED: Mutex<Option<Announced>> = Mutex::new(None);
 const AFTER: &str = "--after-update=";
+/// The screens whose overlay was up when the client replaced itself.
+const REOPEN: &str = "--reopen=";
 
 fn expected() -> std::sync::MutexGuard<'static, Option<Announced>> {
     EXPECTED.lock().unwrap_or_else(|e| e.into_inner())
@@ -307,13 +309,44 @@ fn install(app: &AppHandle, m: &Manifest) -> Result<(), String> {
     swap(&current, &read?)?;
     let started = std::process::Command::new(&current)
         .arg(format!("{AFTER}{}", std::process::id()))
+        .arg(format!(
+            "{REOPEN}{}",
+            crate::overlay::shown_labels(app).join(",")
+        ))
         .spawn();
-    if let Err(e) = started {
-        put_back(&current)?;
-        return Err(format!("the new program did not start: {e}"));
+    let child = match started {
+        Ok(child) => child,
+        Err(e) => {
+            put_back(&current)?;
+            return Err(format!("the new program did not start: {e}"));
+        }
+    };
+    // the person's click was here: the new client may take the keyboard with its overlay
+    #[cfg(windows)]
+    // SAFETY: a plain call with the id of the process just started
+    unsafe {
+        let _ = windows::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(child.id());
     }
+    #[cfg(not(windows))]
+    let _ = child;
     app.exit(0);
     Ok(())
+}
+
+/// Whether this start replaces a client that updated itself, and on which screens its overlay
+/// was up (none named: a client before 0.3.2 started this one). A start by hand or by the
+/// autostart is neither, and stays quiet in the tray.
+pub fn reopen_after_update(args: impl Iterator<Item = String>) -> Option<Vec<String>> {
+    let args: Vec<String> = args.collect();
+    args.iter().any(|a| a.starts_with(AFTER)).then(|| {
+        args.iter()
+            .find_map(|a| a.strip_prefix(REOPEN))
+            .unwrap_or("")
+            .split(',')
+            .filter(|l| !l.is_empty())
+            .map(String::from)
+            .collect()
+    })
 }
 
 pub fn wait_for_the_old_client(args: impl Iterator<Item = String>) {
@@ -476,6 +509,23 @@ mod tests {
         assert!(!a.takes(&hub, "overlay", &export, at + Duration::from_secs(6)));
         let late = at + ANNOUNCED_FOR + Duration::from_secs(1);
         assert!(!announced().takes(&hub, "overlay", &blob, late));
+    }
+
+    #[test]
+    fn only_a_start_after_an_update_opens_the_overlay() {
+        let args = |a: &[&str]| reopen_after_update(a.iter().map(|s| s.to_string()));
+        assert_eq!(args(&["client.exe"]), None);
+        assert_eq!(args(&["client.exe", "--reopen=overlay-1"]), None);
+        // started by a client before 0.3.2: it names no screen
+        assert_eq!(args(&["client.exe", "--after-update=7"]), Some(vec![]));
+        assert_eq!(
+            args(&[
+                "client.exe",
+                "--after-update=7",
+                "--reopen=overlay-1,overlay-2"
+            ]),
+            Some(vec!["overlay-1".into(), "overlay-2".into()])
+        );
     }
 
     #[test]

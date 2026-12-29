@@ -71,7 +71,7 @@ Settings › Desktop client shows the version and, when the hub has a newer rele
 The client takes only a release signed with a key built into it (D50): the page hands it the signed manifest
 (`?client=update&…`), then downloads the program; the client checks signature, version, size and SHA-256
 (`src/update.rs`), writes the checked program next to itself, renames itself to `<name>.old.exe`, puts the new one
-in its place and starts it; when that fails, the old one goes back. Shortcuts keep working. To go back, rename the `.old.exe`. Install it once into a fixed folder
+in its place and starts it; when that fails, the old one goes back. Shortcuts keep working, and the overlay opens again by itself (a start by hand or by the autostart stays in the tray). To go back, rename the `.old.exe`. Install it once into a fixed folder
 (`%LOCALAPPDATA%\Programs\Topcoat\topcoat-desktop.exe`) and point the Start menu and autostart shortcuts there.
 
 A release: bump `version` in `Cargo.toml` and `tauri.conf.json`, build with the public update keys

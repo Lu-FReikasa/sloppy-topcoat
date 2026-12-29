@@ -124,6 +124,30 @@ fn shown(app: &AppHandle) -> Vec<WebviewWindow> {
     windows(app).into_iter().filter(visible).collect()
 }
 
+/// The overlay windows that are up, for the client that replaces this one.
+pub(crate) fn shown_labels(app: &AppHandle) -> Vec<String> {
+    shown(app).iter().map(|w| w.label().to_string()).collect()
+}
+
+/// After an update the overlay comes back: on the screens named, else (a screen that is gone, or
+/// none named) on the screen of the mouse. The desktop's windows come from the hub and the page's
+/// storage. Never call it on the main thread. UNVERIFIED on real hardware.
+pub fn reopen(app: &AppHandle, labels: &[String]) {
+    let result = spots(app).and_then(|all| {
+        let mut wanted: Vec<Spot> = all
+            .into_iter()
+            .filter(|s| labels.contains(&s.label))
+            .collect();
+        if wanted.is_empty() {
+            wanted.push(here(app)?);
+        }
+        show(app, &wanted)
+    });
+    if let Err(e) = result {
+        eprintln!("the overlay could not open after the update: {e}");
+    }
+}
+
 pub fn is_shown(app: &AppHandle) -> bool {
     windows(app).iter().any(visible)
 }
