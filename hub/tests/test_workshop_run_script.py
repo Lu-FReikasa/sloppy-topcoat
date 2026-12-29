@@ -207,3 +207,19 @@ def test_formatted_go_code_with_green_tests_passes(image: Image) -> None:
     image.go()
     rc, out = image.run()
     assert rc == 0 and out.rstrip().endswith(fx.NODE_OK), out
+
+
+def test_a_change_of_the_gui_alone_runs_the_hub_tests_that_read_it(image: Image) -> None:
+    (image.root / "work/hub/tests/test_gui_readers.py").write_text(
+        'READERS = (\n    "test_hub_texts.py",\n    "test_theme_lint.py",\n)\n', encoding="utf-8"
+    )
+    image.go()
+    _program(
+        image.root / "opt/venv/bin/python",
+        'case "$2" in pytest) echo "ran $*"; echo "3 passed in 1.0s" ;; esac',
+    )
+    rc, out = image.run(fx.GUI_TESTS)
+    assert rc == 0, out
+    assert fx.GUI_MARK in out and "web tests ran" in out
+    assert "tests/test_hub_texts.py tests/test_theme_lint.py" in out
+    assert "=== node" not in out

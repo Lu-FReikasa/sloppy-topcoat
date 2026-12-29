@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select, update
 
 from tests.conftest import TEST_DB_URL
-from tests.users import make_user
+from tests.users import make_user, share_nodes
 from topcoat_hub import project_programs as programs
 from topcoat_hub.api import vorhaben as large_tasks
 from topcoat_hub.auth import CurrentUser, person_user
@@ -314,6 +314,7 @@ def test_the_next_version_asked_for_in_a_chat(world: World, connect: Any) -> Non
     from tests.test_chat_tools import ask_with
 
     online_node(world.client, connect, "node-a", loaded=["small"])
+    share_nodes(TEST_DB_URL, world.user)
     use_model(world.client)
     project, [task] = world.project()
 

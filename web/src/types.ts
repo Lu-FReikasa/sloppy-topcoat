@@ -998,6 +998,13 @@ export interface UserRow {
   role: string;
 }
 
+export interface NodeAccess {
+  owner_id: string | null;
+  owner_name: string | null;
+  can_change: boolean;
+  users: { id: string; name: string; shared: boolean }[];
+}
+
 // --- the agent (E3-01a) -----------------------------------------------------------------
 
 export type AgentStatus = "queued" | "running" | "done" | "failed" | "canceled";

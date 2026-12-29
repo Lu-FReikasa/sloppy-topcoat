@@ -36,6 +36,15 @@ var PrivateKey = func() *regexp.Regexp {
 	return regexp.MustCompile(strings.Join(kinds, "|"))
 }()
 
+// keyTail is the end of a private key whose first line is not in the text: a log can be cut there.
+var keyTail = func() *regexp.Regexp {
+	var stops []string
+	for _, k := range keyKinds {
+		stops = append(stops, k.stop)
+	}
+	return regexp.MustCompile(`(?m)(?:^[ \t]*[A-Za-z0-9+/=]{40,}[ \t]*\r?\n)+(?:[ \t]*[A-Za-z0-9+/=]+[ \t]*\r?\n){0,2}[ \t]*(?:` + strings.Join(stops, "|") + `)`)
+}()
+
 // passwordPair is Password=…; or pwd=… in a connection string. In a program source it can be code.
 var passwordPair = regexp.MustCompile(`(?i)\b(?:password|passwd|pwd)\s*=\s*([^;&\s'"]+)`)
 
@@ -50,6 +59,7 @@ var valueRules = []struct {
 	group int
 }{
 	{"private_key", PrivateKey, 0},
+	{"private_key", keyTail, 0},
 	{"api_key", regexp.MustCompile(`\b(?:sk|pk|rk)-[A-Za-z0-9_\-]{16,}`), 0},
 	{"api_key", regexp.MustCompile(`\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}`), 0},
 	{"api_key", regexp.MustCompile(`\bgithub_pat_[A-Za-z0-9_]{20,}`), 0},
@@ -152,9 +162,15 @@ func replaceSpans(line string, spans []span, n *int) string {
 // hold more pairs (a JSON document inside a log field). A pair is left alone when keep says so of the
 // line from its separator on. The second result is the value that goes on in the next line.
 func secretSpans(line string, keep func(rest string) bool) ([]span, carry) {
-	pairs, literals, next := pairSpans(line, keep, true)
-	if t := tupleSpans(line); len(t) > 0 {
-		literals = append(literals, t...)
+	var pairs, literals []span
+	var next carry
+	if strings.ContainsAny(line, "=:") {
+		pairs, literals, next = pairSpans(line, keep, true)
+	}
+	parts, more := textParts(line)
+	literals = append(literals, parts...)
+	if next.lines == 0 || next.leads && more.lines > 0 {
+		next = more
 	}
 	if len(literals) == 0 {
 		return pairs, next
@@ -245,6 +261,9 @@ func mask(text, ext string) (string, int) {
 	n := 0
 	// shape-based rules over the whole text (a PEM block spans lines)
 	for _, r := range valueRules {
+		if r.re == keyTail && !hasKeyEnd(text) {
+			continue
+		}
 		if ext != "" && r.re == passwordPair {
 			continue // maskCode finds the same pairs and tells code from text
 		}
@@ -280,10 +299,6 @@ func mask(text, ext string) (string, int) {
 		}
 		var before []span
 		before, open = open.text(l)
-		if !strings.ContainsAny(l, "=:") {
-			lines[i] = replaceSpans(l, before, &n)
-			continue
-		}
 		spans, next := secretSpans(l, nil)
 		if next.lines > 0 {
 			open = next
@@ -291,6 +306,10 @@ func mask(text, ext string) (string, int) {
 		if len(before) > 0 {
 			spans = append(before, spans...)
 			sort.SliceStable(spans, func(i, j int) bool { return spans[i].from < spans[j].from })
+		}
+		if !strings.ContainsAny(l, "=:") {
+			lines[i] = replaceSpans(l, spans, &n)
+			continue
 		}
 		if m := keyLine.FindStringSubmatch(l); m != nil && secretKey(m[3]) && !harmlessValue(m[6]) && (strings.IndexAny(m[6], `"'`) != 0 || strings.TrimSpace(m[5]) == ":=") {
 			scheme := ""
@@ -320,7 +339,7 @@ var PrivateKeyMarker = marker("private_key")
 // line ends. It returns the text and the number of keys.
 func MaskKeyBlocks(text string) (string, int) {
 	n := 0
-	text = PrivateKey.ReplaceAllStringFunc(text, func(m string) string {
+	byLine := func(m string) string {
 		n++
 		lines := strings.Split(m, "\n")
 		for i, l := range lines {
@@ -333,8 +352,17 @@ func MaskKeyBlocks(text string) (string, int) {
 			}
 		}
 		return strings.Join(lines, "\n")
-	})
+	}
+	text = PrivateKey.ReplaceAllStringFunc(text, byLine)
+	if hasKeyEnd(text) {
+		text = keyTail.ReplaceAllStringFunc(text, byLine)
+	}
 	return text, n
+}
+
+// hasKeyEnd is a quick look for a line that keyTail can end with.
+func hasKeyEnd(text string) bool {
+	return strings.Contains(text, "---- END ") || strings.Contains(text, "-----END ") || strings.Contains(text, "Private-")
 }
 
 // MaskLines is Mask for a text that is shown with line numbers: line n of the result is line n of

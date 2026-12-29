@@ -187,6 +187,7 @@ import type {
   ToolCallRow,
   ToolResult,
   UserRow,
+  NodeAccess,
   WorkCard,
   CheckCard,
   DesktopUpdate,
@@ -4000,8 +4001,20 @@ export class ApiClient {
     return this.request<UserRow[]>("GET", "/api/users");
   }
 
-  createPairingCode(): Promise<PairingCode> {
-    return this.request<PairingCode>("POST", "/api/pairing-codes");
+  createPairingCode(owner?: string): Promise<PairingCode> {
+    const query = owner ? `?owner=${encodeURIComponent(owner)}` : "";
+    return this.request<PairingCode>("POST", `/api/pairing-codes${query}`);
+  }
+
+  nodeAccess(nodeId: string): Promise<NodeAccess> {
+    return this.request<NodeAccess>("GET", `/api/nodes/${encodeURIComponent(nodeId)}/access`);
+  }
+
+  setNodeAccess(
+    nodeId: string,
+    body: { shared: string[]; owner_id?: string },
+  ): Promise<NodeAccess> {
+    return this.request<NodeAccess>("PUT", `/api/nodes/${encodeURIComponent(nodeId)}/access`, body);
   }
 
   // --- the interface as data (docs/DESKTOP.md, D60, D70) ---------------------------------------------

@@ -89,15 +89,6 @@ const EDGES = CORNERS.flatMap((a, i) =>
     .map((b) => [a, b] as const),
 );
 
-const HYPER_CORNERS = [-1, 1].flatMap((w) =>
-  [-1, 1].flatMap((x) => [-1, 1].flatMap((y) => [-1, 1].map((z) => [w, x, y, z] as const))),
-);
-const HYPER_EDGES = HYPER_CORNERS.flatMap((a, i) =>
-  HYPER_CORNERS.slice(i + 1)
-    .filter((b) => a.filter((v, k) => v !== b[k]).length === 1)
-    .map((b) => [a, b] as const),
-);
-
 function cube(): Film {
   let t = 0;
   return () => {
@@ -117,45 +108,6 @@ function cube(): Film {
     for (const [p, q] of drawn) {
       const sign = p.z + q.z > 0.6 ? "." : p.z + q.z > -0.6 ? ":" : "#";
       for (let i = 0; i <= 40; i += 1) put(p.x + ((q.x - p.x) * i) / 40, p.y + ((q.y - p.y) * i) / 40, sign);
-    }
-    return lines();
-  };
-}
-
-function tesseract(): Film {
-  let t = 0;
-  return () => {
-    const [a, b] = [t * 0.055, t * 0.037];
-    t += 1;
-    const at = ([w, x, y, z]: readonly number[]) => {
-      // rotation in the x-w plane
-      const x1 = x! * Math.cos(a) + w! * Math.sin(a);
-      const w1 = w! * Math.cos(a) - x! * Math.sin(a);
-      // rotation in the y-z plane
-      const y2 = y! * Math.cos(b) + z! * Math.sin(b);
-      const z2 = z! * Math.cos(b) - y! * Math.sin(b);
-      // perspective 4D -> 3D
-      const d4 = 3 / (3 - w1);
-      const px = x1 * d4;
-      const py = y2 * d4;
-      const pz = z2 * d4;
-      // perspective 3D -> 2D
-      const d3 = 4 / (4 + pz);
-      return {
-        x: (COLS - 1) / 2 + px * d3 * 4.2,
-        y: (ROWS - 1) / 2 + py * d3 * 2.1,
-        z: pz,
-      };
-    };
-    const { put, lines } = sheet();
-    const drawn = HYPER_EDGES.map(([p, q]) => [at(p), at(q)] as const).sort(
-      (m, n) => n[0].z + n[1].z - m[0].z - m[1].z,
-    );
-    for (const [p, q] of drawn) {
-      const depth = p.z + q.z;
-      const sign = depth > 0.6 ? "." : depth > -0.6 ? ":" : "#";
-      for (let i = 0; i <= 40; i += 1)
-        put(p.x + ((q.x - p.x) * i) / 40, p.y + ((q.y - p.y) * i) / 40, sign);
     }
     return lines();
   };
@@ -338,7 +290,6 @@ export const SCENES: readonly IdleScene[] = [
   { name: "drift", ms: 700, start: drift },
   { name: "torus", ms: 160, start: torus },
   { name: "cube", ms: 110, start: cube },
-  { name: "tesseract", ms: 110, start: tesseract },
   { name: "life", ms: 220, start: life },
   { name: "fire", ms: 110, start: fire },
   { name: "stars", ms: 90, start: stars },

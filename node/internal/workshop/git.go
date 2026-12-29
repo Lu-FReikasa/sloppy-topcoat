@@ -26,6 +26,11 @@ func (w *Workshop) git(ctx context.Context, dir string, auth *authHeader, stdin 
 
 // gitWithin is git with a time limit of its own (a first clone).
 func (w *Workshop) gitWithin(ctx context.Context, limit time.Duration, dir string, auth *authHeader, stdin string, args ...string) (string, error) {
+	return w.gitLimited(ctx, limit, gitOutputLimit, dir, auth, stdin, args...)
+}
+
+// gitLimited is gitWithin that keeps at most size bytes of the output.
+func (w *Workshop) gitLimited(ctx context.Context, limit time.Duration, size int, dir string, auth *authHeader, stdin string, args ...string) (string, error) {
 	if dir == "" {
 		dir = w.dir
 	}
@@ -65,7 +70,7 @@ func (w *Workshop) gitWithin(ctx context.Context, limit time.Duration, dir strin
 	if stdin != "" {
 		cmd.Stdin = strings.NewReader(stdin)
 	}
-	out := &limitedBuffer{limit: gitOutputLimit}
+	out := &limitedBuffer{limit: size}
 	var stderr bytes.Buffer
 	cmd.Stdout = out
 	cmd.Stderr = &stderr

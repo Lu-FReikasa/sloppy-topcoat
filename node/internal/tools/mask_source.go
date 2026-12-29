@@ -249,7 +249,8 @@ func cutQuote(line, ext string, pos int, lits []literal) bool {
 func maskCode(line, ext string, open carry, n *int) (string, carry) {
 	lits, comment := splitCode(line, ext)
 	masked, next := maskSplit(line, ext, lits, comment, open, n)
-	return maskPairs(masked, func(rest string) bool { return !quotedWord.MatchString(rest) }, n), next
+	masked = maskPairs(masked, func(rest string) bool { return !quotedWord.MatchString(rest) }, n)
+	return maskWordLine(masked, n), next
 }
 
 // maskComment masks a comment. It is read as code first, for the literals in it, and then as text.
@@ -284,7 +285,11 @@ func maskSplit(line, ext string, lits []literal, comment int, open carry, n *int
 		keys = goKey
 	}
 	secretTo, left := open.code(line, comment, lits) // the end of the expression a secret key has as its value
-	tuple := tupleParts(line, comment, lits)
+	parts, more := valueParts(line, comment, lits)
+	list := 0 // the end of a list that started on a line before
+	if open.list {
+		list = secretTo
+	}
 	next := 0 // the first literal that is not written yet
 	literals := func(before int) {
 		for ; next < len(lits) && lits[next].start < before; next++ {
@@ -293,7 +298,11 @@ func maskSplit(line, ext string, lits []literal, comment int, open carry, n *int
 				replace(l.start, l.end, maskComment(line[l.start:l.end], ext, n))
 				continue
 			}
-			replace(l.start, l.end, maskLiteral(line[l.start:l.end], ext, l, (l.start < secretTo || inParts(tuple, l.start)) && !lookup.MatchString(line[max(0, l.start-16):l.start]), n))
+			secret := (l.start < secretTo || inParts(parts, l.start)) && !lookup.MatchString(line[max(0, l.start-16):l.start])
+			if l.start < list && !inParts(parts, l.start) {
+				secret = looksSecret(strings.Trim(line[l.start:l.end], "\"'`")) && !nextIsKey.MatchString(line[l.end:])
+			}
+			replace(l.start, l.end, maskLiteral(line[l.start:l.end], ext, l, secret, n))
 		}
 	}
 	for pos := 0; pos < comment; {
@@ -315,7 +324,8 @@ func maskSplit(line, ext string, lits []literal, comment int, open carry, n *int
 			b.WriteString(line[last:])
 			return b.String(), carry{}
 		}
-		if pos >= secretTo { // else it is a part of the expression before it
+		if pos >= secretTo || list > 0 { // else it is a part of the expression before it
+			list = 0
 			to := comment
 			if comparison.MatchString(op) {
 				to = comparedEnd(line, pos, comment, lits[next:])
@@ -354,6 +364,9 @@ func maskSplit(line, ext string, lits []literal, comment int, open carry, n *int
 		replace(comment, len(line), maskComment(line[comment:], ext, n))
 	}
 	b.WriteString(line[last:])
+	if left.lines == 0 || left.leads && more.lines > 0 {
+		left = more
+	}
 	return b.String(), left
 }
 

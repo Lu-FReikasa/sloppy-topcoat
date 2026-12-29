@@ -341,6 +341,18 @@ _END = re.compile(r"^\s*>{5,}\s*END\s*$")
 _SYMBOL = re.compile(r"^\s*<{5,}\s*(?:REPLACE\s+)?SYMBOL\s+(\S.*?)\s*$")
 
 
+MARKERS_LEFT = (
+    "the new text holds a marker line of an edit block; write each block with its own OLD, "
+    "=======, NEW and end it before the next begins"
+)
+
+
+def _left_markers(path: str, new: list[str], old: list[str] | None = None) -> bool:
+    """Whether ``new`` brings marker lines ``old`` did not have (an edit may remove them)."""
+    had = set(old or [])
+    return any(new[i] not in had for i in draft_checks.marker_lines(path, new))
+
+
 def parse_blocks(text: str, path: str) -> tuple[list[dict[str, str]], list[str], list[str]]:
     """The edits of a step's answer in marker blocks: ``(edits, file contents, problems)``.
 
@@ -406,6 +418,8 @@ def parse_blocks(text: str, path: str) -> tuple[list[dict[str, str]], list[str],
                 problems.append(f"edit {len(edits) + 1}: the OLD part is empty")
             elif old_text == new_text:
                 problems.append(f"edit {len(edits) + 1}: {SAME_BLOCK}")
+            elif _left_markers(path, new, old):
+                problems.append(f"edit {len(edits) + 1}: {MARKERS_LEFT}")
             else:
                 edits.append({"path": path, "old": old_text, "new": new_text})
         elif _FILE.match(lines[i]):
@@ -428,7 +442,10 @@ def parse_blocks(text: str, path: str) -> tuple[list[dict[str, str]], list[str],
                 body.pop(0)
             while body and (not body[-1].strip() or body[-1].strip().startswith("```")):
                 body.pop()  # a code fence around the content (an agent's answer)
-            files.append("\n".join(body).strip("\n") + "\n")
+            if _left_markers(path, body):
+                problems.append(f"the FILE block: {MARKERS_LEFT}")
+            else:
+                files.append("\n".join(body).strip("\n") + "\n")
         i += 1
     return edits, files, problems
 
@@ -1244,6 +1261,15 @@ async def test_context(
 Read = Callable[[list[str]], Awaitable[dict[str, str | None]]]
 
 
+# whoever repairs a red test sees only what it says (live 2026-12-29: "expected true to be false"
+# for a drawing that left its box, and the repair turned the size blindly)
+SAY_WHAT_WAS_SEEN = (
+    "A red assert must say what it saw: give each one a message with the measured values. For "
+    "something drawn (text art, a layout) put the drawing into the message too, every line of it "
+    'starting with "seen| ".'
+)
+
+
 def test_step_text(plan: Plan, total: int) -> str:
     """What the last step, the new test file, is told to do."""
     if plan.test_path.endswith(".go"):
@@ -1265,6 +1291,7 @@ def test_step_text(plan: Plan, total: int) -> str:
         if plan.test_path.startswith("web/")
         else "Import from topcoat_hub, plain pytest functions; test what the steps changed."
     )
+    how += " " + SAY_WHAT_WAS_SEEN
     return f"Step {total} of {total}: the NEW test file {plan.test_path}\n{plan.test_do}\n{how}"
 
 

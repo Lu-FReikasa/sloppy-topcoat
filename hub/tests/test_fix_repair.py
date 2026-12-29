@@ -284,3 +284,10 @@ def test_a_long_draft_keeps_the_start_and_the_end_of_every_file() -> None:
     assert len(view) <= fix_repair.DRAFT_CHARS
     for text in ("const a = 1", "const aEnd = 1", "test('t')", "expect(last)", "const b = 2"):
         assert text in view
+
+
+def test_what_a_test_saw_reaches_the_repair_line_by_line() -> None:
+    """A drawing has equal lines, and none of them says "error"."""
+    output = "noise\nAssertionError: edge\nseen| [ ]\nseen| [#]\nseen| [ ]\nmore noise\n"
+    text = fix_repair.failure_text("the tests ended failed", output)
+    assert "seen| [ ]\nseen| [#]\nseen| [ ]" in text and "noise" not in text

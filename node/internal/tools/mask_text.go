@@ -2,6 +2,7 @@ package tools
 
 import (
 	"regexp"
+	"sort"
 	"strings"
 )
 
@@ -21,6 +22,10 @@ type carry struct {
 	literal bool // only a string literal at the start of the next line belongs to it
 	first   bool // no line of it was read yet
 	group   bool // there is only a bracket so far: with a comma it holds a list of words
+	leads   bool // the value can end here: the next line belongs to it when it starts with an operator
+	asked   bool // the line before started with a question mark, so a colon can follow
+	loose   bool // the first line in the bracket is no literal
+	list    bool // it is a list or an object: only what looks like a value is hidden
 }
 
 var (
@@ -51,27 +56,57 @@ func goesOn(text string, depth int, group bool) carry {
 	joined := strings.HasSuffix(text, `\`)
 	text = strings.TrimSpace(strings.TrimSuffix(text, `\`))
 	switch {
-	case group: // the names and words of a list are no secret
-		return carry{}
+	case group && depth > 0: // the names and words of a list are no secret
+		return carry{depth: depth, lines: MaskReach, list: true}
 	case depth > 0:
 		return carry{depth: depth, lines: MaskReach, first: true, group: text == "("}
 	case text == "" || strings.ContainsAny(text[len(text)-1:], "|+&?="),
 		joined && (strings.ContainsAny(text[len(text)-1:], "\"'`") || connecting[text[strings.LastIndexAny(text, " \t)")+1:]]):
 		return carry{lines: MaskReach}
 	}
-	return carry{}
+	return carry{lines: MaskReach, leads: true}
+}
+
+// starts says whether the next line of the value c can belong to it, and what is known then.
+func (c carry) starts(line string) (carry, bool) {
+	switch {
+	case c.leads:
+		ok := leading.MatchString(line) || c.asked && answers.MatchString(line)
+		c.asked = asks.MatchString(line)
+		return c, ok
+	case c.list:
+		return c, true
+	case c.first && !argumentStart.MatchString(line):
+		c.loose = true
+		if c.group && strings.Contains(line, ",") {
+			return c, false
+		}
+	}
+	return c, !c.loose || !newBlock.MatchString(line)
+}
+
+// then is next, the rest of a value behind one of its lines, with what is known from the lines before.
+func (c carry) then(next carry) carry {
+	if next = next.reaches(c.lines - 1); next.lines == 0 {
+		return next
+	}
+	next.asked = next.leads && c.asked
+	if next.depth > 0 {
+		next.loose, next.list = c.loose, c.list
+	}
+	return next
 }
 
 // after is c for a value that stands behind the operator op in line.
 func (c carry) after(line, op string) carry {
-	if c.lines == 0 || c.depth > 0 {
+	if c.lines == 0 || c.depth > 0 && !c.list {
 		return c
 	}
 	if strings.HasSuffix(op, ":") {
 		if block.MatchString(line) {
 			return carry{}
 		}
-		c.literal = true
+		c.literal = !c.leads && !c.list
 	}
 	return c
 }
@@ -105,14 +140,15 @@ func (c carry) text(line string) ([]span, carry) {
 		return nil, c.skipped()
 	}
 	at := literalStart.FindStringIndex(line)
-	if c.first && !argumentStart.MatchString(line) {
+	c, ok := c.starts(line)
+	if !ok {
 		return nil, carry{}
 	}
-	if c.depth == 0 && at == nil { // an empty value in a configuration
+	if c.depth == 0 && at == nil && !c.leads { // an empty value in a configuration
 		return nil, carry{}
 	}
 	from := len(line) - len(strings.TrimLeft(line, " \t"))
-	if c.depth == 0 {
+	if c.depth == 0 && at != nil {
 		if _, end, ok := textLiteral(line, at[1]-1); ok && nextIsKey.MatchString(line[end:]) {
 			return nil, carry{}
 		}
@@ -121,7 +157,16 @@ func (c carry) text(line string) ([]span, carry) {
 		return nil, carry{}
 	}
 	spans, _, next := textValue(line, from, c.depth, nil)
-	return spans, next.reaches(c.lines - 1)
+	if c.list {
+		kept := spans[:0]
+		for _, s := range spans {
+			if looksSecret(line[s.from:s.to]) {
+				kept = append(kept, s)
+			}
+		}
+		spans = kept
+	}
+	return spans, c.then(next)
 }
 
 // code returns where the value c ends in a line of a program source.
@@ -132,14 +177,15 @@ func (c carry) code(line string, end int, lits []literal) (int, carry) {
 	if c.literal && (!literalStart.MatchString(line) || len(lits) > 0 && nextIsKey.MatchString(line[lits[0].end:])) {
 		return 0, carry{}
 	}
-	if c.first && !argumentStart.MatchString(line) {
+	c, ok := c.starts(line)
+	if !ok {
 		return 0, carry{}
 	}
 	if c.group && len(lits) > 0 && nextIsMore.MatchString(line[lits[0].end:]) {
 		return 0, carry{}
 	}
 	to, next := expressionEnd(line, 0, end, lits, c.depth)
-	return to, next.reaches(c.lines - 1)
+	return to, c.then(next)
 }
 
 // literalQuote returns the place of the quote a line starts with, -1 if it starts with none.
@@ -373,22 +419,22 @@ func splitParts(line string, from, end int, lits []literal) []span {
 	return parts
 }
 
+// inParts says that a place is in one of the parts, which are in order.
 func inParts(parts []span, at int) bool {
-	for _, p := range parts {
-		if p.from <= at && at < p.to {
-			return true
-		}
-	}
-	return false
+	i := sort.Search(len(parts), func(i int) bool { return parts[i].to > at })
+	return i < len(parts) && parts[i].from <= at
 }
 
-// tupleSpans returns the literals of tupleParts in a line of text.
-func tupleSpans(line string) []span {
-	if !tupleStart.MatchString(line) {
-		return nil
+// looksSecret says that a string in a list of a secret name is a value, not a word.
+func looksSecret(text string) bool { return len(text) >= 6 && mixed.MatchString(text) }
+
+// textParts returns the literals of valueParts in a line of text.
+func textParts(line string) ([]span, carry) {
+	if !strings.ContainsAny(line, "\"'`") || !tupleStart.MatchString(line) && !hasName.MatchString(line) {
+		return nil, carry{}
 	}
 	lits, end := splitCode(line, ".py")
-	parts := tupleParts(line, end, lits)
+	parts, next := valueParts(line, end, lits)
 	var out []span
 	for _, l := range lits {
 		from, to := l.start+1, l.end
@@ -399,5 +445,5 @@ func tupleSpans(line string) []span {
 			out = append(out, span{from, to, marker("secret_key")})
 		}
 	}
-	return out
+	return out, next
 }

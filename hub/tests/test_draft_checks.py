@@ -810,3 +810,13 @@ async def test_a_runaway_answer_is_searched_quickly() -> None:
     for text in ("import a\n" * 8000, "/* " * 20000):  # each took seconds
         assert await dc.package_problems("web/src/a.ts", text, read) == []
     assert time.monotonic() - start < 3
+
+
+def test_a_conflict_marker_the_draft_adds_is_refused() -> None:
+    """Live 2026-12-29: markers of an edit block ended up in idleScenes.ts and only tsc saw it."""
+    before = "const a = 1;\n"
+    text = "const a = 1;\n=======\nconst b = 2;\n>>>>>>> NEW\n"
+    found = dc.file_problems("web/src/a.ts", text, before=before)
+    assert [p.split(": ", 1)[0] for p in found] == ["web/src/a.ts:2", "web/src/a.ts:4"]
+    assert dc.file_problems("docs/a.md", "Titel\n=======\n") == []
+    assert dc.file_problems("web/src/a.ts", text, before=text) == []

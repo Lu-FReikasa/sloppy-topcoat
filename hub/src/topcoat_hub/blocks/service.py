@@ -778,7 +778,7 @@ class HubBlockPorts:
         if screen_reads.reads_screen(capability):
             self.screen_read = True
         output = res.get("output", res)
-        if not self.screen_read and capability.startswith(screen_reads.READ_PREFIXES):
+        if not self.screen_read and screen_reads.reads_stored(capability):
             # a stored result with screen text (a marked project or report, #461) is in the run
             async with self.sessionmaker() as db:
                 self.screen_read = await screen_reads.result_marked(

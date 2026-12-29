@@ -22,7 +22,7 @@ from topcoat_hub.api.tool_answers import (
 )
 from topcoat_hub.auth import CurrentUser, api_user, require_admin
 from topcoat_hub.db import get_db
-from topcoat_hub.models import Node, NodeInventory, User
+from topcoat_hub.models import PSEUDO_USER_IDS, Node, NodeInventory, User
 from topcoat_hub.services import services
 from topcoat_hub.tools import (
     ALL,
@@ -156,7 +156,7 @@ async def list_users(
     db: AsyncSession = Depends(get_db),
     _admin: CurrentUser = Depends(require_admin),
 ) -> list[dict[str, str]]:
-    rows = await db.scalars(select(User).order_by(User.name))
+    rows = await db.scalars(select(User).where(User.id.notin_(PSEUDO_USER_IDS)).order_by(User.name))
     return [{"id": str(u.id), "name": u.name, "role": u.role} for u in rows]
 
 

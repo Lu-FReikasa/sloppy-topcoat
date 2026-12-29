@@ -281,7 +281,21 @@
     "wake_timeout": "The node was woken but did not come online in time. Is it on standby with Wake-on-LAN enabled?",
     "no_issue_project": "There is no case to file issues in yet. Make one under Cases with the title “Topcoat” (or the one the setting issue_project names)."
   },
+  "nodeAccess": {
+    "heading": "Access",
+    "owner": "Owner: {{name}}",
+    "house": "the administrators",
+    "foreign": "Only its owner changes who may use this node.",
+    "shared": "May also use its models",
+    "handOver": "Hand over to",
+    "keep": "Keep the owner",
+    "save": "Save",
+    "saved": "Saved.",
+    "confirmOwner": "Hand this node over to {{name}}? You cannot take it back."
+  },
   "pairing": {
+    "owner": "Whose node",
+    "ownerMe": "Mine",
     "heading": "Add node",
     "intro": "On the new machine, download the node file for its operating system (GitHub → Actions → newest green CI run on main → Artifacts “topcoat-node-test-…”) and run one of these commands in the download folder.",
     "code": "Pairing code",

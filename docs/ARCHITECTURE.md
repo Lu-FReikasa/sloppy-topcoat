@@ -250,6 +250,8 @@ Read-only looks at the servers, the evidence behind a finding, and the one-click
 | [D45](decisions/D45.md) | The inventory | Current |
 | [D154](decisions/D154.md) | The infrastructure map: controller, machines and nodes joined by MAC; conclusions marked; read while someone looks | Step 1 built 2026-12-22 |
 | [D155](decisions/D155.md) | The dev pipeline drafts and tests node/; it leaves the workshop only as a pull request | Built 2026-12-26; image UNVERIFIED |
+| [D156](decisions/D156.md) | Hub extensions: code from the maintainer's own repositories may run in the hub | Server interface built |
+| [D157](decisions/D157.md) | A node has an owner and can be shared; models answer only from nodes the person may use | Built 2026-12-29 |
 | [D46](decisions/D46.md) | Stacks and the inventory's buttons | Current |
 | [D47](decisions/D47.md) | The identity view | Current |
 | [D32](decisions/D32.md) | Connectors | Current |

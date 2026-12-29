@@ -14,8 +14,9 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
+from topcoat_hub import tool_groups
 from topcoat_hub.node_rename import earlier_names
-from topcoat_hub.tool_groups import HUB_VIEWS, KEYS, WEB, clean_scope, group_of
+from topcoat_hub.tool_groups import WEB, clean_scope, group_of
 
 RESULTS = ("diagnosis", "table", "yesno")
 TABLE_COLUMNS = ("Aussage", "Beleg")  # the table form of a check order (pruefauftrag T3.3)
@@ -64,12 +65,12 @@ class OrderProblem:
 
 def _nodes(available: Iterable[dict[str, Any]]) -> list[str]:
     """The machines the scope offers, the hub's own views excluded (they are never a target)."""
-    return sorted({t["node"] for t in available if t["node"] not in HUB_VIEWS})
+    return sorted({t["node"] for t in available if t["node"] not in tool_groups.HUB_VIEWS})
 
 
 def _groups_of(available: Iterable[dict[str, Any]], node: str | None) -> list[str]:
     have = {group_of(t["capability"]) for t in available if node is None or t["node"] == node}
-    return [k for k in KEYS if k in have and k != WEB]
+    return [k for k in tool_groups.KEYS if k in have and k != WEB]
 
 
 def _window(raw: str, notes: list[str]) -> str:
@@ -175,7 +176,7 @@ def resolve(
     for key in ALWAYS:
         if key in {group_of(t["capability"]) for t in available} and key not in chosen:
             chosen.append(key)
-    tools = tuple(k for k in KEYS if k in chosen)
+    tools = tuple(k for k in tool_groups.KEYS if k in chosen)
 
     result = str(order.get("result") or DEFAULT_RESULT).strip().lower()
     if result not in RESULTS:

@@ -29,6 +29,11 @@ GOOD = {
 }
 
 
+def red_log(n: int) -> str:
+    """The same failing test with other numbers each time: red again, but the repair moves."""
+    return RED_LOG.replace("3 == 2", f"{n + 3} == 2")
+
+
 def edit_no(n: int) -> list[dict[str, str]]:
     """The edits of the ``n``th draft of an issue: a repair writes something new each round."""
     return [{**GOOD["edits"][0], "new": f"a = {n + 2}\n"}]
@@ -1111,6 +1116,20 @@ RED_LOG = (
 )
 
 
+@pytest.mark.asyncio
+async def test_the_same_values_twice_end_the_repair_at_once(client: TestClient) -> None:
+    issue = await _issue(client)
+    service = _service(client, FakeTools(test_state="failed", log=RED_LOG))
+    first = await service.create(USER, issue.id, None, "x", GOOD["edits"], GOOD["files"])
+    await service.apply(ADMIN, first.id)
+    await settled(service)
+    second = await service.create(USER, issue.id, None, "y", edit_no(2), [])
+    await service.apply(ADMIN, second.id)
+    await settled(service)
+    assert len(service.runs.started) == 1  # other code, the very same numbers: no second round
+    assert "same values" in (await _blocked_items(client))[-1].summary
+
+
 async def _blocked_items(client: TestClient) -> list[Any]:
     from sqlalchemy import select
 
@@ -1126,17 +1145,20 @@ async def test_a_repeated_failure_stops_the_drafts_and_tells_the_inbox(
     client: TestClient,
 ) -> None:
     issue = await _issue(client)
-    service = _service(client, FakeTools(test_state="failed", log=RED_LOG))
+    tools = FakeTools(test_state="failed", log=RED_LOG)
+    service = _service(client, tools)
     before = len(await _blocked_items(client))
     first = await service.create(USER, issue.id, None, "x", GOOD["edits"], GOOD["files"])
     await service.apply(ADMIN, first.id)
     await settled(service)
     assert len(service.runs.started) == 1  # a first failure gets its repair
     assert service.runs.started[0]["program"] == "issue_repair"
+    tools.log = RED_LOG.replace("3 == 2", "4 == 2")
     second = await service.create(USER, issue.id, None, "y", GOOD["edits"], [])
     await service.apply(ADMIN, second.id)
     await settled(service)
-    assert len(service.runs.started) == 2  # a repair gets one more look at the same print
+    assert len(service.runs.started) == 2  # the same print with other values: one more round
+    tools.log = RED_LOG.replace("3 == 2", "5 == 2")
     third = await service.create(USER, issue.id, None, "z", edit_no(2), [])
     await service.apply(ADMIN, third.id)
     await settled(service)
@@ -1177,7 +1199,8 @@ async def test_a_run_started_anew_starts_the_count_again(client: TestClient) -> 
     from topcoat_hub.models import AgentTask
 
     issue = await _issue(client)
-    service = _service(client, FakeTools(test_state="failed", log=RED_LOG))
+    tools = FakeTools(test_state="failed", log=RED_LOG)
+    service = _service(client, tools)
     ids = [uuid.uuid4() for _ in range(4)]
     async with client.app.state.sessionmaker() as db:
         for i, run_id in enumerate(ids):
@@ -1187,6 +1210,7 @@ async def test_a_run_started_anew_starts_the_count_again(client: TestClient) -> 
             ))  # fmt: skip
         await db.commit()
     for n, run_id in enumerate(ids[:3]):
+        tools.log = red_log(n)
         fix = await service.create(USER, issue.id, run_id, f"r{n}", edit_no(n), [])
         await service.apply(ADMIN, fix.id)
         await settled(service)
@@ -1212,9 +1236,11 @@ async def test_a_blocked_sub_task_of_a_large_task_still_tells_the_inbox(
             "application": "dev", "program": "issue_investigate", "result": ["Diagnose"],
         }},
     )  # fmt: skip
-    service = _service(client, FakeTools(test_state="failed", log=RED_LOG))
+    tools = FakeTools(test_state="failed", log=RED_LOG)
+    service = _service(client, tools)
     before = len(await _blocked_items(client))
     for n in range(3):
+        tools.log = red_log(n)
         fix = await service.create(USER, issue.id, None, f"r{n}", edit_no(n), [])
         await service.apply(ADMIN, fix.id)
         await settled(service)
@@ -2059,3 +2085,67 @@ async def test_the_page_shows_the_place_in_line_and_takes_the_click_back(
             await service.withdraw(uuid.uuid4(), first.id)
     await settled(service)
     assert (await service.get(USER, second.id)).state == "draft"
+
+
+@pytest.mark.asyncio
+async def test_no_new_round_after_an_hour_without_a_green_draft(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    issue = await _issue(client)
+    service = _service(client, FakeTools(test_state="failed"))
+    monkeypatch.setattr(fx, "_now", lambda: datetime.now(UTC) + timedelta(minutes=61))
+    fix = await service.create(USER, issue.id, None, "x", GOOD["edits"], [])
+    await service.apply(ADMIN, fix.id)
+    await settled(service)
+    assert (await service.get(USER, fix.id)).state == "failed"
+    assert service.runs.started == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("marked", [True, False])
+async def test_a_draft_of_the_gui_alone_starts_the_short_run(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, marked: bool
+) -> None:
+    """An image that does not know the short run gives no result: the next run is the whole one."""
+    monkeypatch.setattr(fx, "TEST_POLL_PAUSE", 0.01)
+
+    class Gui(FakeTools):
+        def __init__(self) -> None:
+            super().__init__()
+            self.started: list[dict[str, Any]] = []
+
+        async def invoke(self, caller: Any, node: Any, cap: str, data: dict[str, Any]) -> Any:
+            if cap == "repo.test_start":
+                self.started.append(data)
+            if cap == "repo.test_status":
+                log = (fx.GUI_MARK + "\n" if marked else "") + "3 passed"
+                return {"ok": True, "output": {"running": False, "state": "passed", "log": log}}
+            return await super().invoke(caller, node, cap, data)
+
+    tools = Gui()
+    service = _service(client, tools)
+    fix = SimpleNamespace(edits=[{"path": "web/src/a.ts"}], files=[])
+    repo = {"repo": "topcoat"}
+
+    async def there(*_: Any) -> str:
+        return "READERS"
+
+    monkeypatch.setattr(service, "_live_text", there)
+    caller = Caller(USER, True, "gui")
+    args = await service._suite_args(caller, uuid.uuid4(), fix, repo)
+    assert args == {**repo, "path": fx.GUI_TESTS}
+    hub = SimpleNamespace(edits=[{"path": "hub/src/a.py"}], files=fix.edits)
+    assert await service._suite_args(caller, uuid.uuid4(), hub, repo) == repo
+
+    row = SimpleNamespace(id=uuid.uuid4(), tests={"gui_only": True})
+    told: list[str] = []
+
+    async def infra(_: Any, message: str, __: Any) -> None:
+        told.append(message)
+
+    monkeypatch.setattr(service, "_infra", infra)
+    ran = {"state": "passed", "log": fx.GUI_MARK if marked else "3 passed"}
+    assert await service._ran_too_little(row, ran) is not marked
+    assert bool(told) is not marked
+    again = await service._suite_args(caller, uuid.uuid4(), fix, repo)
+    assert again == (args if marked else repo)

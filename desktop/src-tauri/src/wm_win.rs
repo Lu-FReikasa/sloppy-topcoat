@@ -34,8 +34,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     IsWindowVisible, SetForegroundWindow, TranslateMessage, EVENT_OBJECT_CLOAKED,
     EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_UNCLOAKED,
     EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART,
-    EVENT_SYSTEM_MOVESIZEEND, GA_ROOT, GWL_EXSTYLE, GWL_STYLE, GW_OWNER, MSG, OBJID_WINDOW,
-    WINEVENT_OUTOFCONTEXT, WS_CAPTION, WS_EX_TOOLWINDOW,
+    EVENT_SYSTEM_MOVESIZEEND, GA_ROOT, GA_ROOTOWNER, GWL_EXSTYLE, GWL_STYLE, GW_OWNER, MSG,
+    OBJID_WINDOW, WINEVENT_OUTOFCONTEXT, WS_CAPTION, WS_EX_TOOLWINDOW,
 };
 
 use crate::wm::{Event, Rect, Step, Tracker, Win};
@@ -212,6 +212,19 @@ pub fn foreground_exe() -> Option<String> {
                 .is_ok();
         let _ = CloseHandle(p);
         ok.then(|| String::from_utf16_lossy(&buf[..len as usize]))
+    }
+}
+
+/// The window in front and the end of its parent and owner chain (a dialog leads back to the
+/// window that opened it), or None when there is none. Only the handles are read.
+pub fn foreground_and_owner() -> Option<(isize, isize)> {
+    unsafe {
+        let front = GetForegroundWindow();
+        if front.is_invalid() {
+            return None;
+        }
+        let root = GetAncestor(front, GA_ROOTOWNER);
+        Some((front.0 as isize, root.0 as isize))
     }
 }
 

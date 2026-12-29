@@ -82,11 +82,27 @@ export function AddNodeDialog({ api, onClose, origin = window.location.origin }:
   const [copy, setCopy] = useState<CopyState>({ which: null, state: "idle" });
   const [os, setOs] = useState<NodeOs>(guessOs);
   const [name, setName] = useState("");
+  // D157: whose machine it will be ("" = mine); the list stays empty where only one person is
+  const [owner, setOwner] = useState("");
+  const [people, setPeople] = useState<{ id: string; name: string }[]>([]);
   const closeRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     let cancelled = false;
-    api.createPairingCode().then(
+    api.listUsers().then(
+      (users) => {
+        if (!cancelled && Array.isArray(users)) setPeople(users);
+      },
+      () => {}, // without the list the node is one's own
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [api]);
+
+  useEffect(() => {
+    let cancelled = false;
+    api.createPairingCode(owner || undefined).then(
       (p) => {
         if (!cancelled) setPairing(p);
       },
@@ -98,7 +114,7 @@ export function AddNodeDialog({ api, onClose, origin = window.location.origin }:
     return () => {
       cancelled = true;
     };
-  }, [api, attempt, t, i18n]);
+  }, [api, attempt, owner, t, i18n]);
 
   useEffect(() => {
     closeRef.current?.focus();
@@ -191,6 +207,25 @@ export function AddNodeDialog({ api, onClose, origin = window.location.origin }:
                 </label>
               ))}
             </fieldset>
+            {people.length > 1 && (
+              <label className="name-field">
+                <span className="fact-label">{t("pairing.owner")}</span>
+                <select
+                  value={owner}
+                  onChange={(e) => {
+                    setOwner(e.target.value);
+                    setPairing(null); // the code on screen is for someone else
+                  }}
+                >
+                  <option value="">{t("pairing.ownerMe")}</option>
+                  {people.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label className="name-field">
               <span className="fact-label">{t("pairing.name")}</span>
               <input
