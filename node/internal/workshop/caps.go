@@ -522,7 +522,7 @@ func (w *Workshop) capDiff() capability.Capability {
 				return nil, err
 			}
 			text, cut := headBytes(masked, maxDiffBytes)
-			if n == 0 && noTextDiff.MatchString(out) { // counted as repo.push counts it
+			if n == 0 && (noTextDiff.MatchString(out) || strings.Contains(out, "\x00")) { // counted as repo.push counts it
 				n, err = w.secretsIn(ctx, dir, out)
 				if errors.Is(err, errTooLarge) {
 					cut, err = true, nil

@@ -2,6 +2,7 @@ package workshop
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -54,7 +55,7 @@ func (w *Workshop) checkCommits(ctx context.Context, origin, repo, head string, 
 
 // checkCommit checks one commit in dir, a worktree without files: its index takes the commit and its
 // HEAD the parent, so the change is a staged one. What a merge took over from one of its parents is
-// not its own change.
+// not its own change, so a merge is fine when one parent leaves nothing to find.
 func (w *Workshop) checkCommit(ctx context.Context, dir, commit string, parents []string) error {
 	msg, err := w.git(ctx, dir, nil, "", "show", "--no-patch", "--format=%B", commit)
 	if err != nil {
@@ -74,10 +75,19 @@ func (w *Workshop) checkCommit(ctx context.Context, dir, commit string, parents 
 		}
 		parents = []string{strings.TrimSpace(empty)}
 	}
+	if len(parents) > 1 { // the files that differ from those of every parent
+		own, err := w.git(ctx, dir, nil, "", "diff-tree", "-r", "-c", "--name-only", "--no-commit-id", commit)
+		if err != nil {
+			return err
+		}
+		if own == "" {
+			return nil
+		}
+	}
 	if _, err := w.git(ctx, dir, nil, "", "read-tree", commit); err != nil {
 		return err
 	}
-	found := 0
+	var refused error
 	for _, p := range parents {
 		if _, err := w.git(ctx, dir, nil, "", "update-ref", "--no-deref", "HEAD", p); err != nil {
 			return err
@@ -87,13 +97,17 @@ func (w *Workshop) checkCommit(ctx context.Context, dir, commit string, parents 
 			return err
 		}
 		n, err := w.secretsIn(ctx, dir, diff)
+		if errors.Is(err, errTooLarge) { // perhaps not against the next parent
+			refused = err
+			continue
+		}
 		if err != nil {
 			return err
 		}
 		if n == 0 {
 			return nil
 		}
-		found = n
+		refused = inputErr("the change contains %d value(s) that look like secrets: nothing was published", n)
 	}
-	return inputErr("the change contains %d value(s) that look like secrets: nothing was published", found)
+	return refused
 }

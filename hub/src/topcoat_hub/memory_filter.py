@@ -658,6 +658,19 @@ def without_paths(text: str) -> str:
     return _LONG_TOKEN.sub(lambda m: " " if is_path(m.group()) else m.group(), text)
 
 
+def without_names(text: str) -> str:
+    """``text`` without long runs that are the path of a link or the name of a branch: several short
+    words, none of which looks random."""
+
+    def names(m: re.Match[str]) -> str:
+        words = [w for w in re.split(r"[/_\-]", m.group()) if w]
+        short = len(words) > 1 and all(len(w) <= _PATH_SEGMENT_MAX for w in words)
+        plain = not any(c in m.group() for c in "+=") and not any(_random(w) for w in words)
+        return " " if short and plain else m.group()
+
+    return _LONG_TOKEN.sub(names, text)
+
+
 def _without_shown(text: str) -> tuple[str, int]:
     """``text`` without the values of :data:`_SHOWN`, and how many there were."""
     count = 0

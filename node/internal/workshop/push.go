@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"topcoat/node/internal/providers/capability"
@@ -27,9 +28,50 @@ var noTextDiff = regexp.MustCompile(`(?m)^Binary files .* differ$`)
 // errTooLarge refuses a change that git's output limit cut.
 var errTooLarge = inputErr("the change is larger than %d MB, too large to be checked: make it smaller", gitOutputLimit>>20)
 
+var (
+	// proseLabel is a word with a colon and a sentence behind it ("jwt: fix the test"), with the rest
+	// of the line. placeLabel is a line of a file ("jwt_test.go:85").
+	proseLabel = regexp.MustCompile(`([A-Za-z0-9_.\-]+):([ \t]+[A-Z]?[a-z]{1,14}[,;]?[ \t]+\S[^\n]*)`)
+	placeLabel = regexp.MustCompile(`[A-Za-z0-9_\-]+\.[a-z]{1,4}:\d{1,6}\b`)
+	longWord   = regexp.MustCompile(`[A-Za-z0-9+/_\-]{8,}`)
+	// passwordName is in a name, in small letters, whose value can be a sentence.
+	passwordName = regexp.MustCompile(`pass|pwd|psk|secret`)
+)
+
+func namesPassword(name string) bool {
+	return passwordName.MatchString(strings.ReplaceAll(strings.ToLower(name), "secretar", ""))
+}
+
+// messageText is a commit message without the colons that only name what a sentence is about: the
+// rest of a line behind the name of a secret would be its value. A line keeps them behind the name of
+// a password and in front of a word with letters and digits.
+func messageText(msg string) string {
+	msg = placeLabel.ReplaceAllStringFunc(msg, func(s string) string {
+		if namesPassword(s) {
+			return s
+		}
+		return strings.Replace(s, ":", " ", 1)
+	})
+	return proseLabel.ReplaceAllStringFunc(msg, func(s string) string {
+		m := proseLabel.FindStringSubmatch(s)
+		if namesPassword(m[1]) {
+			return s
+		}
+		for _, l := range longWord.FindAllString(m[2], -1) {
+			if strings.ContainsAny(l, "0123456789") && strings.ContainsFunc(l, unicode.IsLetter) {
+				return s
+			}
+		}
+		return m[1] + " " + m[2]
+	})
+}
+
 // checkMessage refuses a commit message with a value that looks like a secret.
 func checkMessage(msg string) error {
-	if _, n := tools.Mask(msg); n > 0 {
+	if len(msg) >= gitOutputLimit { // git's output was cut here
+		return inputErr("the commit message is too long to be checked")
+	}
+	if _, n := tools.Mask(messageText(msg)); n > 0 {
 		return inputErr("the commit message contains %d value(s) that look like secrets: write it without them", n)
 	}
 	return nil

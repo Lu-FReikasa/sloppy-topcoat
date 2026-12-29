@@ -102,6 +102,63 @@ func TestPublishLeavesOutWhatTheRemoteHas(t *testing.T) {
 	refused(t, err, "the change contains")
 }
 
+func TestPublishOfAMergeOfWhatTheRemoteHas(t *testing.T) {
+	for name, c := range map[string]struct{ main, try string }{ // new files the two branches have on the remote
+		"a finding on each side": {main: sampleValue, try: sampleValue},
+		"more than git prints":   {main: strings.Repeat("one line of data\n", gitOutputLimit/17+1), try: "one\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w, remote, bare, _ := publishFixture(t)
+			theirs := filepath.Join(t.TempDir(), "theirs")
+			gitIn(t, filepath.Dir(theirs), "clone", "-q", bare, theirs)
+			gitIn(t, theirs, "checkout", "-q", "-b", "topcoat/try")
+			commitIn(t, theirs, "try.txt", c.try, "Try")
+			gitIn(t, theirs, "checkout", "-q", "main")
+			commitIn(t, theirs, "main.txt", c.main, "Main")
+			gitIn(t, theirs, "push", "-q", "origin", "main", "topcoat/try")
+			must(t, w, remote, "workshop.pull", `{"repo":"app","branch":"main"}`)
+			must(t, w, remote, "workshop.pull", publishTry)
+			must(t, w, context.Background(), "workshop.merge", `{"repo":"app","branch":"main","into":"topcoat/try"}`)
+			must(t, w, remote, "workshop.publish", publishTry)
+		})
+	}
+}
+
+func TestPublishAsksTheRemoteItGoesTo(t *testing.T) {
+	w, remote, _, work := publishFixture(t)
+	commitIn(t, work, "a.txt", "one\n", "One")
+	gitIn(t, work, "push", "-q", "origin", "HEAD")
+	must(t, w, remote, "workshop.publish", publishTry)
+	// a commit that only the first remote has
+	origin, _ := w.localOrigin("app")
+	commitIn(t, work, "a.txt", sampleValue, "Two")
+	gitIn(t, work, "push", "-q", "origin", "HEAD")
+	gitIn(t, origin, "update-ref", "refs/published/topcoat/try", "refs/heads/topcoat/try")
+	_, url := remoteRepo(t)
+	_, err := call(t, w, WithSpec(context.Background(), Spec{URL: url, Branch: "main"}), "workshop.publish", publishTry)
+	refused(t, err, "the change contains")
+}
+
+func TestCheckMessage(t *testing.T) {
+	for _, msg := range []string{
+		"jwt: fix the test of a header", "Secretary: a refused hand-on ends as failed", "Revert \"token: added new providers\"",
+		"The test in jwt_test.go:85 waits", "This reverts commit cf63ff2186852ee1aac4a802b0ff6a93f6e08891.",
+	} {
+		if err := checkMessage(msg); err != nil {
+			t.Errorf("%q: %v", msg, err)
+		}
+	}
+	for _, msg := range []string{
+		"token: horse", "password: correct horse battery staple", "client_secret: correct horse battery", "db.pass:1234",
+		"token: use abc123def456 for it", "jwt: fix it, password=hunter2", "jwt: fix it\n\n" + sampleValue,
+		"One\n" + strings.Repeat("a line of words\n", gitOutputLimit/16+1),
+	} {
+		if checkMessage(msg) == nil {
+			t.Errorf("%.60q passed", msg)
+		}
+	}
+}
+
 func TestPublishReadsANewRepositoryFromItsFirstCommit(t *testing.T) {
 	w := localWorkshop(t)
 	must(t, w, context.Background(), "workshop.create", `{"repo":"app"}`)
@@ -151,6 +208,12 @@ func TestTheDiffCountsWhatThePushCheckFinds(t *testing.T) {
 	if d := f.must(t, "repo.diff", repoIn{"repo": "demo"}); d["masked"] == 0.0 || d["truncated"] != false {
 		t.Fatalf("%v", d)
 	}
+	write(t, dir, ".gitattributes", "*.dat diff\n") // printed with its lines
+	write(t, dir, "a.dat", strings.ReplaceAll(sampleValue, "", "\x00"))
+	if d := f.must(t, "repo.diff", repoIn{"repo": "demo"}); d["masked"] == 0.0 {
+		t.Fatalf("%v", d)
+	}
+	write(t, dir, ".gitattributes", "")
 	write(t, dir, "a.dat", "\x00\n"+strings.Repeat("one line of data\n", gitOutputLimit/17+1))
 	if d := f.must(t, "repo.diff", repoIn{"repo": "demo"}); d["masked"] != 0.0 || d["truncated"] != true {
 		t.Fatalf("%v", d)

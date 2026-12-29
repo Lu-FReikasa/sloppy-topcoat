@@ -417,12 +417,25 @@ def _guide_view(p: AgentProposal) -> dict[str, Any]:
     }
 
 
+# the ID of a commit or a Gerrit change
+_COMMIT_ID = re.compile(r"\bI?[0-9a-f]{40}(?:[0-9a-f]{24})?\b")
+
+
+def _message_rule(msg: str) -> str | None:
+    """The rule of the secret filter that a commit message breaks. The ID of a commit, the path of a
+    link and the name of a branch are long, but no long token."""
+    rule = memory_filter.check(msg, prose=True)
+    if rule != "long_token":
+        return rule
+    return memory_filter.check(memory_filter.without_names(_COMMIT_ID.sub(" ", msg)), prose=True)
+
+
 def _push_message(message: str) -> str:
     """The commit message of a push, checked like the change (the node checks it again)."""
     msg = message.strip()
     if not 3 <= len(msg) <= 2000 or "\x00" in msg:
         raise ProposalError(422, "invalid_message", "the commit message needs 3 to 2000 characters")
-    if memory_filter.check(msg, prose=True):
+    if _message_rule(msg):
         raise ProposalError(
             422,
             "secrets_found",

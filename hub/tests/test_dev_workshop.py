@@ -15,6 +15,7 @@ from tests.conftest import AUTH, TEST_DB_URL
 from tests.fakenode import FakeNode, eventually, pair
 from tests.test_tools import audit_rows, grant, run, set_config
 from tests.users import make_user
+from topcoat_hub import proposals
 from topcoat_hub.prompt_filter import HIDDEN
 
 ADMIN_ID = uuid.UUID("00000000-0000-4000-8000-000000000001")  # the dev-token admin
@@ -420,6 +421,22 @@ def test_the_commit_message_of_a_push_is_checked_too(
     assert r.status_code == 422 and r.json()["detail"]["code"] == "secrets_found", r.text
     assert "hunter2" not in r.text and node.execute_calls == []
     assert push_proposal(client, message="Read the password from the settings").status_code == 200
+
+
+def test_ids_links_and_branches_in_a_commit_message_are_no_secret() -> None:
+    for message in (
+        "This reverts commit cf63ff2186852ee1aac4a802b0ff6a93f6e08891.",
+        "See https://github.com/acme/app/pull/304/commits/cf63ff2186852ee1aac4a802b0ff6a93f6e08891",
+        "Merge pull request #7 from acme/12-keep-the-order-of-the-list-in-the-view",
+    ):
+        assert proposals._push_message(message) == message
+    for message in (
+        "Use aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3z",
+        "Post to https://hooks.example.com/services/T01ABCDEF/B01ABCDEF/x7Kq9mN1pQ3sTz8vLw2RbY5c",
+        "Revert cf63ff2186852ee1aac4a802b0ff6a93f6e08891, password=hunter2hunter2",
+    ):
+        with pytest.raises(proposals.ProposalError):
+            proposals._push_message(message)
 
 
 def test_only_a_test_branch_repository_and_a_connected_dev_node_can_push(
