@@ -57,7 +57,9 @@ use tauri::{
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Shortcut};
 use tauri_plugin_opener::OpenerExt;
 
-use crate::{hub_url, load_config, nav, save_config, set_key, show_program, sign_in_stays, Place};
+use crate::{
+    hub_url, load_config, nav, save_config, set_key, show_program, sign_in_stays, wm, Place,
+};
 
 const PREFIX: &str = "ov-";
 
@@ -681,7 +683,9 @@ fn watch(app: &AppHandle, w: &WebviewWindow) {
                 }
                 if screenshot_in_front() {
                     hold(&app, true);
-                } else if front_on_uncovered_screen(&app) == Some(true) {
+                } else if in_front(&app) == wm::InFront::Dialog
+                    || front_on_uncovered_screen(&app) == Some(true)
+                {
                     hold(&app, false);
                 } else {
                     hide_unseen(&app);
@@ -729,6 +733,26 @@ fn screenshot_in_front() -> bool {
     }
 }
 
+/// What the window in front is: an overlay window, a dialog one of them opened, or neither.
+fn in_front(app: &AppHandle) -> wm::InFront {
+    #[cfg(windows)]
+    {
+        let Some((front, root)) = crate::wm_win::foreground_and_owner() else {
+            return wm::InFront::Other;
+        };
+        let overlay: Vec<isize> = windows(app)
+            .iter()
+            .filter_map(|w| w.hwnd().ok().map(|h| h.0 as isize))
+            .collect();
+        wm::in_front(front, root, &overlay)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+        wm::InFront::Other
+    }
+}
+
 /// Whether the window in front lies on a screen where no overlay window is shown (the overlay on
 /// the main screen, a program on the second one): then the overlay stays up. None when no window
 /// is in front (Windows passes through "none" while the focus moves between two programs).
@@ -770,8 +794,10 @@ fn register_esc(app: &AppHandle) {
     }
 }
 
-/// Another program took the focus, but the overlay stays up and Esc goes to that program while it
-/// is in front. Two cases keep it up:
+/// Another window took the focus, but the overlay stays up and Esc goes to that window while it
+/// is in front. Three cases keep it up:
+/// - a dialog that an overlay window opened (choosing a file): it belongs to the overlay, and Esc
+///   cancels it. When it closes, the focus comes back to the overlay.
 /// - a screenshot tool (#843), so the overlay can be captured. When the tool leaves, the overlay
 ///   window used last takes the focus back (so Esc and the rule above work again); should Windows
 ///   refuse it, the overlay goes as after Alt+Tab.
@@ -807,13 +833,22 @@ fn hold(app: &AppHandle, screenshot: bool) {
                 take_back = true;
                 continue;
             }
+            match in_front(&app) {
+                wm::InFront::Dialog => {
+                    take_back = false; // a click elsewhere from the dialog is the person's own
+                    continue;
+                }
+                // the dialog closed and its window is in front again without the keyboard
+                wm::InFront::Overlay => take_back = true,
+                wm::InFront::Other => {}
+            }
             match front_on_uncovered_screen(&app) {
                 Some(true) => {
                     take_back = false; // a program on the other screen: it keeps the focus
                     continue;
                 }
                 // no window in front for a moment (the focus moves between two programs on the
-                // other screen): look again rather than hide
+                // other screen, or a dialog closes): look again rather than hide
                 None if !take_back => continue,
                 _ => {}
             }

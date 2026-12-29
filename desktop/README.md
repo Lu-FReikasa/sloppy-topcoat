@@ -44,6 +44,8 @@ stays up while it is in front, Esc belongs to the tool meanwhile, and the overla
 So does a click into a program on a screen where no overlay window is shown (the overlay on the main screen, a program
 on the second one): that program keeps the focus and Esc, and the overlay goes when a program on a covered screen takes
 the focus (client 0.2.2).
+A file dialog the page opened belongs to the overlay (client 0.3.2): the overlay stays behind it, Esc cancels the
+dialog only, and a click into another program hides the overlay as usual.
 `"mode": "windows"` brings back the selector and a native window per program; the tray has both.
 
 Until 0.1 the overlay was one window over the rectangle around all screens (`?screens=…`, still understood by the page):
