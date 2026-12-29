@@ -10,8 +10,9 @@ import { createPublicKey, verify } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiClient } from "../api/client";
 import i18n from "../i18n";
-import { desktopVersionOf } from "./DesktopRelease";
+import { DesktopRelease, desktopVersionOf } from "./DesktopRelease";
 import { BROWSER_SIGNING, ReleasesPage, type Signing } from "./ReleasesPage";
+import type { SigningKey } from "./sign";
 import type { ReleaseBuild, ReleasePreview, ReleasesOverview } from "./types";
 
 afterEach(cleanup);
@@ -564,5 +565,30 @@ describe("the desktop client's version", () => {
     const bytes = (s: string) => new TextEncoder().encode(s).buffer as ArrayBuffer;
     expect(desktopVersionOf(bytes("MZ\0TOPCOAT-DESKTOP-VERSION:\0x TOPCOAT-DESKTOP-VERSION:0.3.1;\0"))).toBe("0.3.1");
     expect(desktopVersionOf(bytes("MZ an other program"))).toBeNull();
+  });
+
+  it("is published with empty file fields after it, so the same key file can be picked again", async () => {
+    const publishDesktop = vi.fn().mockResolvedValue(undefined);
+    const key = { keyId: "k1" } as SigningKey;
+    const signing: Signing = {
+      supported: () => Promise.resolve(true),
+      load: () => Promise.resolve(key),
+      sign: () => Promise.resolve("line"),
+    };
+    render(
+      <DesktopRelease api={{ publishDesktop } as unknown as ApiClient} signing={signing} knownKeys={["k1"]} onPublished={() => undefined} />,
+    );
+    const program = () => screen.getByLabelText<HTMLInputElement>("Program (.exe)");
+    const keyFile = () => screen.getByLabelText<HTMLInputElement>("Key file for the client");
+    const [firstProgram, firstKey] = [program(), keyFile()];
+    fireEvent.change(firstProgram, { target: { files: [new File(["MZ TOPCOAT-DESKTOP-VERSION:0.3.1;"], "a.exe")] } });
+    fireEvent.change(firstKey, { target: { files: [new File(["key"], "key.txt")] } });
+    const button = screen.getByRole<HTMLButtonElement>("button", { name: "Sign and publish the client" });
+    await waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
+    await screen.findByText("Desktop client 0.3.1 is published.");
+    expect(JSON.parse(publishDesktop.mock.calls[0]![1] as string)).toMatchObject({ version: "0.3.1", channel: "desktop", size: 33 });
+    expect(program()).not.toBe(firstProgram);
+    expect(keyFile()).not.toBe(firstKey);
   });
 });

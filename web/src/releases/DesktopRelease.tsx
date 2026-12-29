@@ -36,6 +36,9 @@ export function DesktopRelease({
   const [problem, setProblem] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [supported, setSupported] = useState(true);
+  // new file fields after each release: a field that still holds the key file does not tell when the
+  // same file is picked again
+  const [round, setRound] = useState(0);
 
   useEffect(() => {
     void signing.supported().then(setSupported);
@@ -48,12 +51,16 @@ export function DesktopRelease({
     setProblem(null);
     setDone(null);
     if (!file) return;
-    const bytes = await file.arrayBuffer();
-    const version = desktopVersionOf(bytes);
-    if (!version) return setProblem(t("releases.desktop.notAClient"));
-    const sum = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-    const sha256 = Array.from(sum, (b) => b.toString(16).padStart(2, "0")).join("");
-    setPicked({ file, version, sha256 });
+    try {
+      const bytes = await file.arrayBuffer();
+      const version = desktopVersionOf(bytes);
+      if (!version) return setProblem(t("releases.desktop.notAClient"));
+      const sum = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+      const sha256 = Array.from(sum, (b) => b.toString(16).padStart(2, "0")).join("");
+      setPicked({ file, version, sha256 });
+    } catch (e) {
+      fail(e);
+    }
   };
 
   const chooseKey = async (file: File | undefined) => {
@@ -91,6 +98,7 @@ export function DesktopRelease({
       setDone(picked.version);
       setPicked(null);
       setKey(null);
+      setRound((n) => n + 1);
       onPublished();
     } catch (e) {
       fail(e);
@@ -110,7 +118,7 @@ export function DesktopRelease({
       )}
       <label>
         {t("releases.desktop.program")}
-        <input type="file" accept=".exe" onChange={(e) => void chooseProgram(e.target.files?.[0])} />
+        <input key={`program-${round}`} type="file" accept=".exe" onChange={(e) => void chooseProgram(e.target.files?.[0])} />
       </label>
       {picked && (
         <p>
@@ -119,7 +127,7 @@ export function DesktopRelease({
       )}
       <label>
         {t("releases.desktop.keyFile")}
-        <input type="file" onChange={(e) => void chooseKey(e.target.files?.[0])} />
+        <input key={`key-${round}`} type="file" onChange={(e) => void chooseKey(e.target.files?.[0])} />
       </label>
       <button type="button" disabled={busy || !picked || !key} onClick={() => void publish()}>
         {t("releases.desktop.publish")}

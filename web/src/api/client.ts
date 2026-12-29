@@ -1646,7 +1646,7 @@ export class ApiClient {
       throw new ApiError(
         res.status,
         "not_found",
-        "the image could not be loaded",
+        "the file could not be loaded",
       );
     return URL.createObjectURL(await res.blob());
   }

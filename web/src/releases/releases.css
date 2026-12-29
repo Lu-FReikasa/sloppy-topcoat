@@ -1,4 +1,4 @@
-.releases { display: grid; gap: 0.75rem; }
+.releases { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
 .release-start { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: end; }
 .release-start label, .release-sign label { display: grid; gap: 0.2rem; }
 .release-builds { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; }
@@ -6,7 +6,8 @@
 .release-builds .is-selected { outline: 2px solid currentColor; }
 .state-failed { color: var(--bad); }
 .state-published, .state-built { color: var(--ok); }
-.release-detail, .release-sign { border: 1px solid var(--border, #8884); border-radius: 6px; padding: 0.75rem; display: grid; gap: 0.5rem; }
+.release-detail, .release-sign { border: 1px solid var(--border, #8884); border-radius: 6px; padding: 0.75rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
+.release-sign code { overflow-wrap: anywhere; }
 .release-changes, .release-detail pre { max-height: 16rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .release-artifacts { border-collapse: collapse; width: 100%; }
 .release-artifacts th, .release-artifacts td { text-align: left; padding: 0.2rem 0.5rem; overflow-wrap: anywhere; }

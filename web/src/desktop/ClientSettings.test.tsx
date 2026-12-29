@@ -77,4 +77,23 @@ describe("the client's update", () => {
     });
     expect(desktopProgram).toHaveBeenCalledOnce();
   });
+
+  it("can be asked again after a refusal, whatever the client answered in between", async () => {
+    (window as unknown as Global).topcoatClient = {
+      config: { version: "0.3.0", key: "ctrl+alt+Space", effect: "blur", updates: true },
+    };
+    vi.spyOn(window, "location", "get").mockReturnValue({ ...window.location, assign: vi.fn() } as Location);
+    const api = { desktopUpdate: () => Promise.resolve(offer) } as unknown as ApiClient;
+    render(<ClientSettings api={api} />);
+    const button = await screen.findByRole<HTMLButtonElement>("button", { name: /0\.4\.0/ });
+    const say = (r: object) => act(async () => (window as unknown as Global).topcoatClient!.onResult!(r));
+    fireEvent.click(button);
+    await say({ what: "update", ok: false, error: "wrong signature" });
+    expect(screen.getByRole("alert").textContent).toContain("wrong signature");
+    await say({ what: "key", ok: true, error: null });
+    expect(button.disabled).toBe(false);
+    fireEvent.click(button);
+    expect(button.disabled).toBe(true);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
 });

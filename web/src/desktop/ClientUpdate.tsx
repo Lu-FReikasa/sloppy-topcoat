@@ -40,6 +40,16 @@ export function ClientUpdate({
     api.desktopUpdate().then(setOffer, (e: unknown) => setProblem(String((e as Error).message ?? e)));
   }, [api]);
 
+  // a refusal is kept here: `answer` is also the place of the answers about the keys and the look
+  const [seen, setSeen] = useState(answer);
+  if (answer !== seen) {
+    setSeen(answer);
+    if (answer?.what === "update" && !answer.ok) {
+      setBusy(false);
+      setProblem(answer.error ?? "?");
+    }
+  }
+
   // the client accepted the release: now it takes the download of the program
   useEffect(() => {
     if (answer?.what !== "update" || !answer.ok) return;
@@ -59,9 +69,6 @@ export function ClientUpdate({
     );
   }, [answer, api]);
 
-  const refused = answer?.what === "update" && !answer.ok ? answer.error : null;
-  const error = problem ?? refused;
-  const waiting = busy && !error;
   const newer = offer?.version && isNewer(offer.version, config.version) ? offer.version : null;
 
   return (
@@ -72,19 +79,19 @@ export function ClientUpdate({
       {config.updates && newer && (
         <button
           type="button"
-          disabled={waiting}
+          disabled={busy}
           onClick={() => {
             setBusy(true);
             setProblem(null);
             clientCommand("update", { manifest: offer!.manifest!, signature: offer!.signature! });
           }}
         >
-          {t(waiting ? "client.update.busy" : "client.update.button", { version: newer })}
+          {t(busy ? "client.update.busy" : "client.update.button", { version: newer })}
         </button>
       )}
-      {error && (
+      {problem && (
         <p className="bad small" role="alert">
-          {t("client.update.failed", { error })}
+          {t("client.update.failed", { error: problem })}
         </p>
       )}
     </div>
