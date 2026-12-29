@@ -36,9 +36,22 @@
   min-width: 0;
 }
 
+/* the choice stands above what it chooses on a narrow page, beside it on a wide one */
+.sheets-setlists.sheets-library-body {
+  margin: 0;
+}
+
 @container (min-width: 900px) {
   .sheets-library-body {
     grid-template-columns: minmax(0, 1fr) 20rem;
+  }
+
+  .sheets-setlists > .sheets-library-side {
+    order: 1;
+  }
+
+  .sheets-setlists .setlist-picker {
+    flex-direction: column;
   }
 }
 
@@ -410,9 +423,41 @@
   margin-bottom: 0.2rem;
 }
 
+/* one word and its chords: a line wraps between these; a word longer than the line may still wrap */
+.sheet-word {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  max-width: 100%;
+}
+
 .sheet-seg {
   display: inline-flex;
   flex-direction: column;
+}
+
+/* the later words of a piece have no chord: they stand on the line's bottom edge, and a wrapped row
+   without any chord takes no room for one */
+.sheet-chord:empty {
+  display: none;
+}
+
+/* a chord wider than its syllable leaves a gap inside the word: a thin rule shows it is one word
+   (no width of its own, so it is only there when the gap is) */
+.sheet-seg.is-joined .sheet-chord {
+  padding-right: 0.3em;
+}
+
+.sheet-seg.is-joined .sheet-text {
+  display: flex;
+}
+
+.sheet-seg.is-joined .sheet-text::after {
+  content: "";
+  flex: 1;
+  align-self: center;
+  border-top: 0.07em solid;
+  opacity: 0.45;
 }
 
 .sheet-chord {
@@ -577,6 +622,12 @@
 /* a long piece of text wraps, as on the stage: nothing of a change may stand outside the window */
 .sheet-change .sheet-text {
   white-space: pre-wrap;
+}
+
+/* old and new word side by side need air between their grounds */
+.sheet-change .sheet-text del,
+.sheet-change .sheet-text ins {
+  padding: 0 0.15em;
 }
 
 .sheet-change-text > del,
@@ -900,6 +951,35 @@
   margin: 0 0 1rem;
 }
 
+.setlist-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  list-style: none;
+  margin: 0 0 0.5rem;
+  /* room for the ring around the chosen one: the list scrolls (below) */
+  padding: 2px;
+}
+
+/* above the songs (a narrow page) many setlists must not push them off the screen */
+@container (max-width: 899.98px) {
+  .setlist-picker {
+    max-height: 9rem;
+    overflow-y: auto;
+  }
+}
+
+.setlist-picker button {
+  width: 100%;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.setlist-picker button[aria-pressed="true"] {
+  font-weight: 700;
+  outline: 2px solid var(--accent, currentColor);
+}
+
 .sheets-setlists h2 {
   font-size: 0.72rem;
   font-weight: 600;
@@ -1056,4 +1136,117 @@
   .sheet-verses label {
     padding: 10px 0;
   }
+}
+
+/* a setlist in the library's main column: its name as the heading, the songs as a table */
+.setlist-wide {
+  margin-top: 0;
+  grid-template-columns: minmax(0, 1fr);
+  container-type: inline-size;
+}
+
+/* it only holds the focus for Esc and has nothing to press: no ring */
+.sheets-library-main:focus {
+  outline: none;
+}
+
+/* as high with the name as with its field, so the buttons below stay under the pointer */
+.setlist-wide .setlist-head {
+  display: grid;
+  align-items: center;
+  min-height: 2.6rem;
+}
+
+.setlist-wide .setlist-head h2 {
+  font-size: 1.1rem;
+  text-transform: none;
+  letter-spacing: normal;
+  color: inherit;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.setlist-wide .setlist-item {
+  grid-template-columns: 2rem minmax(0, 2fr) minmax(0, 1fr) 7rem auto;
+  gap: 0.6rem;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.setlist-wide .setlist-columns {
+  cursor: default;
+  background: none;
+  font-size: 0.72rem;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+
+.setlist-wide .setlist-col-artist {
+  overflow-wrap: anywhere;
+}
+
+/* the column titles keep the width of the row's buttons free */
+.setlist-wide .setlist-columns > :last-child {
+  min-width: 10rem;
+}
+
+.setlist-wide .setlist-tools {
+  min-width: 10rem;
+  text-align: end;
+}
+
+.setlist-wide .setlist-n {
+  align-self: center;
+}
+
+@container (max-width: 40rem) {
+  .setlist-wide .setlist-item {
+    grid-template-columns: 2rem minmax(0, 1fr) auto;
+    row-gap: 0;
+  }
+
+  .setlist-wide .setlist-columns {
+    display: none;
+  }
+
+  .setlist-wide .setlist-col-artist {
+    grid-column: 2;
+    grid-row: 2;
+    color: var(--muted);
+    font-size: 0.85em;
+  }
+
+  .setlist-wide .setlist-col-key {
+    grid-column: 3;
+    grid-row: 2;
+    font-size: 0.85em;
+    text-align: end;
+  }
+
+  .setlist-wide .setlist-tools {
+    grid-column: 2 / -1;
+    grid-row: 3;
+    min-width: 0;
+    text-align: start;
+  }
+}
+
+.setlist-picking ul {
+  list-style: none;
+  margin: 0.5rem 0;
+  padding: 0;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.setlist-picking li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.2rem 0;
+}
+
+.setlist-picking input {
+  width: 100%;
+  font-size: 16px;
 }

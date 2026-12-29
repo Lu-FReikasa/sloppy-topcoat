@@ -40,6 +40,26 @@ export function chooseFit(most: number, fits: (columns: number, font: number) =>
   return best ?? { columns: most, font: MIN_FONT, fits: false };
 }
 
+/** chooseFit, preferring a layout without a wrapped line (`calm`): the largest such font, if it is
+ *  at least `readable`; otherwise the plain fit, wraps and all. `calm` is asked only right after
+ *  `fits` said yes for the same columns and font, so it may read what that call laid out. */
+export function chooseCalmFit(
+  most: number,
+  fits: (columns: number, font: number) => boolean,
+  calm: (columns: number, font: number) => boolean,
+  readable: number,
+): Fit {
+  const quiet = chooseFit(most, (columns, font) => fits(columns, font) && calm(columns, font));
+  return quiet.fits && quiet.font >= readable ? quiet : chooseFit(most, fits);
+}
+
+/** No line of the laid-out sheet is wrapped: the pieces of each line stand on one bottom edge. */
+export function noWraps(root: HTMLElement): boolean {
+  return [...root.querySelectorAll(".sheet-line")].every(
+    (line) => new Set([...line.querySelectorAll(".sheet-seg")].map((seg) => Math.round(seg.getBoundingClientRect().bottom))).size <= 1,
+  );
+}
+
 export type SortMode = "title" | "artist" | "added";
 export const SORT_MODES: SortMode[] = ["title", "artist", "added"];
 

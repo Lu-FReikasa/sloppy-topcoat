@@ -5102,6 +5102,10 @@
         "title": "Title",
         "artist": "Artist, then title"
       },
+      "all": "All songs",
+      "rename": "Rename",
+      "addSongs": "+ Add songs",
+      "contained": "in the setlist",
       "sortedHint": "Sorted or searched: the numbers are the setlist positions. Reorder in setlist order without a search.",
       "noMatch": "No song of the setlist matches."
     },

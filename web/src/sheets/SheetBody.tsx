@@ -86,13 +86,41 @@ export function Line({ line }: { line: SheetLine }) {
   const lyricless = segs.every((g) => !g.text.replace(/(?:^|\s)x\d+(?=\s|$)/i, "").trim());
   return (
     <div className={`sheet-line${lyricless ? " sheet-line-chords" : ""}`}>
-      {segs.map((g, i) => (
-        <span key={i} className="sheet-seg">
-          <span className="sheet-chord">{g.chord ?? " "}</span>
-          <span className="sheet-text">{g.text.length ? g.text : " "}</span>
-        </span>
-      ))}
+      {lyricless
+        ? segs.map((g, i) => <Seg key={i} {...g} />)
+        : words(segs).map((word, i) => (
+            <span key={i} className="sheet-word">
+              {word.map((g, k) => (
+                <Seg key={k} {...g} joined={g.text !== "" && k < word.length - 1} />
+              ))}
+            </span>
+          ))}
       {lyricless && repeat && <span className="sheet-repeat">×{repeat}</span>}
     </div>
   );
+}
+
+function Seg({ chord, text, joined = false }: { chord: string | null; text: string; joined?: boolean }) {
+  return (
+    <span className={`sheet-seg${joined ? " is-joined" : ""}`}>
+      <span className="sheet-chord">{chord ?? "\u00a0"}</span>
+      <span className="sheet-text">{text.length ? text : "\u00a0"}</span>
+    </span>
+  );
+}
+
+/** The segments regrouped into words, so a line wraps between words and never inside one. The
+ *  chord stays on the first piece of its segment; the other pieces get an empty one, which
+ *  the style leaves out. */
+function words(segs: readonly { chord: string | null; text: string }[]) {
+  const out: { chord: string | null; text: string }[][] = [[]];
+  for (const g of segs) {
+    // "eins zwei" → "eins ", "zwei"; an empty text stays one piece (its chord must show)
+    const pieces = g.text.match(/[^ ]* +|[^ ]+/g) ?? [""];
+    pieces.forEach((text, i) => {
+      out[out.length - 1]!.push({ chord: i === 0 ? g.chord : "", text });
+      if (text.endsWith(" ")) out.push([]);
+    });
+  }
+  return out.filter((word) => word.length > 0);
 }
