@@ -1244,6 +1244,15 @@ async def test_context(
 Read = Callable[[list[str]], Awaitable[dict[str, str | None]]]
 
 
+# whoever repairs a red test sees only what it says (live 2026-12-29: "expected true to be false"
+# for a drawing that left its box, and the repair turned the size blindly)
+SAY_WHAT_WAS_SEEN = (
+    "A red assert must say what it saw: give each one a message with the measured values. For "
+    "something drawn (text art, a layout) put the drawing into the message too, every line of it "
+    'starting with "seen| ".'
+)
+
+
 def test_step_text(plan: Plan, total: int) -> str:
     """What the last step, the new test file, is told to do."""
     if plan.test_path.endswith(".go"):
@@ -1265,6 +1274,7 @@ def test_step_text(plan: Plan, total: int) -> str:
         if plan.test_path.startswith("web/")
         else "Import from topcoat_hub, plain pytest functions; test what the steps changed."
     )
+    how += " " + SAY_WHAT_WAS_SEEN
     return f"Step {total} of {total}: the NEW test file {plan.test_path}\n{plan.test_do}\n{how}"
 
 

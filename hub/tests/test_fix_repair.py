@@ -272,3 +272,10 @@ def test_the_repair_of_a_go_draft_hears_what_go_said() -> None:
     ]
     built = fix_repair.failure_text("red", "vet: internal/x/a.go:3:5: undefined: y\nerror: other")
     assert "undefined: y" in built
+
+
+def test_what_a_test_saw_reaches_the_repair_line_by_line() -> None:
+    """A drawing has equal lines, and none of them says "error"."""
+    output = "noise\nAssertionError: edge\nseen| [ ]\nseen| [#]\nseen| [ ]\nmore noise\n"
+    text = fix_repair.failure_text("the tests ended failed", output)
+    assert "seen| [ ]\nseen| [#]\nseen| [ ]" in text and "noise" not in text

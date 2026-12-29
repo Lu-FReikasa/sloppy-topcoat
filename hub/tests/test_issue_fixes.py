@@ -2059,3 +2059,17 @@ async def test_the_page_shows_the_place_in_line_and_takes_the_click_back(
             await service.withdraw(uuid.uuid4(), first.id)
     await settled(service)
     assert (await service.get(USER, second.id)).state == "draft"
+
+
+@pytest.mark.asyncio
+async def test_no_new_round_after_an_hour_without_a_green_draft(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    issue = await _issue(client)
+    service = _service(client, FakeTools(test_state="failed"))
+    monkeypatch.setattr(fx, "_now", lambda: datetime.now(UTC) + timedelta(minutes=61))
+    fix = await service.create(USER, issue.id, None, "x", GOOD["edits"], [])
+    await service.apply(ADMIN, fix.id)
+    await settled(service)
+    assert (await service.get(USER, fix.id)).state == "failed"
+    assert service.runs.started == []

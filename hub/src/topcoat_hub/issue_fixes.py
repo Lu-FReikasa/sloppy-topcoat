@@ -244,6 +244,9 @@ REPAIR_SAME_FAILURE_STOP = 3
 # the draft and its error; it ends sooner when the same failure comes REPAIR_SAME_FAILURE_STOP times
 # or the last two drafts show no headway (failure_print.no_headway)
 REPAIR_ROUNDS = 5
+# ... and no new round once the row of red drafts is older than this: the test machine is not to
+# run for hours without a result (the maintainer, 2026-12-29)
+REPAIR_MINUTES = 60
 REPAIR_PROGRAM = "issue_repair"
 HANDBOOK_PROGRAM = "issue_handbook"  # texts of the handbook (handbook_describe.py)
 # a draft that failed before it was whole (no plan, a step or the test that did not fit, no fix
@@ -2531,6 +2534,9 @@ class FixService:
             return
         if len(tried) > (REPAIR_ROUNDS if repair else AUTO_RETRIES):
             await self._blocked(fix, f"{len(tried)} drafts failed in a row")
+            return
+        if tried and _now() - min(f.created_at for f in tried) > timedelta(minutes=REPAIR_MINUTES):
+            await self._blocked(fix, f"no green draft after {REPAIR_MINUTES} minutes: {why[:400]}")
             return
         if repair:
             await self._start_repair(fix, why)

@@ -66,7 +66,7 @@ MAX_NAMES = 8
 _TELLING = re.compile(
     r"^(?:FAILED|ERROR)\s|^E\s|Error\b|Exception\b|^\S+\.(?:py|tsx?):\d+(?::\d+)?:|"
     r"\berror\b|^\s*(?:×|FAIL)\s|^>\s|assert|"  # noqa: RUF001 (vitest)
-    r"^gofmt(?:: |\|)|^\s*--- FAIL: |^panic: |^\s*(?:vet: )?[\w./-]+\.go:\d+(?::\d+)?: ",
+    r"^gofmt(?:: |\|)|seen\| |^\s*--- FAIL: |^panic: |^\s*(?:vet: )?[\w./-]+\.go:\d+(?::\d+)?: ",
 )
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 # records the code under test logged, not what broke
@@ -82,7 +82,8 @@ def failure_text(why: str, output: str) -> str:
         if not ln.strip() or not _TELLING.search(ln) or _LOG_RECORD.match(ln):
             continue
         # the diff of gofmt (run-tests.sh) needs its equal lines: two "}" are two lines of it
-        if ln not in telling or ln.startswith("gofmt|"):
+        # "seen|": what a test saw, a drawing or numbers; its equal lines belong to it
+        if ln not in telling or ln.startswith("gofmt|") or "seen| " in ln:
             telling.append(ln)
     body = "\n".join(telling) if telling else "\n".join(lines[-60:])
     text = f"{why}\n\n{body}".strip()
