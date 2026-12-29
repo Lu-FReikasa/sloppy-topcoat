@@ -932,6 +932,8 @@ registered repositories and offers only named, schema-checked operations (no she
   `repo.diff` (without `stat`) reports `sha256`, `bytes` and `branch` of the whole change.
   Masking keeps the lines of a file in place: line numbers of `repo.read`, `repo.search` and `repo.diff` are
   those of the file, and a private key is shown as one `«masked:private_key»` per line.
+  In a change that is too large to be read with the lines around it, the lines behind the limit are shown as
+  `«masked:too_large»`.
   All three show a line the same way. In program sources (`.py .go .rs .ts .tsx .js .jsx .mjs`) they keep the
   code behind a secret-looking name (`token: str`) and hide the string literals in its value.
 - **Large tasks (D109, D110).** The sub-tasks of a large task write one after another on its local
