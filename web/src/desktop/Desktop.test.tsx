@@ -785,6 +785,21 @@ describe("the overlay of the desktop client (?overlay=1)", () => {
     window.localStorage.clear();
   });
 
+  it("keeps no whole-screen places when free windows come back from one at a time", async () => {
+    setNarrow(false);
+    window.localStorage.clear();
+    window.localStorage.setItem("topcoat.windows.mode", "single");
+    window.history.replaceState(null, "", "/?overlay=1#/w");
+    show(desk(["settings", "archive"]));
+    await screen.findByRole("region", { name: "Archive" });
+    const settings = document.querySelector<HTMLElement>('[data-program="settings"]')!;
+    expect(settings.style.display).toBe("none");
+    act(() => setWindowMode("free"));
+    await waitFor(() => expect(parseFloat(settings.style.width)).toBeLessThan(100));
+    expect(window.localStorage.getItem("topcoat.overlay.boxes")).toBeNull();
+    window.localStorage.clear();
+  });
+
   it("takes the former tile switch over once", async () => {
     setNarrow(false);
     window.localStorage.clear();

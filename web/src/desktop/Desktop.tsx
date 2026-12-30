@@ -492,17 +492,22 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
     // kept once, so that a later change of theme moves no window
     if (chosenMode === null && ready && !solo && !preview) setWindowMode(formerWindowMode(prefs?.look, themeNow));
   }, [chosenMode, ready, solo, preview, prefs?.look, themeNow]);
+  const modeNow = useRef(mode);
+  useLayoutEffect(() => {
+    modeNow.current = mode;
+  }, [mode]);
   useEffect(
     () =>
       onWindowMode((next) => {
         // to free windows: one that has no place of its own takes the one it stands on now (read
-        // before the page draws the new arrangement)
-        if (overlay && next === "free") {
+        // before the page draws the new arrangement). One at a time gives no places: every window
+        // is the whole screen there, and so is a maximised one.
+        if (overlay && next === "free" && (modeNow.current === "tiles" || modeNow.current === "nest")) {
           const frac = (v: string) => parseFloat(v) / 100;
           const kept: Record<string, Box> = {};
           for (const el of document.querySelectorAll<HTMLElement>(".dt-program[data-program]")) {
             const k = el.dataset.program ?? "";
-            if (boxesNow.current[k] || el.style.scale) continue;
+            if (boxesNow.current[k] || el.style.scale || el.classList.contains("dt-maxi")) continue;
             const here = { x: frac(el.style.left), y: frac(el.style.top), w: frac(el.style.width), h: frac(el.style.height) };
             if ([here.x, here.y, here.w, here.h].every(Number.isFinite)) kept[k] = onScreens(here, screens);
           }
