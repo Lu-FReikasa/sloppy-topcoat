@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiClient } from "../api/client";
 import i18n from "../i18n";
 import { usePreviewTheme } from "./preview";
-import { LAYOUT_KINDS, type ThemeManifest } from "./theme";
+import { type ThemeManifest } from "./theme";
 import { ThemeWorkshop } from "./ThemeWorkshop";
 
 const START: ThemeManifest = {
@@ -94,14 +94,6 @@ describe("the theme workshop", () => {
     expect(api.workshopTurn).not.toHaveBeenCalled();
   });
 
-  it("offers every layout the desktop knows, nest too, and draws the one picked", async () => {
-    setup();
-    const layout = (await screen.findByLabelText("Anordnung")) as HTMLSelectElement;
-    expect([...layout.options].map((o) => o.value).sort()).toEqual([...LAYOUT_KINDS].sort());
-    fireEvent.change(layout, { target: { value: "nest" } });
-    await waitFor(() => expect(screen.getByTestId("shown").dataset.layout).toBe("nest"));
-  });
-
   it("saves as an iteration of the task, with the steps, on the version it began from", async () => {
     const api = setup();
     fireEvent.change(await screen.findByRole("textbox", { name: "Deine Nachricht" }), { target: { value: "dunkler" } });
@@ -165,16 +157,14 @@ describe("what the workshop files and takes back", () => {
     expect((field as HTMLTextAreaElement).value).toBe("runder");
   });
 
-  it("a name, a base, a layout and a taskbar are steps too", async () => {
+  it("a name, a base and a taskbar are steps too", async () => {
     const api = setup();
     fireEvent.change(await screen.findByLabelText("Name des Themes"), { target: { value: "Nacht" } });
     fireEvent.change(screen.getByLabelText("Basis"), { target: { value: "leitstand" } });
-    fireEvent.change(screen.getByLabelText("Anordnung"), { target: { value: "rows" } });
     fireEvent.change(screen.getByLabelText("Taskleiste"), { target: { value: "top" } });
     expect(await filed(api)).toEqual([
       "Regler: Name des Themes = Nacht",
       "Regler: Basis = Leitstand",
-      "Regler: Anordnung = Zeilen",
       "Regler: Taskleiste = oben",
     ]);
   });
@@ -206,7 +196,6 @@ describe("what the workshop files and takes back", () => {
     expect(close.selectedOptions[0]?.textContent).toBe("sofort");
     expect([...close.options].map((o) => o.textContent)).toEqual(["sofort", "blenden", "gleiten", "flackern", "zoomen"]);
     const texts = (label: string) => [...(screen.getByLabelText(label) as HTMLSelectElement).options].map((o) => o.textContent);
-    expect(texts("Anordnung")).toContain("Zeilen");
     expect(texts("Taskleiste")).toContain("unten");
     expect(texts("Basis")).toEqual(["keine", "Terminal", "Leitstand", "Schreibtisch"]);
   });

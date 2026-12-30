@@ -148,7 +148,8 @@ THEME_REFERENCE = (
     "it. Do not doubt the format, do not offer to verify anything.\n"
     '{"key": "dusk" (a-z 0-9 -, at most 40; a new key for a new theme), "name": "Dusk", '
     '"base": "terminal" (always, unless asked for a control room or a paper desk), '
-    '"layout": {"kind": "tile"|"columns"|"rows"|"focus"|"cascade"|"nest"}, '
+    '"layout": {"kind": "tile"} (always; "columns", "rows", "focus", "cascade" and "nest" are '
+    "still valid and ignored), "
     '"bar": {"position": "bottom"|"top"|"left"|"right"|"hidden", '
     '"items": a list of "start","programs","clock","status","me"}, '
     '"chrome": {"buttons": a list of "minimise","maximise","close", "titlebar": "top"|"hidden"}, '
@@ -161,14 +162,12 @@ THEME_REFERENCE = (
     "whose windows follow the colour variables, so use it for every dark or coloured theme; "
     "leitstand = control room with signal lamps; schreibtisch = ALWAYS light paper slips with "
     "tape, it ignores the colour variables inside the windows (never use it for a dark theme). "
-    "layout: tile = a grid of all open programs, columns = side "
-    "by side, rows = stacked, focus = one big and the rest small at the side, cascade = "
-    "overlapping windows, nest = splits inside splits with a view that zooms to one group "
-    "(Alt+Down/Alt+Up/Alt+0, Esc steps out; a program too small is drawn scaled down: "
-    ".dt-scaled, one outside the zoomed group: .dt-unframed). motion is only how a window "
-    "appears; for nest, ms is also the length of a zoom.\n"
-    'Only when asked for a different arrangement than windows: "version": 2 with "engine": '
-    '"desktop"|"single"|"dashboard" (single = one program at a time, dashboard = a grid of '
+    "How the windows are arranged (free, tiles, nested with zoom, one at a time) is the person's "
+    "own setting under Settings > Appearance, never part of a theme: say so when asked for it. "
+    "motion is only how a window appears; in the nested arrangement ms is also the length of a "
+    "zoom (.dt-scaled: a program drawn scaled down, .dt-unframed: one outside the zoomed group).\n"
+    'Only when asked for a grid of views: "version": 2 with "engine": '
+    '"dashboard" ("desktop" is the default, "single" is ignored; dashboard = a grid of '
     'views), "regions": {"areas": ["nav main"]} (CSS grid areas) and "views": {"*": {"main": '
     '["chat:page.home"]}} (registered views as plug-in:view); leave all four out otherwise.\n'
     "css is a string. Every declaration ends with ; and every rule is on its own line (write \\n "

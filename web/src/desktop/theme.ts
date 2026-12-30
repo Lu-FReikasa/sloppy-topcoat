@@ -53,6 +53,9 @@ export interface ThemeManifest {
   name: string;
   /** A built-in theme whose style sheet this one starts from (`dt-look-<base>`). */
   base?: "terminal" | "leitstand" | "schreibtisch";
+  /** Themes of one family are one card in the gallery, each a variant of it. */
+  family?: string;
+  variant?: string;
   layout: { kind: LayoutKind };
   bar: { position: BarPosition; items: BarItem[] };
   chrome: { buttons: ChromeButton[]; titlebar: "top" | "hidden" };
@@ -159,6 +162,7 @@ export const BUILTIN_THEMES: readonly ThemeManifest[] = [
   {
     key: "terminal",
     name: "Terminal",
+    family: "Terminal",
     base: "terminal",
     layout: { kind: "tile" },
     bar: { position: "bottom", items: STANDARD_BAR },
@@ -189,53 +193,14 @@ export const BUILTIN_THEMES: readonly ThemeManifest[] = [
   },
   {
     key: "terminal-nest",
-    name: "Terminal Nest",
+    name: "Terminal, fine lines",
+    family: "Terminal",
     base: "terminal",
     layout: { kind: "nest" },
     bar: { position: "top", items: ["start", "programs", "clock", "status", "me"] },
     chrome: { buttons: ["minimise", "close"], titlebar: "top" },
     motion: { style: "zoom", ms: 140, close: "fade" },
     css: TERMINAL_NEST_CSS,
-  },
-  {
-    // the dashboard engine (D113, #41): the inbox, a chat, the running work and the machines at
-    // one glance; a region shows only what the person may open (no machines for someone who is not
-    // an admin: a new research there instead), and the ↗ of a pane opens its program over the grid
-    key: "dashboard",
-    name: "Dashboard",
-    base: "terminal",
-    version: 2,
-    engine: "dashboard",
-    regions: {
-      areas: ["inbox chat", "work machines"],
-      columns: "minmax(18rem, 2fr) 3fr",
-      rows: "repeat(2, minmax(0, 1fr))",
-    },
-    views: {
-      "*": {
-        inbox: ["chat:page.home"],
-        chat: ["chat:page.chat"],
-        work: ["project:page.project"],
-        machines: ["admin:page.overview", "project:page.research"],
-      },
-    },
-    layout: { kind: "tile" },
-    bar: { position: "bottom", items: ["start", "programs", "clock", "status", "me"] },
-    chrome: STANDARD_CHROME,
-    motion: { style: "fade", ms: 120 },
-  },
-  {
-    // the `single` engine (#40): one program at a time, the programs in a sidebar, like a classic
-    // web app; the title bar keeps only the program's name and its settings
-    key: "terminal-single",
-    name: "Terminal Single",
-    version: 2,
-    engine: "single",
-    base: "terminal",
-    layout: { kind: "tile" },
-    bar: { position: "left", items: ["start", "programs", "status", "me"] },
-    chrome: { buttons: [], titlebar: "top" },
-    motion: { style: "fade", ms: 100 },
   },
   {
     // an old text terminal, drawn with ASCII characters only (asciiTheme.ts); its opening and
@@ -251,7 +216,11 @@ export const BUILTIN_THEMES: readonly ThemeManifest[] = [
   },
 ];
 
-const DEFAULT_THEME_KEY = "terminal";
+/** What a person who never chose a look gets (the hub's DEFAULT_LOOK). */
+const DEFAULT_THEME_KEY = "ascii";
+/** Former built-in themes that only arranged the terminal differently (D152): who still has one
+ *  chosen gets the terminal; the arrangement was taken over by itself (windowMode.ts). */
+export const RETIRED_LOOKS: ReadonlyMap<string, string> = new Map([["terminal-single", "terminal"], ["dashboard", "terminal"]]);
 const BUILTIN_BY_KEY = new Map(BUILTIN_THEMES.map((t) => [t.key, t]));
 const FALLBACK = BUILTIN_BY_KEY.get(DEFAULT_THEME_KEY)!;
 
@@ -272,7 +241,7 @@ export function isBuiltin(key: string): boolean {
 
 /** The theme to draw with: a custom one of this key, else a built-in one, else the terminal. */
 export function resolveTheme(key: string | null | undefined, custom: readonly ThemeManifest[] = []): ThemeManifest {
-  return custom.find((t) => t.key === key) ?? BUILTIN_BY_KEY.get(key ?? "") ?? FALLBACK;
+  return custom.find((t) => t.key === key) ?? BUILTIN_BY_KEY.get(RETIRED_LOOKS.get(key ?? "") ?? key ?? "") ?? FALLBACK;
 }
 
 /** The themes a person can choose from: the built-in ones, then the custom ones. */
@@ -350,6 +319,11 @@ export function themeProblems(value: unknown): string[] {
   if (typeof m.name !== "string" || m.name.trim() === "" || m.name.length > 60) out.push("name: 1 to 60 characters");
   if (m.base !== undefined && !BASES.includes(m.base as NonNullable<ThemeManifest["base"]>))
     out.push(`base: one of ${BASES.join(", ")}`);
+  for (const [field, max] of [["family", 60], ["variant", 40]] as const) {
+    const v = m[field];
+    if (v !== undefined && (typeof v !== "string" || v.trim() === "" || v.length > max))
+      out.push(`${field}: 1 to ${max} characters`);
+  }
   const layout = m.layout as { kind?: unknown } | undefined;
   if (!layout || !LAYOUT_KINDS.includes(layout.kind as LayoutKind))
     out.push(`layout.kind: one of ${LAYOUT_KINDS.join(", ")}`);
@@ -785,7 +759,7 @@ export const DT_CLASSES: readonly string[] = [
   "dt-clock", "dt-clock-zone", "dt-me", "dt-me-menu",
   "dt-palette", "dt-palette-backdrop", "dt-palette-list", "dt-pal-current",
   "dt-engine-dashboard", "dt-dashboard", "dt-dashboard-stacked", "dt-pane", "dt-pane-program", "dt-pane-open",
-  "dt-single", "dt-single-sidebar", "dt-single-tabs", "dt-single-palette", "dt-single-nav", "dt-single-find",
+  "dt-arrange", "dt-single", "dt-single-sidebar", "dt-single-tabs", "dt-single-palette", "dt-single-nav", "dt-single-find",
 ];
 
 /** What is probably wrong in a style sheet that is still valid: rules for classes the desktop does

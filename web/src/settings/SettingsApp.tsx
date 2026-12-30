@@ -9,6 +9,7 @@ import { clientConfig } from "../desktop/client";
 import { ProgramSettings } from "../desktop/ProgramSettings";
 import { programTitle } from "../desktop/programs";
 import { ThemeGallery } from "../desktop/ThemeGallery";
+import { WindowModeChoice } from "./WindowModeChoice";
 import { InstructionsPage } from "../instructions/InstructionsPage";
 import type { Workspace } from "../layout/types";
 import { MemoryPage } from "../memory/MemoryPage";
@@ -277,6 +278,7 @@ function Appearance({ api }: { api: ApiClient }) {
   if (!look) return null;
   return (
     <section className="card form">
+      <WindowModeChoice look={look} />
       <div data-setting="look">
         <span>{t("desktop.look")}</span>
         <ThemeGallery

@@ -4,7 +4,7 @@
 //
 //   npm run build && npm run readme-shots      (needs `playwright` or `playwright-core` and a Chromium)
 //
-// ONLY=chat,cases draws only these, OUT=<dir> writes elsewhere, LOOK=leitstand another theme.
+// ONLY=chat,cases draws only these, OUT=<dir> writes elsewhere, LOOK=leitstand another theme (default: ascii).
 // CHANNEL=msedge uses the installed Edge (Windows), CHROMIUM=<path> a browser binary. Not part of CI.
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -31,7 +31,7 @@ const { chromium } = loadPlaywright();
 
 const at = (path) => fileURLToPath(new URL(path, import.meta.url));
 const OUT = process.env.OUT ?? at("../../docs/images");
-const LOOK = process.env.LOOK ?? "terminal";
+const LOOK = process.env.LOOK ?? "ascii";
 const ONLY = (process.env.ONLY ?? "").split(",").filter(Boolean);
 mkdirSync(OUT, { recursive: true });
 

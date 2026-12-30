@@ -9,6 +9,7 @@ import {
   BASES,
   BAR_POSITIONS,
   BUILTIN_THEMES,
+  RETIRED_LOOKS,
   CHROME_BUTTONS,
   DT_CLASSES,
   ENGINES,
@@ -89,7 +90,10 @@ describe("the built-in themes", () => {
   it("are the keys the hub keeps from custom themes (BUILTIN in ui/themes.py)", () => {
     const py = readFileSync(resolve(process.cwd(), "../hub/src/topcoat_hub/ui/themes.py"), "utf8");
     const keys = /^BUILTIN = \(([^)]*)\)/m.exec(py)?.[1] ?? "";
-    expect([...keys.matchAll(/"([^"]+)"/g)].map((m) => m[1])).toEqual(BUILTIN_THEMES.map((t) => t.key));
+    expect([...keys.matchAll(/"([^"]+)"/g)].map((m) => m[1])).toEqual(
+      expect.arrayContaining([...BUILTIN_THEMES.map((t) => t.key), ...RETIRED_LOOKS.keys()]),
+    );
+    expect([...keys.matchAll(/"([^"]+)"/g)]).toHaveLength(BUILTIN_THEMES.length + RETIRED_LOOKS.size);
   });
 });
 

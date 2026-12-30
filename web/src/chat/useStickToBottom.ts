@@ -41,6 +41,32 @@ export function useStickToBottom<T extends HTMLElement>(deps: DependencyList) {
     toEnd();
   }, [toEnd]);
 
+  // A list in a hidden window (one at a time, D152) has no height, so scrolling it does nothing:
+  // what arrived meanwhile is caught up when it is shown again.
+  const watched = useRef<{ el: T; watch: ResizeObserver } | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (el === (watched.current?.el ?? null) || typeof ResizeObserver === "undefined") return;
+    watched.current?.watch.disconnect();
+    watched.current = null;
+    if (!el) return;
+    let shown = el.clientHeight > 0;
+    const watch = new ResizeObserver(() => {
+      const now = el.clientHeight > 0;
+      if (now && !shown && stuck.current) toEnd();
+      shown = now;
+    });
+    watch.observe(el);
+    watched.current = { el, watch };
+  });
+  useEffect(
+    () => () => {
+      watched.current?.watch.disconnect();
+      watched.current = null;
+    },
+    [],
+  );
+
   useEffect(() => {
     if (stuck.current) toEnd();
     else setUnseen(true);

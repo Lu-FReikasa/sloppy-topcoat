@@ -48,12 +48,12 @@ export function settingProps(e: SettingEntry): Record<string, string> {
 export const SETTINGS: readonly SettingEntry[] = [
   { id: "language", section: "general", words: "sprache language deutsch english englisch" },
   { id: "look", section: "appearance", words: "optik theme aussehen look design farben colours colors" },
+  { id: "window-mode", section: "appearance", words: "fenster anordnen anordnung kacheln frei verschachtelt nest einzeln tiling tile free single window windows arrange" },
   { id: "colours", section: "appearance", words: "farbton hue farbe farben colour colours color colors akzent accent kontrast contrast lesbar readable hintergrund background text" },
   { id: "shell", section: "general", words: "oberfläche navigation fenster desktop windows browser ansicht layout" },
   { id: "chatlist", section: "general", words: "chatliste liste unterhaltungen chat list kompakt karten compact cards" },
   { id: "client-keys", section: "client", words: "taste tasten hotkey tastenkürzel key shortcut altgr clipper overlay" },
   { id: "client-look", section: "client", words: "blur unschärfe abgedunkelt bildschirm bildschirme screen screens backdrop" },
-  { id: "client-tile", section: "client", words: "kacheln tiling snapping fenster window windows" },
   { id: "assistant-name", section: "assistant", words: "name nennen heißen heißt rufen umbenennen call called rename clipper butler" },
   { id: "assistant-voice", section: "assistant", words: "stimme stimmen voice voices vorlesen sprechen sprachchat piper thorsten klang speak" },
   { id: "assistant-address", section: "assistant", words: "anrede du sie address formal informal" },

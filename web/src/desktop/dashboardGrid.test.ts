@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { moduleInfo, workspace } from "../test/layoutFixtures";
 import { boardGrid, boardRegions, parseView } from "./dashboardGrid";
-import { resolveTheme, themeProblems, type ThemeManifest } from "./theme";
+import { themeProblems, type ThemeManifest } from "./theme";
 
 const BOARD: ThemeManifest = {
   key: "board",
@@ -75,11 +75,30 @@ describe("the dashboard's grid", () => {
   });
 });
 
-describe("the built-in Dashboard theme", () => {
-  const theme = resolveTheme("dashboard");
+describe("a dashboard theme", () => {
+  // a board like the former built-in one, as a custom theme may still be
+  const theme: ThemeManifest = {
+    key: "board",
+    name: "Board",
+    version: 2,
+    engine: "dashboard",
+    regions: { areas: ["inbox chat", "work machines"], columns: "minmax(18rem, 2fr) 3fr", rows: "repeat(2, minmax(0, 1fr))" },
+    views: {
+      "*": {
+        inbox: ["chat:page.home"],
+        chat: ["chat:page.chat"],
+        work: ["project:page.project"],
+        machines: ["admin:page.overview", "project:page.research"],
+      },
+    },
+    layout: { kind: "tile" },
+    bar: { position: "bottom", items: ["start", "programs", "clock", "status", "me"] },
+    chrome: { buttons: ["minimise", "maximise", "close"], titlebar: "top" },
+    motion: { style: "fade", ms: 120 },
+  };
 
-  it("is a valid version 2 theme of the dashboard engine", () => {
-    expect(theme.key).toBe("dashboard");
+  it("is a valid version 2 theme", () => {
+    expect(theme.key).toBe("board");
     expect(theme.engine).toBe("dashboard");
     expect(themeProblems(theme)).toEqual([]);
     expect(boardGrid(theme)).not.toBeNull();

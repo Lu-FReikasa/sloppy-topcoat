@@ -33,11 +33,14 @@ describe("the gallery of themes (#42)", () => {
     const onPick = vi.fn();
     const api = { themeAsset: vi.fn(async () => "blob:x") };
     render(<ThemeGallery api={api} themes={BUILTIN_THEMES} current="leitstand" onPick={onPick} />);
-    const buttons = screen.getAllByRole("button");
-    // one card per built-in theme, only the one in use pressed
-    const inUse = BUILTIN_THEMES.map((th) => String(th.key === "leitstand"));
-    expect(buttons.map((b) => b.getAttribute("aria-pressed"))).toEqual(inUse);
-    fireEvent.click(buttons[BUILTIN_THEMES.findIndex((th) => th.key === "schreibtisch")]!);
+    // one card per family: the two terminals share one, their variants below it
+    expect(screen.getAllByRole("listitem")).toHaveLength(4);
+    const pressed = screen.getAllByRole("button").filter((b) => b.getAttribute("aria-pressed") === "true");
+    expect(pressed.map((b) => b.textContent)).toEqual([expect.stringContaining("Leitstand")]);
+    const family = screen.getByRole("group", { name: /Terminal/ });
+    fireEvent.click(within(family).getByRole("button", { name: /feine|Fine/i }));
+    expect(onPick).toHaveBeenCalledWith("terminal-nest");
+    fireEvent.click(screen.getByRole("button", { name: /Schreibtisch/ }));
     expect(onPick).toHaveBeenCalledWith("schreibtisch");
   });
 
@@ -57,12 +60,12 @@ describe("the gallery of themes (#42)", () => {
 });
 
 describe("the sketch follows the theme's engine", () => {
-  it("draws one program over the stage for the single engine", () => {
-    expect(sketchRects({ ...WALL, engine: "single" })).toEqual({ rects: [{ x: 0, y: 0, w: 1, h: 1 }], front: 0 });
+  it("draws one program over the stage when the person has one at a time", () => {
+    expect(sketchRects(WALL, "single")).toEqual({ rects: [{ x: 0, y: 0, w: 1, h: 1 }], front: 0 });
   });
 
   it("draws the dashboard's regions where its grid puts them, and stacks them when the grid is refused", () => {
-    const board = BUILTIN_THEMES.find((th) => th.key === "dashboard")!;
+    const board: ThemeManifest = { ...WALL, engine: "dashboard", version: 2, regions: { areas: ["inbox chat", "work machines"] } };
     const { rects, front } = sketchRects({ ...board, regions: { areas: ["inbox chat chat", "work work machines"] } });
     expect(front).toBeNull();
     expect(rects).toEqual([

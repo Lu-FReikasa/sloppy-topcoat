@@ -11,7 +11,6 @@ import {
   BASES,
   BUILTIN_THEMES,
   CHROME_BUTTONS,
-  LAYOUT_KINDS,
   MOTION_STYLES,
   isBuiltin,
   themeProblems,
@@ -237,20 +236,17 @@ export function ThemesPage({ api }: { api: ApiClient }) {
               ))}
             </select>
           </label>
-          <label>
-            <span>{t("themes.layout")}</span>
-            <select
-              value={draft.layout.kind}
-              onChange={(e) => change({ layout: { kind: e.target.value as ThemeManifest["layout"]["kind"] } })}
-              aria-label={t("themes.layout")}
-            >
-              {LAYOUT_KINDS.map((k) => (
-                <option key={k} value={k}>
-                  {t(`themes.layouts.${k}`)}
-                </option>
-              ))}
-            </select>
-          </label>
+          {(["family", "variant"] as const).map((f) => (
+            <label key={f}>
+              <span>{t(`themes.${f}`)}</span>
+              <input
+                value={draft[f] ?? ""}
+                maxLength={f === "family" ? 60 : 40}
+                onChange={(e) => change({ [f]: e.target.value || undefined })}
+                aria-label={t(`themes.${f}`)}
+              />
+            </label>
+          ))}
           <label>
             <span>{t("themes.barPosition")}</span>
             <select

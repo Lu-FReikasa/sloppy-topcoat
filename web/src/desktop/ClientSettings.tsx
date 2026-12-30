@@ -2,7 +2,6 @@ import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent } from "r
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { ClientUpdate } from "./ClientUpdate";
-import { setTileNew, tileNew } from "./dwindle";
 import { accelerator, clientCommand, clientConfig, keyLabel, onClientResult, type ClientConfig, type ClientResult } from "./client";
 
 /** Which key is recorded: the overlay's on the screen of the mouse, on every screen, Clipper's. */
@@ -16,7 +15,6 @@ export function ClientSettings({ api }: { api?: ApiClient }) {
   // which key is being recorded: the overlay's or Clipper's
   const [recording, setRecording] = useState<Slot | null>(null);
   const [answer, setAnswer] = useState<ClientResult | null>(null);
-  const [tileOn, setTileOn] = useState(tileNew);
 
   useEffect(
     () =>
@@ -89,18 +87,6 @@ export function ClientSettings({ api }: { api?: ApiClient }) {
           {answer.error}
         </p>
       )}
-      <label data-setting="client-tile">
-        <input
-          type="checkbox"
-          checked={tileOn}
-          onChange={(e) => {
-            setTileNew(e.target.checked);
-            setTileOn(e.target.checked);
-          }}
-        />
-        {t("client.settings.tileNew")}
-      </label>
-      <p className="muted small">{t("client.settings.tileHint")}</p>
       <p className="muted small">{t("client.settings.meter")}</p>
     </section>
   );

@@ -1225,6 +1225,7 @@ html.tc-dragging .dt-program {
 .dt-root.dt-overlay .dt-single {
   position: absolute;
 }
+.dt-arrange { display: contents; }
 .dt-single > .dt-stage {
   grid-area: main;
 }

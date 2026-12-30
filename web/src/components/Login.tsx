@@ -47,7 +47,7 @@ export function Login({ onLogin, invalid = false, oidc = false, signInError = nu
 
   return (
     <ShellPage>
-      <form className="shell-card login" onSubmit={submit}>
+      <form className="shell-card card login" onSubmit={submit}>
         <h1>{t("login.heading")}</h1>
         {invalid && (
           <p className="error" role="alert">

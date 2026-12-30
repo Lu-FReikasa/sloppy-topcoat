@@ -1,7 +1,7 @@
 // The single engine (D113, #40): one program at a time, full size, with a navigation that comes
 // from where the theme puts its bar; it works in the overlay of the desktop client and in solo
 // windows too.
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../api/client";
 import type { ModuleCtx } from "../layout/modules/render";
@@ -10,6 +10,7 @@ import { bootstrap, setNarrow, workspace } from "../test/layoutFixtures";
 import { jsonResponse, mockFetch } from "../test/mockFetch";
 import { Desktop } from "./Desktop";
 import type { BarPosition, ThemeManifest } from "./theme";
+import { setWindowMode } from "./windowMode";
 
 /** A Theme v2 document (D113). */
 const V2 = 2 as const;
@@ -153,11 +154,11 @@ describe("the single engine", () => {
     expect(await screen.findByRole("dialog")).toBeTruthy();
   });
 
-  it("comes as the built-in Terminal Single", async () => {
+  it("is what a former Terminal Single chooser gets: the terminal, one at a time", async () => {
     const h = show(desk(["archive"], null, "terminal-single"));
     await screen.findByRole("region", { name: "Archive" });
     expect(h.root().classList.contains("dt-engine-single")).toBe(true);
-    expect(h.root().classList.contains("dt-theme-terminal-single")).toBe(true);
+    expect(h.root().classList.contains("dt-theme-terminal")).toBe(true);
     expect(screen.getByRole("navigation", { name: "Anwendungen" })).toBeTruthy();
   });
 
@@ -203,19 +204,12 @@ describe("the single engine", () => {
     // the windows end where the taskbar begins
     await waitFor(() => expect(stage().style.bottom).toBe(`${BAR_H}px`));
 
-    const pick = async (name: string) => {
-      fireEvent.keyDown(window, { key: "k", ctrlKey: true });
-      fireEvent.change(await screen.findByRole("combobox"), { target: { value: "Optik" } });
-      // an option reads "<name> Optik"
-      const look = (await screen.findAllByRole("option")).find((o) => o.textContent?.trim() === `${name} Optik`);
-      fireEvent.click(look!);
-    };
-    // the single engine: its program fills the stage beside the sidebar, no room is kept below it
-    await pick("One");
+    // the single arrangement: its program fills the stage beside the sidebar, no room is kept below it
+    act(() => setWindowMode("single"));
     await waitFor(() => expect(document.querySelector(".dt-single")).not.toBeNull());
     expect(stage().style.bottom).toBe("");
     // back to windows: the taskbar is measured again
-    await pick("Fenster");
+    act(() => setWindowMode("free"));
     await waitFor(() => expect(document.querySelector(".dt-single")).toBeNull());
     await waitFor(() => expect(stage().style.bottom).toBe(`${BAR_H}px`));
   });

@@ -128,9 +128,10 @@ describe("the trusted shell's pages", () => {
     expect(screen.getByRole("alert").textContent).toContain("Details: database is gone");
   });
 
-  it("draws the sign-in page in the shell's own dark style", () => {
+  it("draws the sign-in page in the default look, ASCII", () => {
     const { container } = render(<Login onLogin={() => undefined} />);
-    expect(container.querySelector("main.shell-page form.shell-card")).not.toBeNull();
+    expect(container.querySelector(".dt-theme-ascii main.shell-page form.shell-card")).not.toBeNull();
+    expect(container.querySelector("style")?.textContent).toContain("@keyframes ascii-rain");
     expect(screen.getByRole("button", { name: "Anmelden" }).className).toContain("primary");
   });
 });

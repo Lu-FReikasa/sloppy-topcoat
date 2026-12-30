@@ -9,7 +9,7 @@ import { UnauthorizedError, type ApiClient } from "../api/client";
 import { askConfirm } from "../components/askConfirm";
 import { describeError, toActionError } from "../errors";
 import { previewTheme } from "./preview";
-import { BAR_POSITIONS, BASES, LAYOUT_KINDS, MOTION_STYLES, themeProblems, type ThemeManifest } from "./theme";
+import { BAR_POSITIONS, BASES, MOTION_STYLES, themeProblems, type ThemeManifest } from "./theme";
 import { COLOUR_VARS, asHex, playOn, readVars, setVar } from "./workshop";
 
 interface Line {
@@ -515,25 +515,6 @@ export function ThemeWorkshop({
                 {BASES.map((b) => (
                   <option key={b} value={b}>
                     {t(`desktop.looks.${b}`)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="small">
-              {t("themeWorkshop.layout")}{" "}
-              <select
-                value={theme.layout.kind}
-                onChange={(e) =>
-                  set(
-                    { ...theme, layout: { kind: e.target.value as ThemeManifest["layout"]["kind"] } },
-                    t("themeWorkshop.layout"),
-                    t(`themes.layouts.${e.target.value}`),
-                  )
-                }
-              >
-                {LAYOUT_KINDS.map((k) => (
-                  <option key={k} value={k}>
-                    {t(`themes.layouts.${k}`)}
                   </option>
                 ))}
               </select>

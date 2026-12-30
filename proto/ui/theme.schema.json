@@ -19,6 +19,8 @@
     "version": { "description": "2 for a Theme v2 document; left out: version 1.", "const": 2 },
     "name": { "type": "string", "minLength": 1, "maxLength": 60 },
     "base": { "enum": ["terminal", "leitstand", "schreibtisch"] },
+    "family": { "description": "Themes of one family are one card in the gallery.", "type": "string", "minLength": 1, "maxLength": 60 },
+    "variant": { "description": "The name of this theme within its family.", "type": "string", "minLength": 1, "maxLength": 40 },
     "layout": {
       "type": "object",
       "additionalProperties": false,

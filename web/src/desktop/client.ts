@@ -97,7 +97,10 @@ function escFirstInUse(el: Element): boolean {
 /** The element that takes this Esc before the overlay does, or null. */
 function closesFirst(): Element | null {
   return (
-    document.querySelector(CLOSES_FIRST) ??
+    // not in a window kept hidden behind the one shown (one at a time, D152): nobody sees it close
+    Array.from(document.querySelectorAll(CLOSES_FIRST)).find(
+      (el) => el.closest<HTMLElement>(".dt-program")?.style.display !== "none",
+    ) ??
     Array.from(document.querySelectorAll("[data-esc-first]")).find(escFirstInUse) ??
     null
   );

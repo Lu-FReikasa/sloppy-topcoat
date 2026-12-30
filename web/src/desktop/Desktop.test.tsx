@@ -11,7 +11,7 @@ import { sseResponse } from "../test/sse";
 import { library, persona } from "../instructions/fixtures";
 import { hubEvents } from "../data/hubEvents";
 import { CLIPPER_MANIFEST, offersClipper } from "../test/figureFixtures";
-import { setTileNew } from "./dwindle";
+import { setWindowMode } from "./windowMode";
 import { matches } from "./CommandPalette";
 import { Desktop } from "./Desktop";
 import { viewFor, type ProgramView } from "./state";
@@ -361,14 +361,14 @@ describe("Desktop", () => {
     expect(screen.getByRole("region", { name: "Settings" }).querySelector(".dt-code")?.textContent).toBe("SET");
   });
 
-  it("offers all five looks and lays the programs on the desk as slips of paper", async () => {
+  it("offers the built-in looks and lays the programs on the desk as slips of paper", async () => {
     const h = show(desk(["settings"]));
     await screen.findByRole("region", { name: "Settings" });
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
     fireEvent.change(await screen.findByRole("combobox"), { target: { value: "Optik" } });
     // the themes (hint "Optik"); the option of Settings by that name is found too
     const looks = (await screen.findAllByRole("option")).filter((o) => /\sOptik$/.test(o.textContent ?? ""));
-    expect(looks.map((o) => o.textContent?.replace(/\s*Optik$/, ""))).toEqual(["Terminal", "Leitstand", "Schreibtisch", "Terminal Nest", "Dashboard", "Terminal Single", "ASCII"]);
+    expect(looks.map((o) => o.textContent?.replace(/\s*Optik$/, ""))).toEqual(["Terminal", "Leitstand", "Schreibtisch", "Terminal, fine lines", "ASCII"]);
     fireEvent.click(looks[2]!);
     await waitFor(() => expect(h.prefs().look).toBe("schreibtisch"));
     expect(document.querySelector(".dt-root")?.classList.contains("dt-look-schreibtisch")).toBe(true);
@@ -451,10 +451,10 @@ describe("Desktop", () => {
       await waitFor(() => expect(h.prefs().look).toBe("schreibtisch"));
     });
 
-    it("draws with the terminal when the chosen theme is gone, and refuses an unsafe style sheet", async () => {
+    it("draws with ASCII when the chosen theme is gone, and refuses an unsafe style sheet", async () => {
       show(withWall("missing"));
       await screen.findByRole("region", { name: "Settings" });
-      expect(document.querySelector(".dt-root")?.classList.contains("dt-theme-terminal")).toBe(true);
+      expect(document.querySelector(".dt-root")?.classList.contains("dt-theme-ascii")).toBe(true);
       cleanup();
       show(withWall("wall", { css: "@import url(https://evil.example/x.css);" }));
       await screen.findByRole("region", { name: "Settings" });
@@ -759,28 +759,56 @@ describe("the overlay of the desktop client (?overlay=1)", () => {
     expect(document.querySelector(".dt-snap-preview")).toBeNull();
   });
 
-  it("tiles every window by the switch in the settings, and lets them float where their tiles were", async () => {
+  it("arranges the windows as the person chooses, and each arrangement keeps its places", async () => {
     setNarrow(false);
     window.localStorage.clear();
+    window.localStorage.setItem("topcoat.overlay.boxes", JSON.stringify({ archive: { x: 0.6, y: 0.4, w: 0.2, h: 0.3 } }));
     window.history.replaceState(null, "", "/?overlay=1#/w");
     show(desk(["settings", "archive"]));
     const settings = await screen.findByRole("region", { name: "Settings" });
     const archive = screen.getByRole("region", { name: "Archive" });
-    // no switch per window any more
-    expect(within(settings).queryByRole("button", { name: /kacheln/ })).toBeNull();
     expect(settings.hasAttribute("data-tile-screen")).toBe(false);
-    act(() => setTileNew(true));
+    act(() => setWindowMode("tiles"));
     await waitFor(() => expect(settings.getAttribute("data-tile-screen")).toBe("0"));
     expect(archive.getAttribute("data-tile-screen")).toBe("0");
-    expect(parseFloat(settings.style.width)).toBeLessThan(51);
     // only the divider can be dragged on a tiled window
     expect(settings.querySelectorAll(".dt-grip")).toHaveLength(1);
-    act(() => setTileNew(false));
+    act(() => setWindowMode("single"));
+    // the same elements: nothing was mounted again, the one behind is only hidden
+    expect(settings.isConnected && archive.isConnected).toBe(true);
+    expect([settings, archive].filter((w) => w.style.display === "none")).toHaveLength(1);
+    act(() => setWindowMode("free"));
     await waitFor(() => expect(settings.hasAttribute("data-tile-screen")).toBe(false));
-    expect(archive.hasAttribute("data-tile-screen")).toBe(false);
-    // each keeps the place of its tile
-    expect(parseFloat(settings.style.width)).toBeLessThan(51);
-    expect(JSON.parse(window.localStorage.getItem("topcoat.overlay.tiles") ?? "{}")).toEqual({});
+    // the window with a place of its own is back there
+    expect(archive.style.left).toBe("60%");
+    expect(archive.style.width).toBe("20%");
+    window.localStorage.clear();
+  });
+
+  it("keeps no whole-screen places when free windows come back from one at a time", async () => {
+    setNarrow(false);
+    window.localStorage.clear();
+    window.localStorage.setItem("topcoat.windows.mode", "single");
+    window.history.replaceState(null, "", "/?overlay=1#/w");
+    show(desk(["settings", "archive"]));
+    await screen.findByRole("region", { name: "Archive" });
+    const settings = document.querySelector<HTMLElement>('[data-program="settings"]')!;
+    expect(settings.style.display).toBe("none");
+    act(() => setWindowMode("free"));
+    await waitFor(() => expect(parseFloat(settings.style.width)).toBeLessThan(100));
+    expect(window.localStorage.getItem("topcoat.overlay.boxes")).toBeNull();
+    window.localStorage.clear();
+  });
+
+  it("takes the former tile switch over once", async () => {
+    setNarrow(false);
+    window.localStorage.clear();
+    window.localStorage.setItem("topcoat.overlay.tileNew", "1");
+    window.history.replaceState(null, "", "/?overlay=1#/w");
+    show(desk(["settings"]));
+    const settings = await screen.findByRole("region", { name: "Settings" });
+    await waitFor(() => expect(settings.getAttribute("data-tile-screen")).toBe("0"));
+    expect(window.localStorage.getItem("topcoat.windows.mode")).toBe("tiles");
     window.localStorage.clear();
   });
 

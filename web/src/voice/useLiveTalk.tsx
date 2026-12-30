@@ -4,6 +4,7 @@ import type { ApiClient } from "../api/client";
 import { WebMicrophone, WebPlayer } from "./audio";
 import { WsVoiceLink } from "./link";
 import { LiveTalk, type LiveSnapshot, type LiveTarget } from "./live";
+import { ShownContext } from "./shown";
 import { VoiceDepsContext } from "./usePushToTalk";
 import type { VoiceDeps } from "./controller";
 
@@ -79,6 +80,14 @@ export function useLiveTalk(
     talk?.retarget(targetRef.current);
   });
 
+  // no microphone stays open out of sight: a hidden window hangs up, as a closed one does
+  const shown = useContext(ShownContext);
+  const shownRef = useRef(shown);
+  useLayoutEffect(() => {
+    shownRef.current = shown;
+    if (!shown) talk?.stop();
+  }, [shown, talk]);
+
   const snapshot = useSyncExternalStore(talk?.subscribe ?? noSubscribe, () => talk?.state ?? OFF);
   // the talk of this moment: the answers below come later than the click they belong to
   const talkRef = useRef<LiveTalk | null>(null);
@@ -110,7 +119,7 @@ export function useLiveTalk(
       targetRef.current = next;
       talkRef.current?.retarget(next);
     }
-    talkRef.current?.start();
+    if (shownRef.current) talkRef.current?.start();
   };
   return {
     ...snapshot,

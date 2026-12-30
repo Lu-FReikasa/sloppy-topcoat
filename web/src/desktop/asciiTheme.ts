@@ -302,6 +302,16 @@ ${scanner}
 ${film("ascii-logo", logo, 0.86)}
 ${film("ascii-torus", torus)}`;
 
+/** The pages before sign-in (components/ShellPage.tsx): the logo in place of the name, the torus
+ *  above it where the window is tall enough. Plain rules beside the theme's sheet, whose keyframes
+ *  they use; not part of the theme, so a copy of it does not grow. */
+export const ASCII_SHELL_CSS = `.shell-root .shell-mark { display: flex; flex-direction: column; align-items: center; font-size: 0; }
+.shell-root .shell-mark::before, .shell-root .shell-mark::after { white-space: pre; font-size: 13px; line-height: 1.1; text-align: left; }
+.shell-root .shell-mark::after { content: ${logo[LOGO_FRAMES - 1]}; color: var(--accent); animation: ascii-logo 9s step-end infinite; }
+@media (min-height: 760px) { .shell-root .shell-mark::before { content: ${torus[4]}; width: ${TORUS.cols}ch; height: ${TORUS.rows * 1.1}em; color: var(--text); animation: ascii-torus 4.2s step-end infinite; } }
+.shell-root .shell-card { animation: ascii-print 0.4s steps(18); }
+@media (prefers-reduced-motion: reduce) { .shell-root *, .shell-root *::before, .shell-root *::after { animation: none !important; } }`;
+
 const CLIPPER = '.clipper[data-figure="clipper"]';
 const DINO = '.clipper[data-figure="dino"]';
 const DRAWN = '.clipper:is([data-figure="clipper"], [data-figure="dino"])';

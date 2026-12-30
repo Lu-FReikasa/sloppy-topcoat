@@ -39,11 +39,11 @@ describe("ThemesPage", () => {
     setup();
     const list = await screen.findByTestId("theme-list");
     await within(list).findByText("Wall");
-    expect(within(list).getAllByRole("button", { name: "Kopieren und ändern" })).toHaveLength(8);
+    expect(within(list).getAllByRole("button", { name: "Kopieren und ändern" })).toHaveLength(5); // four built-in cards and Wall
+    // the two terminals are one card with two variants
     expect(within(list).getByText("Terminal")).toBeTruthy();
-    expect(within(list).getByText("Terminal Single")).toBeTruthy();
-    expect(within(list).getByText("Terminal Nest")).toBeTruthy();
-    expect(within(list).getAllByText("eingebaut")).toHaveLength(7);
+    expect(within(list).getByRole("button", { name: "Feine Linien" })).toBeTruthy();
+    expect(within(list).getAllByText("eingebaut")).toHaveLength(4);
   });
 
   it("edits a theme, tells what is wrong, and saves only a valid one", async () => {
@@ -51,7 +51,6 @@ describe("ThemesPage", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Ändern" }));
     const editor = await screen.findByTestId("theme-editor");
     expect((within(editor).getByLabelText("Schlüssel") as HTMLInputElement).disabled).toBe(true);
-    fireEvent.change(within(editor).getByLabelText("Anordnung der Anwendungen"), { target: { value: "rows" } });
     fireEvent.change(within(editor).getByLabelText("Stylesheet"), { target: { value: "@import 'x';" } });
     expect((await screen.findByTestId("theme-problems")).textContent).toContain("@import");
     expect((within(editor).getByRole("button", { name: "Theme speichern" }) as HTMLButtonElement).disabled).toBe(true);
@@ -61,7 +60,7 @@ describe("ThemesPage", () => {
     await waitFor(() => expect(mock.calls.some((c) => c.method === "PUT")).toBe(true));
     const put = mock.calls.find((c) => c.method === "PUT")!;
     expect(put.url).toBe("/api/ui/themes/wall");
-    expect(put.body).toMatchObject({ key: "wall", layout: { kind: "rows" }, css: "--accent: red;" });
+    expect(put.body).toMatchObject({ key: "wall", layout: { kind: "columns" }, css: "--accent: red;" });
     expect(await screen.findByText("Gespeichert: Wall")).toBeTruthy();
   });
 
@@ -168,20 +167,13 @@ describe("ThemesPage", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Ändern" }));
     const editor = await screen.findByTestId("theme-editor");
     await waitFor(() => expect(seen.at(-1)?.key).toBe("wall"));
-    fireEvent.change(within(editor).getByLabelText("Anordnung der Anwendungen"), { target: { value: "focus" } });
-    await waitFor(() => expect(seen.at(-1)?.layout.kind).toBe("focus"));
-    // the nest layout (#15) is offered with its own name
-    const layout = within(editor).getByLabelText("Anordnung der Anwendungen") as HTMLSelectElement;
-    expect([...layout.options].find((o) => o.value === "nest")?.textContent).toBe("Verschachtelt, mit Zoom (Ebenen von Gruppen)");
-    fireEvent.change(layout, { target: { value: "nest" } });
-    await waitFor(() => expect(seen.at(-1)?.layout.kind).toBe("nest"));
-    fireEvent.change(layout, { target: { value: "focus" } });
-    await waitFor(() => expect(seen.at(-1)?.layout.kind).toBe("focus"));
+    // no arrangement to pick: that is the person's own choice (D152)
+    expect(within(editor).queryByLabelText("Anordnung der Anwendungen")).toBeNull();
     // an invalid draft is not shown
     fireEvent.change(within(editor).getByLabelText("Stylesheet"), { target: { value: "@import 'x';" } });
     await waitFor(() => expect(seen.at(-1)).toBeNull());
     fireEvent.change(within(editor).getByLabelText("Stylesheet"), { target: { value: "" } });
-    await waitFor(() => expect(seen.at(-1)?.layout.kind).toBe("focus"));
+    await waitFor(() => expect(seen.at(-1)?.key).toBe("wall"));
     // the switch turns the preview off, and closing the editor ends it
     fireEvent.click(within(editor).getByLabelText("Beim Bearbeiten auf dem Desktop zeigen"));
     await waitFor(() => expect(seen.at(-1)).toBeNull());
