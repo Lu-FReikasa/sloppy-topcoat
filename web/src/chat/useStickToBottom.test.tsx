@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { NEAR_PX, nearBottom, useStickToBottom } from "./useStickToBottom";
 
 afterEach(cleanup);
@@ -71,5 +71,35 @@ describe("useStickToBottom", () => {
     layout(box, { scrollHeight: 1000, clientHeight: 400, top: 590 });
     act(() => void fireEvent.scroll(box));
     expect(screen.getByTestId("state").textContent).toBe("true/false");
+  });
+});
+
+describe("useStickToBottom in a hidden window", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("goes to the end again when the list is shown, unless the user was reading further up", () => {
+    let resized = () => {};
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(fn: () => void) {
+          resized = fn;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    render(<Harness n={1} />);
+    const box = screen.getByTestId("box");
+    for (const [top, after] of [[600, 1000], [100, 100]] as const) {
+      layout(box, { scrollHeight: 1000, clientHeight: 400, top });
+      fireEvent.scroll(box);
+      resized();
+      layout(box, { scrollHeight: 1000, clientHeight: 0, top });
+      resized(); // hidden
+      layout(box, { scrollHeight: 1000, clientHeight: 400, top });
+      act(() => resized()); // shown again
+      expect(box.scrollTop).toBe(after);
+    }
   });
 });

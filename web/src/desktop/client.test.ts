@@ -124,6 +124,15 @@ describe("the client's Esc and esc-first elements (#815)", () => {
     stop();
   });
 
+  it("a menu left open in a window that is not shown (one at a time) does not block hiding", () => {
+    const { assign, stop, escape } = setup();
+    document.body.innerHTML =
+      '<div class="dt-program" style="display: none"><details open data-esc-open></details></div>';
+    escape();
+    expect(assign).toHaveBeenCalledWith("?client=hide");
+    stop();
+  });
+
   it("an esc-first page in a window behind another, or a hidden one, does not block hiding", () => {
     const { assign, stop, escape } = setup();
     document.body.innerHTML =
