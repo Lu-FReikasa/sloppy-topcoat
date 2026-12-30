@@ -1,18 +1,28 @@
-// The pages of the trusted shell that stand before any look is loaded: sign-in, loading and the
-// failure page (ARCHITECTURE D113: outside the themes' reach). They have a fixed dark style of their
-// own (.shell-page in styles.css), so they neither follow the system's light scheme nor depend on a
-// look's variables that are not there yet.
+// The pages of the trusted shell that stand before anybody's look is loaded: sign-in, loading and
+// the failure page (ARCHITECTURE D113). They are drawn in the built-in default look, ASCII, with its
+// animations: the sheet shipped with the client, never a person's or a custom theme.
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { ASCII_SHELL_CSS } from "../desktop/asciiTheme";
+import { safeCss, resolveTheme } from "../desktop/theme";
+import { DEFAULT_HUE } from "../desktop/tune";
 
 export function ShellPage({ children, busy = false }: { children: ReactNode; busy?: boolean }) {
+  const look = resolveTheme(null);
   return (
-    <main className="shell-page" aria-busy={busy || undefined}>
-      <span className="shell-mark" aria-hidden="true">
-        topcoat
-      </span>
-      {children}
-    </main>
+    <div
+      className={`dt-root dt-look-${look.base ?? "terminal"} dt-theme-${look.key} shell-root`}
+      style={{ ["--ws-hue" as string]: String(DEFAULT_HUE), ["--dt-ms" as string]: `${look.motion.ms}ms` }}
+    >
+      <style>{safeCss(look)}</style>
+      <style>{ASCII_SHELL_CSS}</style>
+      <main className="shell-page dt-stage" aria-busy={busy || undefined}>
+        <span className="shell-mark" aria-hidden="true">
+          topcoat
+        </span>
+        {children}
+      </main>
+    </div>
   );
 }
 
@@ -50,7 +60,7 @@ export function ShellFailure({ unreachable, detail, onRetry }: FailureProps) {
   };
   return (
     <ShellPage>
-      <section className="shell-card" role="alert" aria-labelledby="shell-failure-title">
+      <section className="shell-card card" role="alert" aria-labelledby="shell-failure-title">
         <h1 id="shell-failure-title">{t(unreachable ? "shell.unreachable" : "shell.failed")}</h1>
         <p>{t(unreachable ? "shell.unreachableHint" : "shell.failedHint")}</p>
         <button type="button" className="primary" onClick={() => void retry()} disabled={trying}>

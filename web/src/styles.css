@@ -752,42 +752,24 @@ label.check input[type="checkbox"] {
   gap: 0.5rem;
 }
 
-/* The trusted shell's own pages: sign-in, loading, failure (components/ShellPage.tsx, D113).
-   A fixed dark style, not a look's: no look is loaded yet, and themes cannot reach it. */
+/* The trusted shell's own pages: sign-in, loading, failure (components/ShellPage.tsx, D113). Their
+   colours and frames come from the built-in default look drawn around them; here only the layout. */
 
 .shell-page {
-  --bg: #15171b; /* the page ground */
-  --surface: #1e2127; /* the one card */
-  --text: #e6e8eb; /* 13:1 on the card */
-  --muted: #a3aab5; /* hints and details: 6.9:1 on the card */
-  --border: #3a404a; /* the card's edge */
-  --field-edge: #666e7a; /* where you can type or choose: 3.1:1 on the card */
-  --accent: #6c9af2; /* what you can do: the one main button */
-  --accent-text: #0b1220; /* text on the main button: 6.7:1 */
-  --bad: #ff8080; /* a refused sign-in: 6.6:1 on the card */
-  color-scheme: dark;
-  min-height: 100dvh;
+  --field-edge: var(--muted); /* where you can type or choose */
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: max(3rem, 12vh) 1rem 2rem;
+  overflow-y: auto;
+  padding: max(2rem, 8vh) 1rem 2rem;
   gap: 1.25rem;
-  background: var(--bg);
-  color: var(--text);
 }
 
 /* no light page around or under it (overscroll, the first frame) */
 :root:has(.shell-page),
 :root:has(.shell-page) body {
   color-scheme: dark;
-  background: #15171b;
-}
-
-.shell-mark {
-  color: var(--muted);
-  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
-  font-size: 0.9rem;
-  letter-spacing: 0.08em;
+  background: #060e09;
 }
 
 .shell-card {

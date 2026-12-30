@@ -3,16 +3,18 @@
 <head>
 <meta charset="utf-8">
 <title>Topcoat</title>
+<link rel="stylesheet" href="ascii.css">
 <link rel="stylesheet" href="selector.css">
 </head>
-<body>
+<body class="rain">
 <main id="pick">
+  <div class="logo" role="img" aria-label="Topcoat"></div>
   <input id="q" type="text" placeholder="Program …" autocomplete="off" spellcheck="false" aria-label="Search programs">
   <ul id="list" role="listbox"></ul>
   <p class="hint"><span id="keys">Enter opens · Esc closes</span> · <button id="cfg" type="button">Hub address</button></p>
 </main>
 <form id="setup" hidden>
-  <h1>Topcoat</h1>
+  <div class="logo" role="img" aria-label="Topcoat"></div>
   <label for="hub" id="hub-label">Address of the hub</label>
   <input id="hub" type="url" placeholder="https://hub.example.lan:8443" required>
   <p id="err" class="err" role="alert"></p>
