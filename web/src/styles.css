@@ -757,6 +757,12 @@ label.check input[type="checkbox"] {
 
 .shell-page {
   --field-edge: var(--muted); /* where you can type or choose */
+}
+
+.shell-scroll {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   align-items: center;

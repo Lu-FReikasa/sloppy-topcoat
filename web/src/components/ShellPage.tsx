@@ -17,10 +17,13 @@ export function ShellPage({ children, busy = false }: { children: ReactNode; bus
       <style>{safeCss(look)}</style>
       <style>{ASCII_SHELL_CSS}</style>
       <main className="shell-page dt-stage" aria-busy={busy || undefined}>
-        <span className="shell-mark" aria-hidden="true">
-          topcoat
-        </span>
-        {children}
+        {/* the stage clips (the rain); what is on it scrolls in a low window */}
+        <div className="shell-scroll">
+          <span className="shell-mark" aria-hidden="true">
+            topcoat
+          </span>
+          {children}
+        </div>
       </main>
     </div>
   );
