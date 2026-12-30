@@ -8,6 +8,7 @@ import type { ChatMessage, Conversation } from "../types";
 import { FakeMicrophone, FakePlayer, FakeVoiceLink } from "./fake";
 import { testWav } from "./level";
 import { DONE_SPEAKING_MS } from "./live";
+import { ShownContext } from "./shown";
 import { VoiceDepsContext } from "./usePushToTalk";
 import { VoicePage } from "./VoicePage";
 
@@ -65,12 +66,16 @@ function setup({
     "GET /api/voice": { transcribe: !asleep, speak: !asleep, dialogue, asleep },
   });
   const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
-  render(
-    <VoiceDepsContext.Provider value={() => ({ link, mic, player: new FakePlayer() })}>
-      <VoicePage api={api} isAdmin={isAdmin} id={list.length ? "v1" : undefined} />
-    </VoiceDepsContext.Provider>,
+  const deps = () => ({ link, mic, player: new FakePlayer() });
+  const page = (shown: boolean) => (
+    <ShownContext.Provider value={shown}>
+      <VoiceDepsContext.Provider value={deps}>
+        <VoicePage api={api} isAdmin={isAdmin} id={list.length ? "v1" : undefined} />
+      </VoiceDepsContext.Provider>
+    </ShownContext.Provider>
   );
-  return { mock, link, mic };
+  const { rerender } = render(page(true));
+  return { mock, link, mic, hide: () => rerender(page(false)) };
 }
 
 async function talkKey(): Promise<HTMLButtonElement> {
@@ -184,6 +189,15 @@ describe("Voice page (D127 V5)", () => {
     await act(() => new Promise((done) => setTimeout(done, 20)));
     expect(link.lives).toHaveLength(0);
     expect(mic.on).toBe(false);
+  });
+
+  it("hangs up when its window is no longer shown: no microphone stays open out of sight (D152)", async () => {
+    const { link, mic, hide } = setup();
+    fireEvent.click(await talkKey());
+    await waitFor(() => expect(mic.on).toBe(true));
+    hide();
+    expect(mic.on).toBe(false);
+    expect(link.lives).toHaveLength(1);
   });
 
   it("lists the voice conversations only and shows the transcript with who said it", async () => {

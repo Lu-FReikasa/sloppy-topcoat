@@ -85,6 +85,7 @@ import {
   type DesktopState,
 } from "./state";
 import { Taskbar } from "./Taskbar";
+import { ShownContext } from "../voice/shown";
 import { useTalks } from "./useTalks";
 import { useWindowGrab } from "./useWindowGrab";
 import { usePaletteEntries } from "./usePaletteEntries";
@@ -1153,6 +1154,7 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
       if (talk?.open) (style as Record<string, string | number>)["--talk-share"] = TALK_SHARE;
       return (
         <Fragment key={key}>
+        <ShownContext.Provider value={!behind}>
         <ProgramWindow
           program={program}
           view={view}
@@ -1177,6 +1179,7 @@ export function Desktop({ api, ctx, routeKey, moving = false, uiTick, status, on
           onZoom={h.onZoom}
           tile={tiledHere?.info}
         />
+        </ShownContext.Provider>
         {talk && figure && (
           <ClipperDock
             api={api}
