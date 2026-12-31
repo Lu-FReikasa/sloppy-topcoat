@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../api/client";
 import { jsonResponse, mockFetch } from "../test/mockFetch";
 import { NodeConfigForm } from "./NodeConfigForm";
+import { applyWorkshop, workshopFromConfig } from "./workshopConfigModel";
 
 const CONFIG = {
   roles: ["gpu"],
@@ -76,7 +77,6 @@ describe("NodeConfigForm", () => {
     fireEvent.change(screen.getByLabelText("Backend"), { target: { value: "cpu" } });
     fireEvent.click(screen.getByRole("button", { name: "Expertenansicht (JSON)" }));
     expect(screen.getByText(drops)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Konfiguration bearbeiten" }));
     const next = { ...CONFIG, runner: { ...CONFIG.runner, backend: "vulkan" } };
     fireEvent.change(screen.getByRole("textbox", { name: "Konfiguration (JSON)" }), {
       target: { value: JSON.stringify(next) },
@@ -91,7 +91,6 @@ describe("NodeConfigForm", () => {
   it("switches to the JSON expert view and back", () => {
     setup({});
     fireEvent.click(screen.getByRole("button", { name: "Expertenansicht (JSON)" }));
-    fireEvent.click(screen.getByRole("button", { name: "Konfiguration bearbeiten" }));
     expect(screen.getByRole("textbox", { name: "Konfiguration (JSON)" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Einstellungen" }));
     expect(screen.getByLabelText("Backend")).toBeTruthy();
@@ -101,5 +100,41 @@ describe("NodeConfigForm", () => {
     setup({});
     fireEvent.click(screen.getByRole("button", { name: "Abbrechen" }));
     expect(screen.queryByLabelText("Backend")).toBeNull();
+  });
+
+  it("shows a dev node the workshop settings instead of the GPU values and keeps unknown keys", async () => {
+    const config = {
+      roles: ["dev"],
+      runner: { type: "none" },
+      capabilities: ["repo.read"],
+      tools: { workshop: { dir: "/srv/work", runner: { type: "docker", images: { pytest: "img:1" } } } },
+    };
+    const mock = mockFetch({ "PUT /api/nodes/n1/config": { config, config_hash: "a".repeat(64) } });
+    const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });
+    const onSaved = vi.fn();
+    render(<NodeConfigForm api={api} nodeId="n1" config={config} onSaved={onSaved} />);
+    fireEvent.click(screen.getByRole("button", { name: "Einstellungen ändern" }));
+    expect(screen.queryByLabelText("Backend")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Erlaubte Hosts"), {
+      target: { value: "github.com\ngit.example.lan" },
+    });
+    fireEvent.change(screen.getByLabelText("Speicher je Lauf (MB)"), { target: { value: "4096" } });
+    fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(mock.calls[0]?.body).toEqual({
+      ...config,
+      tools: {
+        workshop: {
+          dir: "/srv/work",
+          allowed_hosts: ["github.com", "git.example.lan"],
+          runner: { type: "docker", images: { pytest: "img:1" }, memory_mb: 4096 },
+        },
+      },
+    });
+  });
+
+  it("writes nothing into a dev config that was not changed", () => {
+    const config = { roles: ["dev"], runner: { type: "none" } };
+    expect(applyWorkshop(config, workshopFromConfig(config))).toEqual(config);
   });
 });

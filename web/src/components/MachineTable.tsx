@@ -76,12 +76,34 @@ export function rowsOf(
   return rows;
 }
 
+/**
+ * The machines split into the two tables: a machine that computes is one row in the first, with
+ * every node on it; only machines without a compute node are in the tools table. A host without
+ * such a node stays above its computing VMs.
+ */
+export function groupRows(
+  view: MachinesView | null,
+  nodes: NodeSummary[],
+): { compute: MachineRow[]; tools: MachineRow[] } {
+  const rows = rowsOf(view, nodes, "all").map((r) => ({
+    ...r,
+    nodes: [...r.nodes].sort((a, b) => Number(isComputeNode(b)) - Number(isComputeNode(a))),
+  }));
+  const computes = (r: MachineRow) => r.nodes.some(isComputeNode);
+  const compute = rows.filter(
+    (r) =>
+      computes(r) ||
+      (r.nodes.length === 0 && rows.some((g) => g.vmOf === r.name && computes(g))),
+  );
+  return { compute, tools: rows.filter((r) => !compute.includes(r) && r.nodes.length > 0) };
+}
+
 function machineState(nodes: NodeSummary[]): NodeState | null {
   if (nodes.length === 0) return null;
   return nodes.find((n) => n.state !== "offline")?.state ?? "offline";
 }
 
-function kindOf(n: NodeSummary, t: (k: string) => string): string {
+export function kindOf(n: NodeSummary, t: (k: string) => string): string {
   return isComputeNode(n)
     ? t("overview.kindCompute")
     : n.roles?.includes("dev")
@@ -294,7 +316,9 @@ function Doing({
     return <span className="muted">{t("overview.offlineNoData")}</span>;
   }
   const models = Array.from(new Set(live.flatMap((n) => n.loaded.map((m) => m.name))));
-  const busy = work.length > 0 || own.length > 0;
+  // a dev or tools node on the same machine has no row of its own: its running calls show here
+  const calls = asleep ? [] : nodeActivity.flatMap((a) => a.tool_calls_running ?? []);
+  const busy = work.length > 0 || own.length > 0 || calls.length > 0;
   return (
     <ul className="mt-doing">
       {work.map((w, i) => (
@@ -314,6 +338,11 @@ function Doing({
           api={api}
           onChanged={onChanged}
         />
+      ))}
+      {calls.map((c, i) => (
+        <li key={`call-${i}`} data-testid="machine-tool-call">
+          <strong>{c.capability}</strong> <span className="muted">{duration(c.seconds ?? 0)}</span>
+        </li>
       ))}
       {!busy && hasActivity && live.length > 0 && <li className="muted">{t("machineTable.free")}</li>}
       {models.length > 0 && (

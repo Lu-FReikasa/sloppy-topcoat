@@ -193,19 +193,22 @@ describe("Overview by machine", () => {
     expect(link.getAttribute("title")).toBe("node-host");
   });
 
-  it("puts a machine with a compute node and a tools node in both groups, each with its own node", async () => {
+  it("lists a machine that computes once, with its other nodes on the same row", async () => {
     const both: MachinesView = {
       machines: [{ key: "box", name: "Box", kind: "physical", host: null, configured: true, nodes: ["node-host", "tools-guest"] }],
       node_machine: { "node-host": "box", "tools-guest": "box" },
       assign: {},
     };
     const { api } = hub(both);
-    render(<Overview nodes={[host, tool]} loaded error={null} api={api} />);
-    const compute = await screen.findByTestId("machine-box");
-    const tools = screen.getByTestId("tools-box");
-    expect(within(compute).getByRole("link", { name: /node-host/ })).toBeTruthy();
-    expect(within(compute).queryByText(/tools-guest/)).toBeNull();
-    expect(within(tools).getByRole("link", { name: /tools-guest/ })).toBeTruthy();
+    render(<Overview nodes={[tool, host]} loaded error={null} api={api} />);
+    const row = await screen.findByTestId("machine-box");
+    expect(screen.queryByTestId("tools-table")).toBeNull();
+    expect(screen.getAllByText("Box")).toHaveLength(1);
+    // the compute node leads the row, so a click on the machine opens it
+    expect(within(row).getByRole("link", { name: /node-host, tools-guest|Box/ }).getAttribute("href")).toBe(
+      "#/admin/nodes/h",
+    );
+    expect(within(row).getByTestId("node-chip-t")).toBeTruthy();
   });
 
   it("shows what runs now, otherwise free and the loaded models, and the waiting work below", async () => {

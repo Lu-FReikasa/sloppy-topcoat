@@ -9,12 +9,21 @@ interface Props {
   config: Record<string, unknown> | null;
   /** With the configuration that was saved. */
   onSaved: (saved: Record<string, unknown>) => void;
+  /** Show the JSON field at once (the expert view): no second "edit" step. */
+  startOpen?: boolean;
+  /** Cancel leaves the expert view instead of only closing the field. */
+  onCancel?: () => void;
 }
 
 /** Raw JSON editor for a node's config; the hub validates it against the schema. */
-export function ConfigEditor({ api, nodeId, config, onSaved }: Props) {
+export function ConfigEditor({ api, nodeId, config, onSaved, startOpen, onCancel }: Props) {
+  // the hints are about models and games: a node without models has neither
+  const roles = Array.isArray(config?.roles) ? config.roles : [];
+  const modelHints = !roles.includes("dev") || roles.includes("gpu");
   const { t, i18n } = useTranslation();
-  const [text, setText] = useState<string | null>(null);
+  const [text, setText] = useState<string | null>(() =>
+    startOpen && config !== null ? JSON.stringify(config, null, 2) : null,
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -70,12 +79,16 @@ export function ConfigEditor({ api, nodeId, config, onSaved }: Props) {
 
   return (
     <div className="config-editor">
-      <p className="muted small">{t("config.hintBackend")}</p>
-      <p className="muted small">
-        {t("config.hintWatcher")} <code>{'{"process": "spiel.exe"}'}</code>{" "}
-        {t("config.hintOr")}{" "}
-        <code>{'{"path_prefix": "D:\\\\SteamLibrary\\\\steamapps\\\\common\\\\"}'}</code>
-      </p>
+      {modelHints && (
+        <>
+          <p className="muted small">{t("config.hintBackend")}</p>
+          <p className="muted small">
+            {t("config.hintWatcher")} <code>{'{"process": "spiel.exe"}'}</code>{" "}
+            {t("config.hintOr")}{" "}
+            <code>{'{"path_prefix": "D:\\\\SteamLibrary\\\\steamapps\\\\common\\\\"}'}</code>
+          </p>
+        </>
+      )}
       <textarea
         aria-label={t("config.label")}
         value={text}
@@ -89,7 +102,7 @@ export function ConfigEditor({ api, nodeId, config, onSaved }: Props) {
         </p>
       )}
       <div className="dialog-actions">
-        <button type="button" onClick={() => setText(null)} disabled={busy}>
+        <button type="button" onClick={() => (onCancel ? onCancel() : setText(null))} disabled={busy}>
           {t("dialog.cancel")}
         </button>
         <button type="button" className="primary" onClick={() => void save()} disabled={busy}>

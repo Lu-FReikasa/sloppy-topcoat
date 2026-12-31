@@ -1051,7 +1051,7 @@
   },
   "tools": {
     "heading": "Capabilities",
-    "hint": "Read-only: the assistant and you can look at this server (containers, logs, services, disks) but change nothing. Every call is logged.",
+    "hint": "Switch on what this node may offer. What changes things is marked. Every call is logged.",
     "daemonSocket": "Docker is read through {{host}}, the Docker daemon's own socket: whoever can read it can do anything with Docker. Run the read proxy and set docker_host to its socket (node installation guide, section 4).",
     "noneOffered": "This node has not reported any capabilities yet. They arrive with its inventory when it connects.",
     "colName": "Capability",
@@ -1274,7 +1274,12 @@
       "github": {
         "read": "GitHub: pull requests, issues, files, commits and branches of a configured repository, read-only (the GitHub plug-in)."
       }
-    }
+    },
+    "colOn": "On",
+    "allOf": "All {{group}} capabilities",
+    "switch": "Switch {{capability}}",
+    "saveSwitches": "Save capabilities",
+    "changes": "changes things"
   },
   "params": {
     "title": "Single values",
@@ -5862,5 +5867,44 @@
     "single": "One at a time",
     "hint": "For this device, with every theme. Each arrangement keeps the places of its windows.",
     "navHint": "Applies to the window desktop. This browser shows the classic navigation."
+  },
+  "machineSwitch": {
+    "label": "Nodes on {{machine}}"
+  },
+  "workshopConfig": {
+    "copies": "Copies of the repositories",
+    "dir": "Folder",
+    "dirInfo": "Absolute path of the folder for the copies. Empty: inside the node's data folder. Give every dev node its own.",
+    "hosts": "Allowed hosts",
+    "hostsInfo": "One per line; only these may be cloned from. Empty: github.com.",
+    "maxRepo": "Largest repository (MB)",
+    "maxRepoInfo": "Size limit of one copy. Empty: 500 MB.",
+    "tests": "Tests and builds",
+    "runner": "Run tests",
+    "runnerInfo": "Each run happens in a fresh container that is thrown away.",
+    "runnerNone": "No",
+    "runnerDocker": "In a Docker or Podman container",
+    "dockerHost": "Docker socket",
+    "dockerHostInfo": "A daemon of its own, not the one that runs your services.",
+    "hostDir": "Folder as Docker sees it",
+    "hostDirInfo": "Only when the node itself runs in a container. Empty: same path.",
+    "images": "Images",
+    "imagesInfo": "The image for each kind of run. A kind without an image is refused.",
+    "network": "Docker network",
+    "networkInfo": "For runs that must download packages. Empty: no network.",
+    "networkTemplates": "Runs with network",
+    "networkTemplatesInfo": "These run code the model wrote with a network: data can leave your network.",
+    "limit": {
+      "memory_mb": "Memory per run (MB)",
+      "memory_mb_info": "Empty: the node's default.",
+      "cpu_milli": "CPU per run (1000 = one core)",
+      "cpu_milli_info": "Empty: the node's default.",
+      "tmp_mb": "Size of /tmp (MB)",
+      "tmp_mb_info": "In RAM, counts against the memory above. Empty: 1024.",
+      "timeout_seconds": "Longest run (seconds)",
+      "timeout_seconds_info": "Empty: 600, background runs 1800.",
+      "idle_seconds": "Stop after silence (seconds)",
+      "idle_seconds_info": "Ends a background run that printed nothing for this long. Empty: 180."
+    }
   }
 }
