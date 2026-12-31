@@ -1,6 +1,7 @@
 """The repair of a red draft in rounds (fix_repair.py): a fresh context with the draft, its error
 and the definitions the error names; the answer applied to the draft and checked."""
 
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -323,3 +324,15 @@ def test_the_task_of_a_step_is_the_task_not_the_wiki() -> None:
     long = "start " + "x" * 9000 + " end"
     cut = fix_steps.task_text(long)
     assert cut.startswith("start") and cut.endswith("end") and len(cut) <= fix_steps.TASK_CHARS
+
+
+def test_a_repair_is_told_what_the_rounds_before_changed() -> None:
+    def draft(value: int, red: str) -> Any:
+        edits = [{"path": "a.ts", "old": "x", "new": f"const E3 = {value};"}]
+        tests = {"output": f"AssertionError: density {red}\n"}
+        return SimpleNamespace(edits=edits, files=[], error="the tests ended failed", tests=tests)
+
+    told = fix_repair.attempts([draft(16, "30%"), draft(20, "27%"), draft(20, "27%")])
+    assert "-const E3 = 16;" in told and "+const E3 = 20;" in told and "density 27%" in told
+    assert "did not fit" in told
+    assert fix_repair.attempts([draft(16, "30%")]) == ""

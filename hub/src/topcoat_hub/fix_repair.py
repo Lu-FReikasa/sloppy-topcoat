@@ -31,8 +31,9 @@ Nothing here writes code anywhere: the result is a draft, applying it stays the 
 
 from __future__ import annotations
 
+import difflib
 import re
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from typing import Any
 
 from topcoat_hub import code_symbols, draft_checks, interfaces
@@ -63,6 +64,8 @@ PICTURE_HEAD = 3  # "seen| " lines kept of every picture after the first: they s
 DEFINITION_LINES = 40  # of one definition shown
 DEFINITIONS_CHARS = 8000
 MAX_NAMES = 8
+ATTEMPTS_SHOWN = 4  # earlier rounds a repair is told of, the newest
+ATTEMPT_CHARS = 700  # of one of them
 
 # --- the failure ---------------------------------------------------------------------------------
 
@@ -112,6 +115,48 @@ def _one_picture(lines: list[str]) -> list[str]:
         if blocks == 1 or run <= PICTURE_HEAD:
             out.append(ln)
     return out
+
+
+def _written(draft: Any) -> dict[str, list[str]]:
+    """The lines a draft writes, by path."""
+    out: dict[str, list[str]] = {}
+    for f in draft.files or []:
+        out.setdefault(f["path"], []).extend(f["content"].splitlines())
+    for e in draft.edits or []:
+        out.setdefault(e["path"], []).extend((e.get("new") or "").splitlines())
+    return out
+
+
+def _changed(before: Any, after: Any) -> str:
+    """The lines a round took out and put in, against the draft before it."""
+    old, new = _written(before), _written(after)
+    out: list[str] = []
+    for path in dict.fromkeys([*old, *new]):
+        diff = difflib.unified_diff(old.get(path, []), new.get(path, []), lineterm="", n=0)
+        lines = [ln for ln in list(diff)[2:] if not ln.startswith("@@")]
+        if lines:
+            out += [f"{path}:", *lines]
+    return "\n".join(out)
+
+
+def attempts(row: Sequence[Any]) -> str:
+    """What the rounds before changed and what came of it (``row``: the red drafts in a row,
+    oldest first), so a repair does not try the same again (live 2026-12-31: one value went
+    16, 20, 10, 14, 10)."""
+    told: list[str] = []
+    for n in range(1, len(row)):
+        changed = _changed(row[n - 1], row[n]) or "nothing: the answer did not fit the code"
+        output = str((row[n].tests or {}).get("output") or "")
+        saw = [ln.strip() for ln in output.splitlines() if ln.strip().startswith(("Assert", "E "))]
+        result = "\n".join([str(row[n].error or "")[:200], *list(dict.fromkeys(saw))[:3]])
+        keep = ATTEMPT_CHARS * 2 // 3
+        told.append(
+            f"Round {n} changed:\n{changed[:keep]}\nand got: {result[: ATTEMPT_CHARS - keep]}"
+        )
+    if not told:
+        return ""
+    head = "ALREADY TRIED, oldest first (the tests stayed red; do not repeat or undo blindly):"
+    return "\n\n".join([head, *told[-ATTEMPTS_SHOWN:]])
 
 
 # the names a failure is about, each a symbol the hub can look up
@@ -575,6 +620,7 @@ async def run_repair(
     files: list[dict[str, str]],
     why: str,
     output: str,
+    tried: str = "",
 ) -> Outcome:
     """One round: the red draft (``edits``, ``files``) with its failure (``why``, the test
     ``output``) to a fresh run of ``fix_repair``, its answer applied and checked; once more with the
@@ -610,7 +656,7 @@ async def run_repair(
             if tests
             else ""
         ),
-        "failure": failure,
+        "failure": f"{failure}\n\n{tried}".strip(),
         "definitions": defs or "(none named)",
         "hint": "",
     }
