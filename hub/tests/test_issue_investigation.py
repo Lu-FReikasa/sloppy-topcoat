@@ -1072,3 +1072,13 @@ def test_a_search_too_broad_or_empty_says_so() -> None:
     assert code_search.hits_text({"text": ""}).startswith("0 Treffer")
     assert code_search.hits_text(None).startswith("Die Suche war nicht möglich")
     assert code_search.wanted({"find": [{"pattern": " "}, "x", {"pattern": "a"}]}) == [("a", "")]
+
+
+@pytest.mark.asyncio
+async def test_a_probe_gets_the_head_of_a_long_task() -> None:
+    """A probe got the last 6000 characters only: what was asked stands at the top."""
+    ask_dev = json.dumps({"questions": [{"to": "dev", "question": "Wo steht parse?"}]})
+    asker = Asker({"investigate_round": [ask_dev, report()], "probe_dev": ["hier"]})
+    await ii.investigate(asker, read, "Leere Texte ablehnen\n" + "x\n" * 8000, "")
+    task = next(inputs["task"] for name, inputs in asker.calls if name == "probe_dev")
+    assert task.startswith("Leere Texte ablehnen")
