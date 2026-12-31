@@ -239,11 +239,12 @@ AUTO_RETRIES = 2
 # the same failure (failure_print.py) this many times in a row: no further automatic draft
 SAME_FAILURE_STOP = 2
 # a repair sees the draft and its error and changes it, so the same print twice can be progress
-# (live 2026-12-12, 2.53: "assert 3 == 2", then "assert 2 == 1", one round short of green)
+# (live 2026-12-12, 2.53: "assert 3 == 2", then "assert 2 == 1", one round short of green). Values
+# that are new in every round lift this limit (failure_print.moving), REPAIR_ROUNDS stays
 REPAIR_SAME_FAILURE_STOP = 3
 # red drafts in a row a repair goes on through (fix_repair.py): each round is one small fresh run on
 # the draft and its error; it ends sooner when the same failure comes REPAIR_SAME_FAILURE_STOP times
-# or the last two drafts show no headway (failure_print.no_headway)
+# without new values, or the last two drafts show no headway (failure_print.no_headway)
 REPAIR_ROUNDS = 5
 # ... and no new round once the row of red drafts is older than this: the test machine is not to
 # run for hours without a result (the maintainer, 2026-12-29)
@@ -2580,7 +2581,8 @@ class FixService:
         # a whole red draft is repaired round by round from its code and its error, a fresh
         # context each round (the maintainer, 2026-12-11), not planned anew
         repair, tried = await self._repair_row(fix, failed)
-        if same >= (REPAIR_SAME_FAILURE_STOP if repair else SAME_FAILURE_STOP):
+        limit = REPAIR_SAME_FAILURE_STOP if repair else SAME_FAILURE_STOP
+        if same >= limit and not (repair and failure_print.moving(failed[:same])):
             await self._blocked(fix, f"the same failure {same} times in a row: {prints[0]}")
             return
         if repair and (stuck := failure_print.no_headway(tried)):

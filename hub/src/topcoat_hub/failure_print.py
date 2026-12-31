@@ -23,6 +23,8 @@ from topcoat_hub import work_repo
 _SUMMARY = re.compile(r"^(?:FAILED|ERROR)\s+([^\s\[]+\.py\S*)(?:\s+-\s+(.*))?$")
 # the "E   ..." lines under a pytest failure
 _E_LINE = re.compile(r"^E\s+(.+)$")
+# vitest prints the failed expectation without the "E" of pytest
+_ASSERTION = re.compile(r"^AssertionError: (.+)$")
 # vitest / tsc: "FAIL  src/a.test.tsx > panel > shows", "src/a.ts(3,4): error TS2304: …"
 _WEB_FAIL = re.compile(r"^\s*(?:×|FAIL)\s+(\S+)(?:\s+>\s+(.*))?$")  # noqa: RUF001 (vitest)
 _TS_ERROR = re.compile(r"error (TS\d+):\s*(.*)$")
@@ -81,7 +83,7 @@ def fingerprint(why: str, output: str = "") -> str:
             if m.group(2):
                 line = line or m.group(2)
             continue
-        m = _E_LINE.match(s)
+        m = _E_LINE.match(s) or _ASSERTION.match(s)
         if m and not line:
             line = m.group(1)
             continue
@@ -169,8 +171,17 @@ _VALUES = re.compile(r"^E\s|AssertionError|error TS\d+|seen\| |\bassert |\bexpec
 def values_of(fix: Any) -> tuple[str, ...]:
     """The failure of a tested draft with its numbers, comparable between drafts."""
     output = str((getattr(fix, "tests", None) or {}).get("output") or "")
-    lines = (_ADDRESS.sub("at …", ln.strip()) for ln in output.splitlines())
+    lines = (_UUID.sub("…", _ADDRESS.sub("at …", ln.strip())) for ln in output.splitlines())
     return tuple(dict.fromkeys(ln for ln in lines if _VALUES.search(ln)))
+
+
+def moving(drafts: Sequence[Any]) -> bool:
+    """Whether every one of ``drafts`` failed with values of its own: the same test is still red,
+    but what it measures changes, so the repair is not running in place (Tesseract run 3:
+    pictures on the edge 192, 183, 148, ended after the third round). Rounds and time stay
+    bounded by the caller."""
+    said = [values_of(d) for d in drafts]
+    return all(said) and len(set(said)) == len(said)
 
 
 def no_headway(drafts: Sequence[Any]) -> str | None:

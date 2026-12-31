@@ -121,7 +121,8 @@ issue is closed, a newer draft exists or the person discarded the failed one (`i
 
 A red draft that was whole is not planned anew but **repaired round by round** (`issue_repair`, `fix_repair.py`):
 up to `REPAIR_ROUNDS` (5) red whole drafts in a row (refused plans before them do not count), stopping when the same
-failure comes three times, or when the last two drafts are the same or were refused before a test for the same reason
+failure comes three times without new values (a test that stays red while what it measures changes every round
+goes on), or when the last two drafts are the same or were refused before a test for the same reason
 (`failure_print.no_headway`). A round whose two answers did not fit leaves the draft as it was, so it ends the repair.
 A round no model answered (its node was away) is no draft: it is not counted and the next round repairs the same draft;
 a second one right after it ends the repair.

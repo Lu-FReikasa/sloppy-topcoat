@@ -2,6 +2,7 @@
 runs gives the same print although numbers, ids and paths differ; another failure does not."""
 
 from types import SimpleNamespace
+from typing import Any
 
 from topcoat_hub import failure_print as fp
 
@@ -146,3 +147,14 @@ def test_a_round_no_model_answered_is_not_counted_until_a_second_one_follows() -
     assert fp.judged([silent, red]) == [red] == fp.judged([red, silent])
     assert fp.judged([silent, silent, red]) == [silent, silent, red]
     assert fp.judged([]) == []
+
+
+def test_a_repair_whose_values_change_every_round_is_moving() -> None:
+    def red(share: str) -> Any:
+        log = f"AssertionError: share of pictures on the edge\nseen| {share} of 260 pictures\n"
+        return SimpleNamespace(tests={"output": log}, error="the tests ended failed")
+
+    assert "share of pictures on the edge" in fp.of_fix(red("192"))
+    assert fp.moving([red("148"), red("183"), red("192")])
+    assert not fp.moving([red("192"), red("183"), red("192")])
+    assert not fp.moving([SimpleNamespace(tests={}, error="x")] * 3)
