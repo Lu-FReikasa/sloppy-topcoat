@@ -28,6 +28,7 @@ from topcoat_hub import (
     agent_contract,
     akten,
     akten_place,
+    answer_conflicts,
     answer_gate,
     answer_guard,
     app_scope,
@@ -1866,9 +1867,9 @@ async def _research_watch(
         return
     # the summary is its own turn: a failure there leaves the report's message as it is
     try:
-        body = str(run.result.vars.get("draft") or "")
+        body, rid = str(run.result.vars.get("draft") or ""), str(result.filed[-1])
         await _research_summary(
-            app, user, conversation_id, title, body, language, screen_read=marked
+            app, user, conversation_id, title, body, language, screen_read=marked, report_id=rid
         )
     except Exception:
         log.exception("research summary of run %s failed", run_id)
@@ -1883,10 +1884,12 @@ async def _research_summary(
     language: str,
     *,
     screen_read: bool = False,
+    report_id: str = "",
 ) -> None:
     """The chat answers the conversation's questions from the report: a turn of its own, the hub
     speaks up (like a second look), without tools and without a new research. ``screen_read``: the
-    report has the mark (D131), so the summary's own message gets it too."""
+    report has the mark (D131), so the summary's own message gets it too. Afterwards the sources
+    of ``report_id`` are held against it (answer_conflicts.py)."""
     from topcoat_hub.chat_engine import pipeline  # it imports this module
 
     request: Any = SimpleNamespace(app=app)
@@ -1909,14 +1912,17 @@ async def _research_summary(
     if await asyncio.shield(outcome) is not None:
         log.info("research summary of %s was not started", conversation_id)
         return
-    services_of(app).bus.publish(
-        "chat_message",
-        {
-            "conversation_id": str(conversation_id),
-            "message_id": run.message_id,
-            "_user": str(user.uuid),
-        },
-    )
+    changed = {
+        "conversation_id": str(conversation_id),
+        "message_id": run.message_id,
+        "_user": str(user.uuid),
+    }
+    state = services_of(app)
+    state.bus.publish("chat_message", changed)
+    if report_id and await answer_conflicts.add_note(
+        state, user.uuid, conversation_id, run, report_id, language
+    ):
+        state.bus.publish("chat_message", changed)
 
 
 async def _launch(
