@@ -27,6 +27,7 @@ ARG PLAYWRIGHT_VERSION
 # the helper and the shared audit modules; the page logic is the same code the unit tests run
 COPY deploy/workshop/browser/helper.mjs /opt/helper/helper.mjs
 COPY deploy/workshop/browser/handbook.mjs /opt/helper/handbook.mjs
+COPY deploy/workshop/browser/film.mjs /opt/helper/film.mjs
 COPY deploy/workshop/browser/selftest.mjs /opt/helper/selftest.mjs
 COPY web/scripts/lib/ /opt/helper/lib/
 # the faked hub reads the figure of the Clipper plug-in from the hub's tree (../../../hub/... from lib/)

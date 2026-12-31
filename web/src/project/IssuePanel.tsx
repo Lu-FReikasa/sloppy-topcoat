@@ -44,6 +44,7 @@ export function IssuePanel({
   onError: (err: unknown) => void;
 }) {
   const { t, i18n } = useTranslation();
+  const loadFilm = useCallback((id: string) => api.fixFilm(id), [api]);
   const [fixes, setFixes] = useState<IssueFix[]>([]);
   const [plan, setPlan] = useState<IssuePlan | null>(null);
   const [probes, setProbes] = useState<ProjectMandate | null>(null);
@@ -264,6 +265,7 @@ export function IssuePanel({
               onRollout={(id, digest) => void act(() => api.rolloutFix(id, digest))}
               onDiscard={(id) => void act(() => api.discardFix(id))}
               onWithdraw={(id) => void act(() => api.withdrawFix(id))}
+              loadFilm={loadFilm}
             />
           ))}
         </ol>

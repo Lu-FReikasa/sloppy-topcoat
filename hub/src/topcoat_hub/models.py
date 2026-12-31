@@ -2773,6 +2773,25 @@ class IssueFix(Base):
     )
 
 
+class IssueFixFilm(Base):
+    """The film of the animations a fix changes (fix_film.py, D158): pictures the workshop browser
+    took of the fix's branch, and numbers about them. Personal (D20), goes with its fix."""
+
+    __tablename__ = "issue_fix_films"
+
+    fix_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("issue_fixes.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    state: Mapped[str] = mapped_column(String(12))  # filming, done, failed
+    note: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # [{scene, step_ms, measure, frames: [base64 PNG]}]
+    scenes: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class SheetRow(Base):
     """A chord sheet of the program Sheets (``topcoat_hub.sheets``). Personal (D20): only read or
     written through :class:`topcoat_hub.sheets.store.SheetStore`. ``chordpro`` is the stored form:

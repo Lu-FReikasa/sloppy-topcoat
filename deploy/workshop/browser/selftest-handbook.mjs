@@ -28,7 +28,7 @@ const own = !existsSync(helper);
 if (own) {
   helper = join(root, "opt", "helper", "helper.mjs");
   await mkdir(dirname(helper), { recursive: true });
-  for (const f of ["helper.mjs", "handbook.mjs"]) await cp(join(here, f), join(dirname(helper), f));
+  for (const f of ["helper.mjs", "handbook.mjs", "film.mjs"]) await cp(join(here, f), join(dirname(helper), f));
   await cp(join(work, "web", "scripts", "lib"), join(dirname(helper), "lib"), { recursive: true });
   const clipper = join("hub", "src", "topcoat_hub", "plugin_data", "clipper.json");
   await mkdir(dirname(join(root, clipper)), { recursive: true });

@@ -53,6 +53,7 @@ from topcoat_hub import (
 )
 from topcoat_hub.agent_tests import ENDED_WITHOUT_RESULT
 from topcoat_hub.agent_workshop import CHANGES as WORKSHOP_EDITS
+from topcoat_hub.fix_film import SCENES_FILE, FilmService, changed_scenes
 from topcoat_hub.gateway import may_wake
 from topcoat_hub.inbox import KIND_BLOCKED
 from topcoat_hub.models import AgentTask, IssueFix, Node, ProjectNode, User
@@ -1317,6 +1318,7 @@ class FixService:
         self._requeueing = asyncio.Lock()
         self._suite = asyncio.Lock()  # one whole test suite at a time (see _apply)
         self._lending = asyncio.Lock()  # the browser copies the live code (see lent)
+        self.films = FilmService(sessionmaker, tools)  # what a fix's animations look like (D158)
 
     @property
     def _lock(self) -> asyncio.Lock:
@@ -2277,6 +2279,8 @@ class FixService:
             message = f"Fix {issue.number}: {fix.summary or issue.title}"[:300]
             await self._run(caller, node, fix, "repo.commit", {**repo, "message": message})
             head = await self._read(caller, node, "repo.status", repo)
+            # while the draft is in the workshop: the browser takes its copy of it (D158)
+            await self._film(caller, node, fix, repo["repo"], text)
             # the draft's own tests and the tests of what it edits first, in one run, the whole
             # suite only when they are green (live 2026-12-11: nine of fifteen red drafts failed
             # in their own test, each found after the whole run)
@@ -2354,6 +2358,18 @@ class FixService:
             self._suite.release()
             raise
         return node, job
+
+    async def _film(
+        self, caller: Caller, node: uuid.UUID, fix: IssueFix, repo: str, diff: str
+    ) -> None:
+        if SCENES_FILE not in _draft_paths(fix):
+            return
+        try:
+            source = await self._live_text(caller, node, SCENES_FILE)  # the branch, at this point
+        except Exception as exc:
+            log.warning("film of fix %s: %s could not be read (%s)", fix.id, SCENES_FILE, exc)
+            return
+        await self.films.start(caller, node, fix, repo, changed_scenes(source or "", diff))
 
     async def _follow(
         self,
@@ -2665,6 +2681,8 @@ class FixService:
             return
         output = str((fix.tests or {}).get("output") or "")[-2500:]
         feedback = f"{FEEDBACK_FAILED}{why}." + (f"\n\nTestausgabe:\n{output}" if output else "")
+        if filmed := await self.films.said(fix.user_id, fix.id):
+            feedback += f"\n\nAnimation, measured in the workshop browser:\n{filmed}"
         # a fix in steps is planned again in steps, from the live code, with the draft that failed
         # beside it (the failed branch is not what the hub runs)
         stale = outdated(fix)

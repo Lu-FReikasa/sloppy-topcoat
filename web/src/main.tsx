@@ -15,6 +15,7 @@ import "./desktop/schreibtisch.css";
 import "./touch.css";
 import { applyChatList, loadChatList } from "./chat/chatListModel";
 import { overlayOf } from "./desktop/state";
+import { FilmStage, filmOf } from "./talk/FilmStage";
 
 applyChatList(loadChatList());
 // the overlay of the desktop client: see-through from the first paint (the desktop sets it too)
@@ -24,11 +25,13 @@ if (new URLSearchParams(window.location.search).get("herald") === "1") document.
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root element missing");
+// the film page of the workshop browser shows the scenes alone (D158), without a sign-in
+const film = filmOf(window.location.search);
 // drawn once the language's catalogue is there (German is fetched, #886)
 void languageReady.then(() =>
   createRoot(root).render(
     <StrictMode>
-      <App />
+      {film.length ? <FilmStage names={film} /> : <App />}
     </StrictMode>,
   ),
 );

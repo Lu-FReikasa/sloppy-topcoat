@@ -279,6 +279,21 @@ class FixOut(Answer):
     issue: FixIssue | None = None
 
 
+class FilmScene(Answer):
+    scene: str
+    step_ms: int
+    measure: dict[str, Any]
+    frames: list[str]  # PNG pictures, base64
+
+
+class FilmOut(Answer):
+    """The film of a fix's animations (``fix_film.FilmService.view``); no state without one."""
+
+    state: str | None
+    note: str
+    scenes: list[FilmScene]
+
+
 class MandateOut(Answer):
     """A project mandate (``project_mandates.mandate_view``)."""
 
