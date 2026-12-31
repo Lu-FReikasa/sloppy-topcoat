@@ -198,6 +198,15 @@ class SheetResearchService:
                     by=By("research", req.wish),
                 )
                 job.sheet_id = row.id
+                if out.sheet is not None and out.corrections:
+                    # a second version: the first is the page's text as it came
+                    await store.update(
+                        row.id,
+                        text=chordpro.write(out.sheet),
+                        artist=out.sheet.artist or row.artist,
+                        base_version=row.version,
+                        by=By("research", research.reason(out, language)),
+                    )
                 await self._usual_verses(store, row, out, job)
             await db.commit()
 

@@ -1076,6 +1076,8 @@ no title); a body that breaks the field limits is FastAPI's plain 422.
   `sheets/checks.py`), `verse_choice` (`{recordings, verses [{index, label, line, sung, keep}]}` while
   more than four verses are undecided, else `null`) and in `source_list` each source's whole `text`
   (`complete`: as its page printed it) with the `reference` lyrics on the chosen one.
+  `corrections [{kind umlaut|word|artist, old, new, sources [{title, url|null}]}]`: what the research changed by
+  itself and the sheet still holds; no sources means the person's own search named it.
   `POST /api/sheets/{id}/verses` `{keep: [index], base_version}` keeps those verses as a new version
   (`422` for an index that is no verse, `409 sheet_changed` when the sheet moved on).
 - **Compare.** `GET /api/sheets/{id}/compare?source=n` (index into `source_list`) or `?other={sheet id}`

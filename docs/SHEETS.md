@@ -115,6 +115,19 @@ history. A chorus or pre-chorus printed again after a dropped verse goes with it
 Otherwise the person is asked which verses stay. The answer is written into the sheet
 (`{x_verses}`), so the question is not asked again.
 
+## What a research corrects by itself
+
+`correct.py` changes the chosen sheet only where other sources say so, and names them: an umlaut the page
+writes out ("glaenzend"), when a recording or another page has the word with its umlaut; a word, when at
+least two independent sources (another artist, another site) sing the same other word between the same
+neighbours and none sings it as printed. A placeholder artist ("Misc Christmas") becomes the artist the
+person searched for, else who the song's Wikipedia article names: a model reads the article, and its answer
+counts only when the words it quotes stand there and hold every name. What nobody vouches for stays a doubt.
+
+The page's text is version 1 in the history and the corrections are version 2. The sheet lists each one with
+its sources (`corrections`), as long as the sheet still holds it, and so does the report. A word that differs
+from the reference but is sung so by two other sources is no doubt (a typo of the reference).
+
 ## The research profile `sheets`
 
 `POST /api/sheets/research` searches the web for a song's chord sheets and keeps the best one. It is a
@@ -138,7 +151,8 @@ is the hub's own exact work (`research.py`):
 
 **Where data goes.** The research leaves the network only through the `web.*` tools of a node the person
 may use (the provenance rule, #220/#257): the search query is the song, artist and wish the person typed;
-a page is fetched only when a search of the same run returned it. The one URL the hub builds itself is
+a page is fetched only when a search of the same run returned it (the Wikipedia article of a song without an
+artist too). The one URL the hub builds itself is
 the lyrics lookup, made from the person's own request; it is sent with `person_url` so the node can tell
 it from a search hit. The model's judgement runs on the hub's own gateway (no external LLM API).
 

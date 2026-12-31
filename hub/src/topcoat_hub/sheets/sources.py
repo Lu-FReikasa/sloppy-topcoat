@@ -218,7 +218,7 @@ def _close(a: str, b: str) -> bool:
     return SequenceMatcher(None, a, b, autojunk=False).ratio() >= 0.85
 
 
-def _same_title(a: str, b: str) -> bool:
+def same_title(a: str, b: str) -> bool:
     return any(_close(x, y) for x in _keys(a) for y in _keys(b))
 
 
@@ -241,7 +241,7 @@ def lrclib_hits(output: str, song: str, artist: str = "") -> list[dict[str, Any]
             storable(str(hit.get(k) or ""))
             for k in ("trackName", "artistName", "albumName", "plainLyrics")
         )
-        if not _same_title(title, song):
+        if not same_title(title, song):
             continue
         if artist.strip() and not _same_artist(by, artist):
             continue
@@ -252,6 +252,11 @@ def lrclib_hits(output: str, song: str, artist: str = "") -> list[dict[str, Any]
                 "album": album,
                 "duration": hit.get("duration"),
                 "lyrics": lyrics,
+                **(
+                    {"url": f"https://lrclib.net/api/get/{hit['id']}"}
+                    if isinstance(hit.get("id"), int)
+                    else {}
+                ),
             }
         )
     return out

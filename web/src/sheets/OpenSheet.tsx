@@ -4,6 +4,7 @@ import type { ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
 import { sheetsHref } from "../route";
 import { Checks } from "./Checks";
+import { Corrections } from "./Corrections";
 import type { Instrument, SheetComparison, SheetDetail, SheetSummary } from "./types";
 import { PrintDialog } from "./PrintSheets";
 import { asWritten, collapseRepeats } from "./collapse";
@@ -171,6 +172,7 @@ export function OpenSheet({
       )}
       {error && <p className="error">{error}</p>}
       {tab === "sheet" && <Checks checks={sheet.checks} choice={sheet.verse_choice} onKeep={keepVerses} busy={keeping} />}
+      {tab === "sheet" && <Corrections corrections={sheet.corrections} />}
       {tab === "sheet" && <Body items={collapse ? collapseRepeats(v.sections) : asWritten(v.sections)} />}
       {tab === "sources" && <Sources api={api} sheet={sheet} />}
       {tab === "versions" && <Versions api={api} id={id} versions={versions} />}

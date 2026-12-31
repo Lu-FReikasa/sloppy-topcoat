@@ -4996,6 +4996,13 @@
       "version": "version: {{value}}",
       "tuning": "tuning: {{value}}"
     },
+    "corrected": {
+      "title": "Corrected automatically",
+      "artist": "Artist",
+      "source": "Source",
+      "asked": "as named in your search",
+      "historyHint": "The version before the corrections is in the history."
+    },
     "check": {
       "title": "Please check",
       "single_source": "Only one source was found: nothing was compared.",

@@ -851,6 +851,7 @@
         {"key":"sheets.check.sung","kind":"switch","en":"in {{n}} of {{of}} recordings","de":"in {{n}} von {{of}} Aufnahmen"},
         {"key":"sheets.check.keepTicked","kind":"button","en":"Keep the ticked ones","de":"Nur angehakte behalten"},
         {"key":"sheets.check.keepAll","kind":"button","en":"Keep all","de":"Alle behalten"},
+        {"key":"sheets.corrected.title","kind":"section","en":"Corrected automatically","de":"Automatisch korrigiert"},
         {"key":"sheets.compare","kind":"button","en":"Compare","de":"Vergleichen"},
         {"key":"sheets.fullText","kind":"button","en":"Full text","de":"Volltext"},
         {"key":"sheets.history.chat","kind":"link","en":"Open the chat","de":"Chat öffnen"},
