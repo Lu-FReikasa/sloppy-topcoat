@@ -40,6 +40,13 @@ def test_a_written_out_umlaut_is_corrected_from_one_source_and_the_chord_stays()
     ]
 
 
+def test_an_umlaut_is_found_in_a_word_others_write_in_two() -> None:
+    text = "{title: T}\n\n[C]mit hellgla[G]enzendem Strahl\n"
+    out, done = fixed(heard("a", "mit hell glänzendem Strahl"), text=text)
+    assert "[C]mit hellglä[G]nzendem Strahl" in out
+    assert set(done) == {"hellglaenzendem → hellglänzendem"}
+
+
 def test_a_word_needs_two_sources_and_none_that_sings_it_as_printed() -> None:
     assert "on him tonight" in fixed(heard("a"))[0]
     assert "on him tonight" in fixed(heard("a"), heard("a"))[0]  # the same artist twice
