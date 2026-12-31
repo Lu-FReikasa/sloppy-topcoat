@@ -1589,6 +1589,7 @@ async def _one_step(
 
 
 REFUSED_ANSWER = "Planer-Antwort (abgelehnt): "
+UNREAD = "die Werkstatt konnte nicht gelesen werden, kein Schritt ausgeführt: "
 MAX_REFUSED_ANSWER = 8000
 
 
@@ -1819,6 +1820,12 @@ async def run_steps(
         if plan is None:  # what it answered instead (live 2026-11-19: "the plan has no steps")
             out.failed += f"; die letzte Antwort begann mit: {answer.strip()[:600]!r}"
         out.edits, out.files = list(base_edits), list(base_files)  # not lost with the plan
+        return out
+    if unread := sorted({s.path for s in plan.steps} - set(files)):
+        # left out by the read (None would be "no such file"): a step would see an empty file and
+        # every REPLACE SYMBOL of it would miss (Tesseract run 3)
+        out.failed = f"{UNREAD}{', '.join(unread)}"
+        out.edits, out.files = list(base_edits), list(base_files)
         return out
     out.summary = plan.summary
     out.edits = list(base_edits)

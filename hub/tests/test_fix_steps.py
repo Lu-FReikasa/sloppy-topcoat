@@ -1163,3 +1163,17 @@ def test_a_block_that_holds_another_block_s_markers_is_refused() -> None:
     edits, _, problems = fs.parse_blocks(answer, "web/src/a.ts")
     assert edits == []
     assert problems and "marker" in problems[0]
+
+
+@pytest.mark.asyncio
+async def test_a_file_that_could_not_be_read_stops_the_steps_with_that_reason() -> None:
+    """Live 2026-12-31 (Tesseract run 3): the steps saw empty files, and the fix failed with
+    "REPLACE SYMBOL 'boxed' is not in the file"."""
+
+    async def nothing(paths: list[str]) -> dict[str, str | None]:
+        return {}
+
+    asker = Asker([])
+    out = await fs.run_steps(asker, nothing, "Frage", plan(), "p")
+    assert out.failed.startswith(fs.UNREAD)
+    assert not out.edits
