@@ -32,8 +32,20 @@ from difflib import SequenceMatcher
 from typing import Any, Protocol
 from urllib.parse import quote, urlparse
 
-from topcoat_hub.sheets import chordpro, compare, plaintext, rules, sources, tidy, verses
+from topcoat_hub.sheets import (
+    author,
+    checks,
+    chordpro,
+    compare,
+    correct,
+    plaintext,
+    rules,
+    sources,
+    tidy,
+    verses,
+)
 from topcoat_hub.sheets.chordpro import Sheet
+from topcoat_hub.sheets.correct import Correction, Witness
 from topcoat_hub.sheets.sources import Found
 
 PROFILE = "sheets"
@@ -109,7 +121,10 @@ class Outcome:
     reference: dict[str, Any] | None
     log: list[str]
     failed: list[str]  # pages that could not be read, with the reason
-    use: verses.Use | None = None  # how many recordings sing each verse of ``main``
+    use: verses.Use | None = None  # how many recordings sing each verse of ``sheet``
+    sheet: Sheet | None = None  # the chosen one corrected (``main.sheet``: as its page has it)
+    corrections: list[Correction] = field(default_factory=list)
+    vouched: list[str] = field(default_factory=list)  # words others sing as the sheet does
 
     @property
     def unverified(self) -> bool:
@@ -124,10 +139,13 @@ class Outcome:
             entry = {**s.stored(c), "chosen": s is self.main}
             if s is self.main:
                 entry["reference"] = self.reference
+                entry["corrections"] = [c.stored() for c in self.corrections]
+                entry["vouched"] = self.vouched
                 use = self.use
                 if use is not None and use.recordings:
-                    lines = [verses.first_line(s.sheet.sections[i])
-                             for i in verses.verse_parts(s.sheet)]  # fmt: skip
+                    sheet = self.sheet or s.sheet
+                    lines = [verses.first_line(sheet.sections[i])
+                             for i in verses.verse_parts(sheet)]  # fmt: skip
                     entry["verses"] = {
                         "recordings": use.recordings,
                         "sung": dict(zip(lines, use.sung, strict=True)),
@@ -393,8 +411,45 @@ async def research(
         if main.excluded:
             say("unverified: every source was ruled out")
     # every verse looked for in up to 20 recordings: most of a second for a long song
-    use = await asyncio.to_thread(verses.use, main.sheet, references) if main else None
-    return Outcome(req, main, srcs, comparisons, reference, log, failed, use)
+    if main is None:
+        return Outcome(req, None, srcs, comparisons, reference, log, failed)
+    sheet, corrections, vouched = await _corrected(web, judge, req, main, srcs, references, say)
+    use = await asyncio.to_thread(verses.use, sheet, references)
+    return Outcome(
+        req, main, srcs, comparisons, reference, log, failed, use, sheet, corrections, vouched
+    )
+
+
+async def _corrected(
+    web: Web, judge: Judge | None, req: Request, main: Source, srcs: list[Source],
+    references: list[dict[str, Any]], say: Callable[[str], None],
+) -> tuple[Sheet, list[Correction], list[str]]:  # fmt: skip
+    """The chosen sheet with what other sources correct in it (``correct.py``)."""
+    sheet = main.sheet.transpose(0)
+    heard = [
+        Witness(
+            f"recording {_norm(str(r['artist']))}",
+            f"{r['artist']} - {r['title']} (lrclib.net)",
+            r.get("url"),
+            str(r["lyrics"]),
+        )
+        for r in references[:20]
+    ]
+    for s in srcs:
+        if s is not main and "other_title" not in s.flags:
+            text = "\n".join(ln.lyrics for sec in s.sheet.sections if sec.kind != "tab"
+                             for ln in sec.lines if ln.comment is None)  # fmt: skip
+            title = f"{s.found.title or s.found.url} ({s.found.site})"
+            heard.append(Witness(f"page {s.found.site}", title, s.found.url, text))
+    done, vouched = await asyncio.to_thread(correct.words, sheet, heard)
+    if checks.is_placeholder(sheet.artist):
+        by = await author.find(web, judge, req.song, req.artist, sheet.artist, references, say)
+        if by is not None:
+            sheet.artist = by.new
+            done.append(by)
+    for c in done:
+        say(f"corrected: {c.text()}")
+    return sheet, done, vouched
 
 
 def _cmp(a: Sheet, b: Sheet) -> dict[str, Any]:
@@ -514,6 +569,8 @@ _T = {
         "tidied": "Bereinigt: {removed} Kopf-/Notizzeilen entfernt",
         "named": "Teile benannt (nach den anderen Quellen): {named}",
         "filled": "Akkorde ergänzt (die Quelle schreibt sie nur einmal): {filled}",
+        "corrected": "Korrigiert, mit Quelle",
+        "asked": "so in der Suche angegeben",
         "kinds": {
             "key": "Tonart", "capo": "Kapo", "form": "Ablauf", "lyrics": "Text",
             "chords": "Akkorde",
@@ -537,6 +594,8 @@ _T = {
         "tidied": "Cleaned: {removed} header/note lines removed",
         "named": "Parts named (after the other sources): {named}",
         "filled": "Chords filled in (the source writes them once): {filled}",
+        "corrected": "Corrected, with the source",
+        "asked": "as named in the search",
         "kinds": {
             "key": "Key", "capo": "Capo", "form": "Form", "lyrics": "Lyrics", "chords": "Chords",
             "chord_detail": "Chord detail", "chord_position": "Chord position",
@@ -547,6 +606,12 @@ _T = {
 
 def _cell(text: Any) -> str:
     return str(text if text is not None else "-").replace("|", "/").replace("\n", " ")
+
+
+def reason(out: Outcome, language: str = "de") -> str:
+    """The corrections as the history names them (the sources are on the sheet)."""
+    t = _T.get(language, _T["en"])
+    return f"{t['corrected']}: {'; '.join(c.text() for c in out.corrections)}"[:500]
 
 
 def report(out: Outcome, language: str = "de") -> str:
@@ -580,6 +645,15 @@ def report(out: Outcome, language: str = "de") -> str:
         if done.filled:
             lines.append(f"- {t['filled'].format(filled=', '.join(done.filled))}")
         if done.removed or done.named or done.filled:
+            lines.append("")
+        if out.corrections:
+            lines += [f"### {t['corrected']}", ""]
+            for fix in out.corrections:
+                by = ", ".join(
+                    f"[{_cell(s['title'])}]({s['url']})" if s["url"] else _cell(s["title"])
+                    for s in fix.sources
+                )
+                lines.append(f"- {_cell(fix.text())}: {by or t['asked']}")
             lines.append("")
     lines += [f"## {t['sources']}", "", t["cols"], "|" + "---|" * 9]
     for i, s in enumerate(out.sources):

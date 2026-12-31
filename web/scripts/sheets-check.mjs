@@ -84,6 +84,13 @@ const DETAIL = {
     { code: "lyrics_differ", detail: ["tonight → today"] },
     { code: "many_verses", detail: ["6"] },
   ],
+  corrections: [
+    { kind: "word", old: "him", new: "me", sources: [
+      { title: "An Artist With A Long Name - Example Song (lrclib.net)", url: "https://example.org/1" },
+      { title: "Another Example Band - Example Song (lrclib.net)", url: "https://example.org/2" },
+    ] },
+    { kind: "artist", old: "Misc Christmas", new: "Ada Example / Bert Sample", sources: [] },
+  ],
   verse_choice: {
     recordings: 2,
     verses: [1, 2, 3, 4, 5, 6].map((n) => ({ index: n - 1, label: `Verse ${n}`, line: "Walking down the road tonight and every night again", sung: n < 4 ? 2 : 0, keep: n < 4 })),

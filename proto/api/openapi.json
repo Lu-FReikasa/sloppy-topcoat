@@ -5072,6 +5072,32 @@
     "title": "CoreOverview",
     "type": "object"
    },
+   "CorrectionSource": {
+    "additionalProperties": false,
+    "properties": {
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Url"
+     }
+    },
+    "required": [
+     "title",
+     "url"
+    ],
+    "title": "CorrectionSource",
+    "type": "object"
+   },
    "CreateLocal": {
     "additionalProperties": false,
     "properties": {
@@ -22930,6 +22956,44 @@
     "title": "SheetComparison",
     "type": "object"
    },
+   "SheetCorrection": {
+    "additionalProperties": false,
+    "description": "One thing the research corrected (``sheets.correct``). No sources: the person's own search\nnamed it (the artist).",
+    "properties": {
+     "kind": {
+      "enum": [
+       "umlaut",
+       "word",
+       "artist"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "new": {
+      "title": "New",
+      "type": "string"
+     },
+     "old": {
+      "title": "Old",
+      "type": "string"
+     },
+     "sources": {
+      "items": {
+       "$ref": "#/components/schemas/CorrectionSource"
+      },
+      "title": "Sources",
+      "type": "array"
+     }
+    },
+    "required": [
+     "kind",
+     "old",
+     "new",
+     "sources"
+    ],
+    "title": "SheetCorrection",
+    "type": "object"
+   },
    "SheetCreate": {
     "additionalProperties": false,
     "properties": {
@@ -23062,6 +23126,13 @@
       "title": "Checks",
       "type": "array"
      },
+     "corrections": {
+      "items": {
+       "$ref": "#/components/schemas/SheetCorrection"
+      },
+      "title": "Corrections",
+      "type": "array"
+     },
      "created_at": {
       "anyOf": [
        {
@@ -23175,6 +23246,7 @@
      "view",
      "source_list",
      "checks",
+     "corrections",
      "verse_choice"
     ],
     "title": "SheetOut",

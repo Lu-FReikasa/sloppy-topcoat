@@ -77,6 +77,14 @@ export interface SheetFinding {
   detail: string[];
 }
 
+/** One thing the research corrected by itself. No sources: the person's own search named it. */
+export interface SheetCorrection {
+  kind: "umlaut" | "word" | "artist";
+  old: string;
+  new: string;
+  sources: { title: string; url: string | null }[];
+}
+
 export interface VerseChoice {
   recordings: number;
   verses: { index: number; label: string; line: string; sung: number | null; keep: boolean }[];
@@ -86,6 +94,7 @@ export interface SheetDetail extends SheetSummary {
   view: SheetView;
   source_list: SheetSource[];
   checks: SheetFinding[];
+  corrections: SheetCorrection[];
   verse_choice: VerseChoice | null;
 }
 

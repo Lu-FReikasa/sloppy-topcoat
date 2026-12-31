@@ -27,7 +27,7 @@ from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.db import get_db
 from topcoat_hub.models import SetlistItemRow, SetlistRow, SheetRow, SheetVersionRow
 from topcoat_hub.services import services
-from topcoat_hub.sheets import changes, checks, chordpro, verses
+from topcoat_hub.sheets import changes, checks, chordpro, correct, verses
 from topcoat_hub.sheets.render import render
 from topcoat_hub.sheets.research import Request as ResearchRequest
 from topcoat_hub.sheets.setlists import MAX_ITEMS, Item, SetlistStore
@@ -95,6 +95,9 @@ def full(
         "view": shown,
         "source_list": sources,
         "checks": checks.findings(sheet, row.sources or []),
+        "corrections": correct.in_force(
+            sheet, next((s["corrections"] for s in row.sources or [] if s.get("corrections")), [])
+        ),
         "verse_choice": checks.verse_choice(sheet, row.sources or []),
     }
 

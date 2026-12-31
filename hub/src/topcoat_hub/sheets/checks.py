@@ -36,6 +36,10 @@ _LEFTOVER = re.compile(
 )
 
 
+def is_placeholder(artist: str) -> bool:
+    return _PLACEHOLDER.match(artist.strip()) is not None
+
+
 def _lyric_lines(sheet: Sheet) -> list[str]:
     return [
         ln.lyrics.strip()
@@ -67,8 +71,9 @@ def _plain(text: str) -> str:
     return " ".join(_words(text)).lower()
 
 
-def _differences(lines: list[str], reference: str) -> list[str]:
-    """Single words the sheet sings otherwise than the reference ("winter → christmas")."""
+def _differences(lines: list[str], reference: str, vouched: list[str]) -> list[str]:
+    """Single words the sheet sings otherwise than the reference ("winter → christmas"), without
+    those other sources sing as the sheet does (``correct.py``): a typo of the reference."""
     mine, theirs = _words(" ".join(lines))[:MAX_WORDS], _words(reference)[:MAX_WORDS]
     sm = SequenceMatcher(
         None, [w.lower() for w in mine], [w.lower() for w in theirs], autojunk=False
@@ -76,7 +81,10 @@ def _differences(lines: list[str], reference: str) -> list[str]:
     out = [
         f"{' '.join(mine[a:b])} → {' '.join(theirs[c:d])}"
         for tag, a, b, c, d in sm.get_opcodes()
-        if tag == "replace" and b - a == d - c and b - a <= 2
+        if tag == "replace"
+        and b - a == d - c
+        and b - a <= 2
+        and not all(w.lower() in vouched for w in mine[a:b])
     ]
     return list(dict.fromkeys(out))
 
@@ -102,9 +110,9 @@ def findings(sheet: Sheet, sources: list[dict[str, Any]]) -> list[dict[str, Any]
             else:
                 lyrics = str(reference.get("lyrics") or "")
                 sung = f" {_plain(lyrics)} "
-                if differ := _differences(lines, lyrics):
+                if differ := _differences(lines, lyrics, chosen.get("vouched") or []):
                     add("lyrics_differ", differ)
-    if _PLACEHOLDER.match(sheet.artist.strip()):
+    if is_placeholder(sheet.artist):
         add("placeholder_artist", [sheet.artist])
     if ascii_words := [m.group() for ln in lines for m in _ASCII_UMLAUT.finditer(ln)]:
         add("ascii_umlauts", list(dict.fromkeys(ascii_words)))

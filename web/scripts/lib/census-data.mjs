@@ -246,7 +246,7 @@ const DETAILS = [
   }],
   [/^\/api\/wiki\/pages\/[^/]+$/, (d) => ({ ...d, shown: { ...d.shown, body: BODY, meta: {} } })],
   [/^\/api\/sheets\/0[^/]+$/, (d) => ({
-    ...d, ...SONG, capo: 2, view_transpose: 0, source_list: [], checks: [], verse_choice: null,
+    ...d, ...SONG, capo: 2, view_transpose: 0, source_list: [], checks: [], corrections: [], verse_choice: null,
     view: {
       ...SONG, key_estimated: false, shown_key: "D", capo: 2, capo_view: true, transpose: 0, original_key: "D", chordpro: "{title: x}\n",
       flow: [{ index: 0, kind: "verse", label: "Verse 1", repeat_of: null }, { index: 1, kind: "chorus", label: "Chorus", repeat_of: null }],

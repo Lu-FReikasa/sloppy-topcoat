@@ -65,6 +65,7 @@ function detail(capoView: boolean, chords: [string, string]): SheetDetail {
       chordpro: "{title: Example Song}\n",
     },
     checks: [],
+    corrections: [],
     verse_choice: null,
     source_list: [
       { url: "https://tabs.ultimate-guitar.com/tab/x/y-chords-1", title: "Example Song", version: "studio", note: null, text: "raw page text", complete: true,

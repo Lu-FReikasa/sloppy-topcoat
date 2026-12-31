@@ -162,6 +162,21 @@ class SheetFinding(Answer):
     detail: list[str]
 
 
+class CorrectionSource(Answer):
+    title: str
+    url: str | None
+
+
+class SheetCorrection(Answer):
+    """One thing the research corrected (``sheets.correct``). No sources: the person's own search
+    named it (the artist)."""
+
+    kind: Literal["umlaut", "word", "artist"]
+    old: str
+    new: str
+    sources: list[CorrectionSource]
+
+
 class VerseOption(Answer):
     index: int
     label: str
@@ -181,6 +196,7 @@ class SheetOut(SheetSummary):
     view: dict[str, Any]
     source_list: list[SheetSource]
     checks: list[SheetFinding]
+    corrections: list[SheetCorrection]
     verse_choice: VerseChoiceView | None
 
 

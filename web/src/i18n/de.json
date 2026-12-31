@@ -4996,6 +4996,13 @@
       "version": "Fassung: {{value}}",
       "tuning": "Stimmung: {{value}}"
     },
+    "corrected": {
+      "title": "Automatisch korrigiert",
+      "artist": "Interpret",
+      "source": "Quelle",
+      "asked": "wie in deiner Suche angegeben",
+      "historyHint": "Die Fassung vor den Korrekturen steht im Verlauf."
+    },
     "check": {
       "title": "Bitte prüfen",
       "single_source": "Nur eine Quelle gefunden: Es wurde nichts verglichen.",
