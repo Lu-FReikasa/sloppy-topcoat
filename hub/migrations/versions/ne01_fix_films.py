@@ -4,8 +4,8 @@ Revision ID: ne01_fix_films
 Revises: nd01_node_owner
 """
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision = "ne01_fix_films"

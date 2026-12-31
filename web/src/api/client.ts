@@ -2259,7 +2259,7 @@ export class ApiClient {
 
   /** The film of a fix's animations (hub fix_film.py, D158). */
   fixFilm(id: string): Promise<import("../project/types").FixFilmData> {
-    return this.request(`/api/project/fixes/${encodeURIComponent(id)}/film`);
+    return this.request("GET", `/api/project/fixes/${encodeURIComponent(id)}/film`);
   }
 
   /** The fixes of an issue (hub issue_fixes.py, D103, D104). */

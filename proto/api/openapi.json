@@ -6186,6 +6186,74 @@
     "title": "FiledIssue",
     "type": "object"
    },
+   "FilmOut": {
+    "additionalProperties": false,
+    "description": "The film of a fix's animations (``fix_film.FilmService.view``); no state without one.",
+    "properties": {
+     "note": {
+      "title": "Note",
+      "type": "string"
+     },
+     "scenes": {
+      "items": {
+       "$ref": "#/components/schemas/FilmScene"
+      },
+      "title": "Scenes",
+      "type": "array"
+     },
+     "state": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "State"
+     }
+    },
+    "required": [
+     "state",
+     "note",
+     "scenes"
+    ],
+    "title": "FilmOut",
+    "type": "object"
+   },
+   "FilmScene": {
+    "additionalProperties": false,
+    "properties": {
+     "frames": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Frames",
+      "type": "array"
+     },
+     "measure": {
+      "additionalProperties": true,
+      "title": "Measure",
+      "type": "object"
+     },
+     "scene": {
+      "title": "Scene",
+      "type": "string"
+     },
+     "step_ms": {
+      "title": "Step Ms",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "scene",
+     "step_ms",
+     "measure",
+     "frames"
+    ],
+    "title": "FilmScene",
+    "type": "object"
+   },
    "FixBody": {
     "additionalProperties": false,
     "properties": {
@@ -41995,6 +42063,46 @@
      }
     },
     "summary": "Discard Fix"
+   }
+  },
+  "/api/project/fixes/{fix_id}/film": {
+   "get": {
+    "operationId": "fix_film_api_project_fixes__fix_id__film_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "fix_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Fix Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FilmOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Fix Film"
    }
   },
   "/api/project/fixes/{fix_id}/rollout": {

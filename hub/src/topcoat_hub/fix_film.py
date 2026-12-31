@@ -233,7 +233,7 @@ class FilmService:
         taken = 0
         for film in shown:
             first, count = int(film["first"]), int(film["frames"])
-            if not (0 <= first and 0 < count and first + count <= MAX_PICTURES):
+            if not (first >= 0 and count > 0 and first + count <= MAX_PICTURES):
                 raise ValueError("the browser names pictures that cannot be")
             taken += count
             if taken > MAX_PICTURES:

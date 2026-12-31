@@ -221,6 +221,7 @@ SECURITY_CORE = (
     "web/src/project/AktenScopeCard.tsx",
     "web/src/project/AppBadge.tsx",
     "web/src/project/ChangeSetCard.tsx",
+    "web/src/project/FixFilm.tsx",
     "web/src/project/FixHistoryRow.tsx",
     "web/src/project/fixHistory.ts",
     "web/src/project/IssueScopeCards.tsx",
