@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { reducedMotion } from "../motion";
-import { boxed, pickScene, type IdleScene } from "./idleScenes";
+import { boxed, COLS, pickScene, ROWS, type IdleScene } from "./idleScenes";
 
 /** The scene shown last in this page: the next empty chat gets another one. */
 let last: string | null = null;
@@ -21,7 +21,7 @@ export function IdleArt({ scene }: { scene?: IdleScene }) {
   useEffect(() => {
     const film = shown.start(Math.random);
     const draw = () => {
-      if (place.current) place.current.textContent = boxed(film()).join("\n");
+      if (place.current) place.current.textContent = boxed(film(), shown.cols ?? COLS, shown.rows ?? ROWS).join("\n");
     };
     draw();
     if (reducedMotion()) return;
@@ -30,5 +30,5 @@ export function IdleArt({ scene }: { scene?: IdleScene }) {
     }, shown.ms);
     return () => clearInterval(timer);
   }, [shown]);
-  return <pre ref={place} className="idle-art" aria-hidden="true" data-testid="idle-art" data-scene={shown.name} />;
+  return <pre ref={place} className="idle-art" aria-hidden="true" data-testid="idle-art" data-scene={shown.name} data-cols={shown.cols ?? COLS} data-rows={shown.rows ?? ROWS} />;
 }

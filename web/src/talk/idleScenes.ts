@@ -18,30 +18,33 @@ export interface IdleScene {
   /** How long a picture stands, in ms. */
   ms: number;
   start: (chance: Chance) => Film;
+  /** Width of the drawing area (defaults to COLS). */
+  cols?: number;
+  /** Height of the drawing area (defaults to ROWS). */
+  rows?: number;
 }
 
 const WIDE = Array.from({ length: COLS });
 const HIGH = Array.from({ length: ROWS });
 
-/** The picture in the middle of the box: always ROWS lines of COLS characters. */
-export function boxed(lines: readonly string[]): string[] {
-  const shown = lines.slice(0, ROWS);
-  const width = Math.min(COLS, Math.max(0, ...shown.map((l) => l.length)));
-  const left = Math.floor((COLS - width) / 2);
-  const above = Math.floor((ROWS - shown.length) / 2);
-  return HIGH.map((_, y) => (" ".repeat(left) + (shown[y - above] ?? "")).slice(0, COLS).padEnd(COLS));
+/** The picture in the middle of the box: always `rows` lines of `cols` characters. */
+export function boxed(lines: readonly string[], cols = COLS, rows = ROWS): string[] {
+  const shown = lines.slice(0, rows);
+  const width = Math.min(cols, Math.max(0, ...shown.map((l) => l.length)));
+  const left = Math.floor((cols - width) / 2);
+  const above = Math.floor((rows - shown.length) / 2);
+  return Array.from({ length: rows }, (_, y) => (" ".repeat(left) + (shown[y - above] ?? "")).slice(0, cols).padEnd(cols));
 }
 
-/** An empty sheet and a pen that draws only inside it. */
-function sheet() {
-  const cells = HIGH.map(() => WIDE.map(() => " "));
+function sheet(cols = COLS, rows = ROWS) {
+  const cells = Array.from({ length: rows }, () => Array.from({ length: cols }, () => " "));
   return {
     put(x: number, y: number, text: string) {
       const row = cells[Math.round(y)];
       if (!row) return;
       [...text].forEach((c, i) => {
         const at = Math.round(x) + i;
-        if (c !== " " && at >= 0 && at < COLS) row[at] = c;
+        if (c !== " " && at >= 0 && at < cols) row[at] = c;
       });
     },
     lines: () => cells.map((r) => r.join("")),
@@ -286,6 +289,96 @@ function clipper(): Film {
   };
 }
 
+const TESS_COLS = 66;
+const TESS_ROWS = 24;
+const TESS_CORNERS: [number, number, number, number][] = [-1, 1].flatMap((w) => [-1, 1].flatMap((x) => [-1, 1].flatMap((y) => [-1, 1].map((z) => [w, x, y, z] as [number, number, number, number]))));
+const TESS_EDGES: readonly (readonly [readonly [number, number, number, number], readonly [number, number, number, number]])[] = TESS_CORNERS.flatMap((a, i) => TESS_CORNERS.slice(i + 1)
+  .filter((b) => a.filter((v, k) => v !== b[k]).length === 1)
+  .map((b) => [a, b] as const),
+);
+
+function fit(points: readonly { x: number; y: number; depth: number }[]) {
+  const xs = points.map((p) => p.x);
+  const ys = points.map((p) => p.y);
+  const minX = Math.min(...xs);
+  const maxX = Math.max(...xs);
+  const minY = Math.min(...ys);
+  const maxY = Math.max(...ys);
+  const sx = maxX > minX ? 51 / (maxX - minX) : 1;
+  const sy = maxY > minY ? 19 / (maxY - minY) : 1;
+  return points.map((p) => ({
+    x: 7 + (p.x - minX) * sx,
+    y: 2 + (p.y - minY) * sy,
+    depth: p.depth,
+  }));
+}
+
+function tesseract(): Film {
+  let t = 0;
+  return () => {
+    const { put, lines } = sheet(TESS_COLS, TESS_ROWS);
+    const cx = (TESS_COLS - 1) / 2;
+    const cy = (TESS_ROWS - 1) / 2;
+    const D4 = 16;
+    const E3 = 14;
+    const a = t * 0.012;
+    const b = t * 0.008;
+    const c = t * 0.005;
+    const sa = Math.sin(a);
+    const ca = Math.cos(a);
+    const sb = Math.sin(b);
+    const cb = Math.cos(b);
+    const sc = Math.sin(c);
+    const cc = Math.cos(c);
+    const project = (v: readonly [number, number, number, number]) => {
+      const [w0, x0, y0, z0] = v;
+      const w1 = w0 * ca + x0 * sa;
+      const x1 = x0 * ca - w0 * sa;
+      const y2 = y0 * cb + z0 * sb;
+      const z2 = z0 * cb - y0 * sb;
+      const x3 = x1 * cc + y2 * sc;
+      const y3 = y2 * cc - x1 * sc;
+      const f4 = D4 / (D4 - w1);
+      const x4 = x3 * f4;
+      const y4 = y3 * f4;
+      const z4 = z2 * f4;
+      const f3 = E3 / (E3 + z4);
+      return { x: cx + x4 * f3, y: cy + y4 * f3, depth: z4 };
+    };
+    const projected = fit(TESS_CORNERS.map(project));
+    const drawn = TESS_EDGES
+      .map(([ea, eb]) => ({
+        p: projected[TESS_CORNERS.findIndex((c) => c[0] === ea[0] && c[1] === ea[1] && c[2] === ea[2] && c[3] === ea[3])]!,
+        q: projected[TESS_CORNERS.findIndex((c) => c[0] === eb[0] && c[1] === eb[1] && c[2] === eb[2] && c[3] === eb[3])]!,
+      }))
+      .sort((m, n) => (n.p.depth + n.q.depth) - (m.p.depth + m.q.depth));
+    for (const { p, q } of drawn) {
+      const avgDepth = (p.depth + q.depth) / 2;
+      const dx = q.x - p.x;
+      const dy = q.y - p.y;
+      const adx = Math.abs(dx);
+      const ady = Math.abs(dy);
+      let ch: string;
+      if (avgDepth > 0.8) { ch = "."; }
+      else if (adx > ady * 3) { ch = "-"; }
+      else if (ady > adx * 3) { ch = "|"; }
+      else if (dx * dy > 0) { ch = "\\"; }
+      else { ch = "/"; }
+      const steps = Math.max(Math.ceil(Math.max(adx, ady)), 1);
+      for (let i = 0; i <= steps; i++) {
+        const fx = p.x + (dx * i) / steps;
+        const fy = p.y + (dy * i) / steps;
+        if (ch !== "." || i % 2 === 0) put(fx, fy, ch);
+      }
+    }
+    for (const pt of projected) {
+      put(pt.x, pt.y, pt.depth > 0.8 ? "." : "#");
+    }
+    t += 1;
+    return lines();
+  };
+}
+
 export const SCENES: readonly IdleScene[] = [
   { name: "drift", ms: 700, start: drift },
   { name: "torus", ms: 160, start: torus },
@@ -296,6 +389,7 @@ export const SCENES: readonly IdleScene[] = [
   { name: "aquarium", ms: 150, start: aquarium },
   { name: "dino", ms: 90, start: dino },
   { name: "clipper", ms: 260, start: clipper },
+  { name: "tesseract", ms: 120, start: tesseract, cols: TESS_COLS, rows: TESS_ROWS },
 ];
 
 /** One of the scenes, not the one that was shown last. */
