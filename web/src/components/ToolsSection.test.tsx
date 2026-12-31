@@ -227,3 +227,24 @@ describe("ToolsSection", () => {
     await waitFor(() => expect(screen.queryByText("Wer was nutzen darf")).toBeNull());
   });
 });
+
+describe("capability switches", () => {
+  it("switches a whole group and saves the list into the node's config", async () => {
+    const mock = setup(
+      { "PUT /api/nodes/n1/config": { config: {}, config_hash: "a".repeat(64) } },
+      { roles: ["tools"], capabilities: ["system.gone", "docker.ps"] },
+    );
+    await screen.findByRole("table");
+    const group = screen.getByRole<HTMLInputElement>("checkbox", { name: "Alle Fähigkeiten von docker" });
+    expect(group.indeterminate).toBe(true);
+    expect(screen.queryByRole("button", { name: "Fähigkeiten speichern" })).toBeNull();
+    fireEvent.click(group);
+    fireEvent.click(screen.getByRole("button", { name: "Fähigkeiten speichern" }));
+    await waitFor(() => expect(mock.calls.some((c) => c.method === "PUT")).toBe(true));
+    expect(mock.calls.find((c) => c.method === "PUT")?.body).toEqual({
+      roles: ["tools"],
+      // a capability that is on but not offered right now stays
+      capabilities: ["system.gone", "docker.ps", "docker.logs", "docker.restart"],
+    });
+  });
+});

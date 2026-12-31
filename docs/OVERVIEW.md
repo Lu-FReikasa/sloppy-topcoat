@@ -97,7 +97,10 @@ summary build fresh prompts from the database and do not continue the author's c
 A node is a program on a machine. *Homelab › Nodes* shows the physical machines, each
 with the utilisation of its CPU and GPU (a graph with the last half hour) and its RAM and VRAM
 (bars); virtual machines hang below the host they run on, and the tool, dev and compute nodes below
-the machine they run on. A node belongs to the machine its name points at (`tools-alpha` runs on
+the machine they run on. A machine that computes is listed once, with all its nodes; only machines
+without a compute node are in the tools table. A node page of such a machine switches between its
+nodes, sets capabilities with switches ("Rights & capabilities") and, on a dev node, shows the
+workshop settings instead of the model ones. A node belongs to the machine its name points at (`tools-alpha` runs on
 `alpha`); an admin names the machines, marks a VM and its host, and moves a node, on the same page
 ("Arrange machines"; stored as the hub setting `machines`, `hub/src/topcoat_hub/machines.py`). The
 CPU figure is the heartbeat field `cpu_util` (all logical processors together; a node that cannot

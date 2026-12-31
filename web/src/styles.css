@@ -4986,3 +4986,21 @@ button.tg-card-pick:focus-visible { outline: 2px solid var(--accent); outline-of
     align-items: stretch;
   }
 }
+
+/* one machine, several nodes: the switch above the node page */
+.machine-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+.machine-switch a {
+  padding: 0.15rem 0.6rem;
+  border: 1px solid transparent;
+}
+.machine-switch a[aria-current="page"] {
+  border-color: currentColor;
+  font-weight: 600;
+  text-decoration: none;
+}

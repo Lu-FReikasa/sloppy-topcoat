@@ -4,9 +4,7 @@ import { UnauthorizedError, type ApiClient } from "../api/client";
 import { describeError, toActionError } from "../errors";
 import { formatDateTime, formatInt } from "../format";
 import { dockerHostOf, readsTheDaemonSocket } from "../dockerHost";
-import { capabilityDescription } from "../i18n/shipped";
-import { oneLine } from "../summaries";
-import { capabilityStatus, inputTemplate, outputText, parseInput, toggleGrant } from "../tools";
+import { inputTemplate, outputText, parseInput, toggleGrant } from "../tools";
 import type {
   GrantRow,
   NodeCapabilities,
@@ -15,10 +13,13 @@ import type {
   ToolResult,
   UserRow,
 } from "../types";
+import { CapabilitiesTable } from "./CapabilitiesTable";
 
 interface Props {
   api: ApiClient;
   node: NodeDetail;
+  /** The capability switches saved the node's config. */
+  onSaved?: () => void;
 }
 
 /**
@@ -26,7 +27,7 @@ interface Props {
  * form to run one (read-only; every call is logged), the recent calls and — for an admin — who may
  * run what on this node (D20).
  */
-export function ToolsSection({ api, node }: Props) {
+export function ToolsSection({ api, node, onSaved }: Props) {
   const { t, i18n } = useTranslation();
   const [caps, setCaps] = useState<NodeCapabilities | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -76,45 +77,20 @@ export function ToolsSection({ api, node }: Props) {
       {caps.offered.length === 0 ? (
         <p className="muted">{t("tools.noneOffered")}</p>
       ) : (
-        <div className="table-wrap">
-          <table className="models capabilities">
-            <thead>
-              <tr>
-                <th>{t("tools.colName")}</th>
-                <th>{t("tools.colDescription")}</th>
-                <th>{t("tools.colState")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {caps.offered.map((c) => (
-                <tr key={c.name}>
-                  <td className="model-name">{c.name}</td>
-                  <td className="capability-description">
-                    <OneLine text={capabilityDescription(c, t)} />
-                  </td>
-                  <td className="capability-state">{t(`tools.status.${capabilityStatus(c, caps.enabled, caps.usable)}`)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <CapabilitiesTable
+          api={api}
+          node={node}
+          caps={caps}
+          onSaved={() => {
+            onSaved?.();
+            load();
+          }}
+        />
       )}
       <RunForm api={api} node={node} caps={caps} offline={offline} onDone={load} />
       <RecentCalls calls={calls} locale={i18n.language} />
       <Grants api={api} node={node} caps={caps} />
     </>
-  );
-}
-
-/** A description in one line; when that leaves something out, the line opens the whole text. */
-function OneLine({ text }: { text: string }) {
-  const { line, folded } = oneLine(text);
-  if (!folded) return <>{text}</>;
-  return (
-    <details className="one-line">
-      <summary>{line}</summary>
-      <p>{text}</p>
-    </details>
   );
 }
 
