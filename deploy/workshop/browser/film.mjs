@@ -16,10 +16,10 @@ import { build } from "./handbook.mjs";
 
 const NAME = /^[a-z][a-z0-9_-]{0,30}$/;
 export const MAX_SCENES = 3;
-const MAX_PICTURES = 128; // what lies on one sheet: a region starts at 8000 at most
+const MAX_PICTURES = 80; // what lies on one sheet: a region starts at 8000 at most
 const SECONDS = 18; // how much of a film is recorded, a little more than one slow turn
 const COLUMNS = 8;
-const CELL = { w: 1000, h: 500 };
+const CELL = { w: 1000, h: 800 };
 export const cell = (i) => ({ x: (i % COLUMNS) * CELL.w, y: Math.floor(i / COLUMNS) * CELL.h });
 
 /** The scenes the hub wants filmed, or null when the page is an ordinary one. */
@@ -43,6 +43,17 @@ const SEEDED = () => {
 export function film({ work, modules, lib, browser, note, logs, limit }, names) {
   const pictures = []; // { x, y, w, h, base64 }
 
+  // a scene too large for a cell or for one answer is drawn in a smaller font: fonts differ
+  // between machines, and a later picture may hold a little more than the first
+  async function fitted(art) {
+    for (let i = 0; i < 6; i++) {
+      const box = await art.boundingBox();
+      const bytes = (await art.screenshot({ type: "png" })).toString("base64").length;
+      if (box.width <= CELL.w && box.height <= CELL.h && bytes <= limit * 0.8) return;
+      await art.evaluate((el) => el.style.setProperty("font-size", `${parseFloat(getComputedStyle(el).fontSize) * 0.85}px`, "important"));
+    }
+  }
+
   async function record(base, name, room) {
     const { measure } = await import(pathToFileURL(join(lib, "film-measure.mjs")).href);
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: "dark" });
@@ -59,6 +70,7 @@ export function film({ work, modules, lib, browser, note, logs, limit }, names) 
       const art = stage.locator("pre");
       await art.waitFor({ timeout: 5000 });
       await page.clock.pauseAt(60_000);
+      await fitted(art);
       // every step is measured; every `each`-th one is also photographed
       const steps = Math.max(2, Math.round((SECONDS * 1000) / ms));
       const each = Math.ceil(steps / room);

@@ -24,6 +24,7 @@ const helperDir = join(root, "opt", "helper");
 await mkdir(helperDir, { recursive: true });
 await cp(join(here, "helper.mjs"), join(helperDir, "helper.mjs"));
 await cp(join(here, "handbook.mjs"), join(helperDir, "handbook.mjs"));
+await cp(join(here, "film.mjs"), join(helperDir, "film.mjs"));
 await cp(existsSync(join(here, "lib")) ? join(here, "lib") : join(here, "..", "..", "..", "web", "scripts", "lib"), join(helperDir, "lib"), { recursive: true });
 // lib/fake-hub.mjs reads the Clipper figure from ../../../hub/... beside lib/ (in the image /hub, as
 // for /opt/helper/lib); the copy sits at <root>/opt/helper/lib, so the file goes to <root>/hub/...

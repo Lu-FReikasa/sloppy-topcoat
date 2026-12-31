@@ -2,9 +2,12 @@
 with what the workshop browser gives."""
 
 import json
+import re
 import uuid
 from typing import Any
 
+from topcoat_hub import fix_film
+from topcoat_hub.config import REPO_ROOT
 from topcoat_hub.fix_film import FilmService, address, changed_scenes, numbers
 
 SOURCE = """const SIZE = 3;
@@ -98,7 +101,7 @@ async def test_the_pictures_are_fetched_and_the_browser_is_closed() -> None:
     browser = Browser()
     state, note, scenes = (await _film(browser)).kept[-1]
     assert (state, note) == ("done", "")
-    assert scenes[0]["frames"] == ["png0", "png1000"]
+    assert scenes[0]["frames"] == ["png0", f"png{fix_film.CELL_W}"]
     assert numbers(scenes) == "- cube: width [4, 6]"
     assert browser.calls[-1] == "browser.close"
 
@@ -108,3 +111,13 @@ async def test_an_old_image_leaves_a_note() -> None:
     state, note, scenes = (await _film(browser)).kept[-1]
     assert state == "failed" and "too old" in note and scenes == []
     assert browser.calls[-1] == "browser.close"
+
+
+def test_the_sheet_is_the_one_of_film_mjs() -> None:
+    text = (REPO_ROOT / "deploy/workshop/browser/film.mjs").read_text(encoding="utf-8")
+    cell = re.search(r"CELL = \{ w: (\d+), h: (\d+) \}", text)
+    assert cell and (int(cell[1]), int(cell[2])) == (fix_film.CELL_W, fix_film.CELL_H)
+    assert f"MAX_PICTURES = {fix_film.MAX_PICTURES};" in text
+    assert f"COLUMNS = {fix_film.COLUMNS};" in text
+    rows = fix_film.MAX_PICTURES // fix_film.COLUMNS
+    assert (rows - 1) * fix_film.CELL_H <= 8000  # where browser.shot takes a region at most

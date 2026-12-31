@@ -29,8 +29,8 @@ SCENES_FILE = "web/src/talk/idleScenes.ts"
 CONSOLE = "browser.console"
 SAID, MEASURE, PROBLEM = "film", "film-measure", "film-problem"  # the kinds of film.mjs
 MAX_SCENES = 3
-MAX_PICTURES = 128  # what lies on one sheet there
-COLUMNS, CELL_W, CELL_H = 8, 1000, 500  # cell() of film.mjs
+MAX_PICTURES = 80  # what lies on one sheet there
+COLUMNS, CELL_W, CELL_H = 8, 1000, 800  # cell() of film.mjs
 POLL = 3.0
 WAIT = timedelta(minutes=10)
 
