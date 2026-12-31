@@ -112,3 +112,12 @@ def test_json_objects_in_a_list_are_named_by_their_identity() -> None:
     assert "types[assistant.request].payload.properties" in names
     assert "types[assistant.request].payload.properties.topic" in names
     assert "types[1].payload" in names
+
+
+def test_a_css_rule_held_in_a_text_of_a_ts_file_can_be_named() -> None:
+    text = (
+        "export const ASCII_CSS = `--radius: 0;\n.idle-art { font-size: 14px; }\n.a { b: c }\n`;\n"
+    )
+    found, _ = cs.find("web/src/desktop/asciiTheme.ts", text, ".idle-art")
+    assert [(s.kind, s.start, s.end) for s in found] == [("rule", 1, 2)]
+    assert cs.find("web/src/x.ts", text, ".nothing")[0] == []

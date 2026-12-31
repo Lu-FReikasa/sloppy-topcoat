@@ -497,6 +497,10 @@ def find(path: str, text: str, name: str) -> tuple[list[Symbol], list[str]]:
         for title in (raw, want):
             bare = title.lstrip("#").strip().lower()
             exact = exact or [s for s in every if s.name.lstrip("#").strip().lower() == bare]
+    if not exact and _kind_of(path) == "ts" and raw.startswith((".", "@")):
+        # CSS a theme holds in a text (ASCII_CSS): its rules start at the left edge, which no
+        # line of TypeScript does with a dot or an at sign (Tesseract run 3: ".idle-art")
+        exact = [s for s in _css(text) if s.name == raw]
     if exact:
         return exact, []
     # a bare name means the one symbol of that name (``ask`` for ``HubBlockPorts.ask``), or the
