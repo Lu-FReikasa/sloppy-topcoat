@@ -488,6 +488,12 @@
   font-size: 8px;
 }
 
+.talk.is-low .idle-art[data-cols="66"] {
+  font-size: 5px;
+  width: 66ch;
+  height: calc(24 * 1.1em);
+}
+
 @keyframes chat-now-run {
   to {
     background-position: 100%;

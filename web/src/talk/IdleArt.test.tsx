@@ -16,19 +16,19 @@ function dice(seed = 7) {
 const FIELDS = new Set(["drift", "life", "fire", "stars", "aquarium"]);
 
 /** Whether a picture has ink on its outermost rows or columns. */
-function atEdge(p: readonly string[]) {
-  return p[0]!.trim() !== "" || p[ROWS - 1]!.trim() !== "" || p.some((l) => l[0] !== " " || l[COLS - 1] !== " ");
+function atEdge(p: readonly string[], cols = COLS, rows = ROWS) {
+  return p[0]!.trim() !== "" || p[rows - 1]!.trim() !== "" || p.some((l) => l[0] !== " " || l[cols - 1] !== " ");
 }
 
 /** What a red run says about a scene: the numbers and one picture, as the pipeline's repair reads
  * them (lines starting "seen| " reach it). */
-function seen(pictures: readonly (readonly string[])[]) {
+function seen(pictures: readonly (readonly string[])[], cols = COLS, rows = ROWS) {
   const inkedCols = (p: readonly string[]) => p.flatMap((l) => [l.search(/\S/), l.trimEnd().length - 1]).filter((c) => c >= 0);
-  const cols = pictures.flatMap(inkedCols);
-  const rows = pictures.flatMap((p) => p.flatMap((l, i) => (l.trim() ? [i] : [])));
-  const out = pictures.filter(atEdge);
+  const colsUsed = pictures.flatMap(inkedCols);
+  const rowsUsed = pictures.flatMap((p) => p.flatMap((l, i) => (l.trim() ? [i] : [])));
+  const out = pictures.filter((p) => atEdge(p, cols, rows));
   const lines = [
-    `box ${COLS}x${ROWS}; ink in columns ${Math.min(...cols)}-${Math.max(...cols)}, rows ${Math.min(...rows)}-${Math.max(...rows)}`,
+    `box ${cols}x${rows}; ink in columns ${Math.min(...colsUsed)}-${Math.max(...colsUsed)}, rows ${Math.min(...rowsUsed)}-${Math.max(...rowsUsed)}`,
     `${out.length} of ${pictures.length} pictures have ink on the edge; one of them:`,
     ...(out[0] ?? pictures[0]!).map((l) => `[${l}]`),
   ];
@@ -36,11 +36,11 @@ function seen(pictures: readonly (readonly string[])[]) {
 }
 
 /** The share of the inked places of two pictures that only one of them inks. */
-function changed(a: readonly string[], b: readonly string[]) {
+function changed(a: readonly string[], b: readonly string[], cols = COLS) {
   let differ = 0;
   let inked = 0;
   a.forEach((line, row) => {
-    for (let col = 0; col < COLS; col += 1) {
+    for (let col = 0; col < cols; col += 1) {
       const was = line[col] !== " ";
       const is = b[row]![col] !== " ";
       if (was || is) inked += 1;
@@ -67,14 +67,16 @@ describe("the pictures of an empty chat", () => {
   });
 
   it.each(SCENES.map((s) => [s.name, s] as const))("%s: every picture has the same size and fits its box", (_name, scene) => {
+    const cols = scene.cols ?? COLS;
+    const rows = scene.rows ?? ROWS;
     const film = scene.start(dice());
     const pictures = Array.from({ length: 260 }, () => film());
     for (const p of pictures) {
-      expect(p.length).toBeLessThanOrEqual(ROWS);
-      expect(Math.max(...p.map((l) => l.length))).toBeLessThanOrEqual(COLS);
-      const shown = boxed(p);
-      expect(shown).toHaveLength(ROWS);
-      expect(new Set(shown.map((l) => l.length))).toEqual(new Set([COLS]));
+      expect(p.length).toBeLessThanOrEqual(rows);
+      expect(Math.max(...p.map((l) => l.length))).toBeLessThanOrEqual(cols);
+      const shown = boxed(p, cols, rows);
+      expect(shown).toHaveLength(rows);
+      expect(new Set(shown.map((l) => l.length))).toEqual(new Set([cols]));
       expect(shown.join("").trim()).not.toBe("");
     }
     expect(new Set(pictures.map((p) => p.join("\n"))).size).toBeGreaterThan(1);
@@ -85,13 +87,15 @@ describe("the pictures of an empty chat", () => {
   it.each(SCENES.filter((s) => !FIELDS.has(s.name)).map((s) => [s.name, s] as const))(
     "%s: the figure stands inside the picture and moves in small steps",
     (_name, scene) => {
+      const cols = scene.cols ?? COLS;
+      const rows = scene.rows ?? ROWS;
       const film = scene.start(dice());
-      const pictures = Array.from({ length: 260 }, () => boxed(film()));
-      const out = pictures.filter(atEdge).length / pictures.length;
-      expect(out, `share of pictures with ink on the edge: draw the figure smaller, so that it has a margin${seen(pictures)}`).toBeLessThan(0.95);
-      const steps = pictures.slice(1).map((p, i) => changed(pictures[i]!, p));
+      const pictures = Array.from({ length: 260 }, () => boxed(film(), cols, rows));
+      const out = pictures.filter((p) => atEdge(p, cols, rows)).length / pictures.length;
+      expect(out, `share of pictures with ink on the edge: draw the figure smaller, so that it has a margin${seen(pictures, cols, rows)}`).toBeLessThan(0.95);
+      const steps = pictures.slice(1).map((p, i) => changed(pictures[i]!, p, cols));
       const mean = steps.reduce((a, b) => a + b, 0) / steps.length;
-      expect(mean, `share of the drawing that changes from one picture to the next: turn or move less per picture${seen(pictures)}`).toBeLessThan(0.6);
+      expect(mean, `share of the drawing that changes from one picture to the next: turn or move less per picture${seen(pictures, cols, rows)}`).toBeLessThan(0.6);
     },
   );
 
