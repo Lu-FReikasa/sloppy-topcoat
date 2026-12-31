@@ -56,7 +56,7 @@ function run(args, { env, seconds }) {
 const lines = (text) => text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 
 /** The GUI of the checkout, built in a copy: the checkout is mounted read-only. */
-async function build(work, modules, dir) {
+export async function build(work, modules, dir) {
   const web = join(dir, "gui", "web");
   await cp(join(work, "web"), web, { recursive: true, filter: (from) => !["node_modules", "dist"].includes(basename(from)) });
   await cp(join(work, "proto"), join(dir, "gui", "proto"), { recursive: true });

@@ -180,10 +180,10 @@ details[open] > summary::marker { content: "- "; }
 .open-chats-run::before { content: "|" / ""; color: var(--accent); animation: ascii-turn 0.6s step-end infinite; }
 
 /* an empty chat: its picture is drawn with characters already (IdleArt.tsx) */
-.idle-art[data-cols="66"] {
-  font-size: 9px;
-  width: 66ch;
-  height: calc(24 * 1.1em);
+.idle-art[data-cols="120"] {
+  font-size: min(var(--art-px, 7px), 1.3cqw);
+  width: 120ch;
+  height: calc(44 * 1.1em);
 }
 .idle-art { font-size: 14px; color: var(--accent); opacity: 1; }
 

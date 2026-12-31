@@ -24,6 +24,12 @@ the windows, says through `browser.console` what is there and gives it out in pa
 action and no new version, but **the image must be built again**, once for this and whenever `web/package-lock.json` changes.
 `selftest-handbook.mjs` repeats the run, outside the image with a local Chromium or inside it (its header says how).
 
+## Films of animations
+
+On the page `/?film=<scene>` (D158) the helper builds the GUI of the worktree copy as for the handbook, records the
+scene with the page's clock in its hands and gives the pictures out through `browser.shot` (`film.mjs`). No new node
+action; **the image must be built again**.
+
 ## State
 
 The helper has run against a real Chromium (`node deploy/workshop/browser/selftest.mjs` repeats that run:

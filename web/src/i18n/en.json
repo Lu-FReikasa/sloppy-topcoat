@@ -4939,6 +4939,15 @@
       "rolled_back": "rolled back",
       "refused": "refused",
       "discarded": "discarded"
+    },
+    "film": {
+      "recording": "Recording the animation …",
+      "problem": "Recording:",
+      "alt": "Animation {{name}}",
+      "play": "Play",
+      "pause": "Pause",
+      "speed": "Speed",
+      "frame": "Picture"
     }
   },
   "sheets": {

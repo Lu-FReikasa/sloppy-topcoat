@@ -53,6 +53,7 @@ from topcoat_hub.api.project_run_answers import (
     ChangeSetList,
     ChangeSetOut,
     FiledIssue,
+    FilmOut,
     FixOut,
     GivenPlan,
     IssueConfirmed,
@@ -2013,6 +2014,13 @@ async def list_fixes(
         "probe_scope": scope,
         "selftest": selftest,
     }
+
+
+@router.get("/fixes/{fix_id}/film", response_model=FilmOut, response_model_exclude_unset=True)
+async def fix_film(
+    fix_id: uuid.UUID, request: Request, user: CurrentUser = Depends(api_user)
+) -> dict[str, Any]:
+    return await services(request).fixes.films.view(user.uuid, fix_id)
 
 
 @router.get("/fixes", response_model=LiveFixes, response_model_exclude_unset=True)

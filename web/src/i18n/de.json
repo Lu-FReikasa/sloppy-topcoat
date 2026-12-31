@@ -4939,6 +4939,15 @@
       "rolled_back": "zurückgenommen",
       "refused": "abgelehnt",
       "discarded": "verworfen"
+    },
+    "film": {
+      "recording": "Die Animation wird aufgenommen …",
+      "problem": "Aufnahme:",
+      "alt": "Animation {{name}}",
+      "play": "Abspielen",
+      "pause": "Anhalten",
+      "speed": "Tempo",
+      "frame": "Einzelbild"
     }
   },
   "sheets": {

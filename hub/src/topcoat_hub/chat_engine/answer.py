@@ -50,6 +50,7 @@ from topcoat_hub import (
     offer_guard,
     order_brief,
     origin_marks,
+    overview_running,
     project_changesets,
     project_issues,
     project_iterations,
@@ -71,6 +72,7 @@ from topcoat_hub import (
     waiting_cards,
     waiting_claims,
     wiki_tools,
+    work_question,
 )
 from topcoat_hub import clock as hub_clock
 from topcoat_hub.activity import CheckTrace, ThinkingTrace
@@ -2582,6 +2584,22 @@ async def _offline_events(
     message = await _store_answer(request, user, turn, line, status="complete", error=None)
     yield chat.sse("delta", {"text": line})
     yield chat.sse("done", {"message": message})
+
+
+async def _work_line(request: Request, user: CurrentUser, turn: Turn, tools: str) -> str | None:
+    """The hub's own answer to "what is node-b working on?" (work_question.py), else ``None``."""
+    other_app = turn.application not in (None, "chat")
+    if turn.continues is not None or tools in ("on", "off") or other_app:
+        return None
+    state = services(request)
+    async with state.sessionmaker() as db:
+        names = [n for (n,) in (await db.execute(select(Node.name))).all()]
+        node = work_question.asks(turn.last_user_text, names)
+        if node is None:
+            return None
+        language = hub_language(turn.language, turn.last_user_text)
+        entries = await overview_running.running(db, state, user.uuid, language)
+    return work_question.text(entries, node, language, datetime.now(UTC))
 
 
 async def _machines(state: Any, available: list[dict[str, Any]]) -> set[str]:

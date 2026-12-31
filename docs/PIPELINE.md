@@ -68,6 +68,12 @@ findings, and answers with findings (`path:line`) and a verdict. The result is f
 found, `review_unclear` otherwise. It is a pre-filter: a change that touches the security baseline still
 goes to Claude.
 
+## Films of animations *(D158)*
+
+A fix that changes `web/src/talk/idleScenes.ts` is filmed by the workshop browser while its branch is in the workshop
+(`fix_film.py`). The film stands on the fix and plays there; its measurements go with the feedback of a repair. Without
+a browser the fix says why it has no film, and the test goes on as usual.
+
 ## The investigation (`issue_investigation.py`)
 
 - A **lead** model reads the issue, the wiki paragraphs that name what the issue names, and everything found so far.
