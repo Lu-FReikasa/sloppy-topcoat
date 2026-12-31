@@ -248,8 +248,8 @@ REPAIR_SAME_FAILURE_STOP = 3
 # the draft and its error; it ends sooner when the same failure comes REPAIR_SAME_FAILURE_STOP times
 # without new values, or the last two drafts show no headway (failure_print.no_headway)
 REPAIR_ROUNDS = 5
-# ... and no new round once the row of red drafts is older than this: the test machine is not to
-# run for hours without a result (the maintainer, 2026-12-29)
+# ... and no new round once the row of red drafts has worked longer than this (repair_age): the test
+# machine is not to run for hours without a result (the maintainer, 2026-12-29)
 REPAIR_MINUTES = 60
 REPAIR_PROGRAM = "issue_repair"
 HANDBOOK_PROGRAM = "issue_handbook"  # texts of the handbook (handbook_describe.py)
@@ -336,6 +336,18 @@ RUN_BROKEN = {
 }
 STATES_OPEN = ("draft", "applying", "testing", "passed", "queued", "waiting")
 WAIT_HOURS = 24  # a click waits for the workshop this long at most
+
+
+def repair_age(drafts: list[IssueFix], now: datetime) -> timedelta:
+    """How long the row ``drafts`` has worked: since its first draft was written, without the time
+    a draft lay waiting for its test (live 2026-12-31: a draft applied by the person's click five
+    hours later got no repair round at all)."""
+    waited = timedelta()
+    for f in drafts:
+        started = (f.tests or {}).get("started_at")
+        if started:
+            waited += max(datetime.fromisoformat(started) - f.created_at, timedelta())
+    return now - min(f.created_at for f in drafts) - waited
 
 
 class FixError(Exception):
@@ -2633,7 +2645,7 @@ class FixService:
         if len(tried) > (REPAIR_ROUNDS if repair else AUTO_RETRIES):
             await self._blocked(fix, f"{len(tried)} drafts failed in a row")
             return
-        if tried and _now() - min(f.created_at for f in tried) > timedelta(minutes=REPAIR_MINUTES):
+        if tried and repair_age(tried, _now()) > timedelta(minutes=REPAIR_MINUTES):
             await self._blocked(fix, f"no green draft after {REPAIR_MINUTES} minutes: {why[:400]}")
             return
         if repair:
