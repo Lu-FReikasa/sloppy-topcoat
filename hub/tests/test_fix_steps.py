@@ -1177,3 +1177,13 @@ async def test_a_file_that_could_not_be_read_stops_the_steps_with_that_reason() 
     out = await fs.run_steps(asker, nothing, "Frage", plan(), "p")
     assert out.failed.startswith(fs.UNREAD)
     assert not out.edits
+
+
+def test_a_prompt_label_copied_into_a_block_is_dropped() -> None:
+    """Live 2026-12-31: OLD began with the prompt's "## The whole file" and fit nowhere."""
+    answer = (
+        "<<<<<<< OLD\n## The whole file\na = 1\n=======\n## The whole file\na = 2\n>>>>>>> NEW\n"
+    )
+    edits, _, problems = fs.parse_blocks(answer, "hub/x.py")
+    assert problems == []
+    assert edits == [{"path": "hub/x.py", "old": "a = 1\n", "new": "a = 2\n"}]

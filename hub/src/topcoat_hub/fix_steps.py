@@ -89,6 +89,7 @@ SYMBOL_SHOWN = 160  # a longer symbol is shown around its head only
 # a step that added a function saw only the file's end, never the helpers and the sibling it was to
 # copy, and invented a type for them.
 WHOLE_FILE_CHARS = 14_000
+PLACE_HEADING = "## Your place in it"
 MAX_SYMBOL_LINES = 80  # a symbol written anew whole (REPLACE SYMBOL) is at most this long
 
 
@@ -353,6 +354,25 @@ def _left_markers(path: str, new: list[str], old: list[str] | None = None) -> bo
     return any(new[i] not in had for i in draft_checks.marker_lines(path, new))
 
 
+# the labels a step's prompt puts above and between the code it shows (whole_file, the place)
+_LABEL = re.compile(
+    rf"^\s*(?:{prompt_budget.WHOLE_FILE}|{PLACE_HEADING}|### \S+ \(lines \d+-\d+\)|"
+    r"\(lines \d+-\d+\))\s*$"
+)
+
+
+def _unlabelled(part: list[str]) -> list[str]:
+    """``part`` of an edit block without prompt labels copied along at its ends. Live 2026-12-31:
+    a step that replaced a whole file began OLD with "## The whole file" both times, so it fit
+    nowhere."""
+    lo, hi = 0, len(part)
+    while lo < hi and _LABEL.match(part[lo]):
+        lo += 1
+    while hi > lo and _LABEL.match(part[hi - 1]):
+        hi -= 1
+    return part if (lo, hi) == (0, len(part)) else part[lo:hi]
+
+
 def parse_blocks(text: str, path: str) -> tuple[list[dict[str, str]], list[str], list[str]]:
     """The edits of a step's answer in marker blocks: ``(edits, file contents, problems)``.
 
@@ -412,6 +432,7 @@ def parse_blocks(text: str, path: str) -> tuple[list[dict[str, str]], list[str],
             if i >= len(lines):
                 problems.append(f"edit {len(edits) + 1}: the block has no '>>>>>>> NEW' line")
                 break
+            old, new = _unlabelled(old), _unlabelled(new)
             old_text = "\n".join(old) + "\n"
             new_text = "\n".join(new) + "\n" if new else ""
             if not "".join(old).strip():
@@ -442,6 +463,7 @@ def parse_blocks(text: str, path: str) -> tuple[list[dict[str, str]], list[str],
                 body.pop(0)
             while body and (not body[-1].strip() or body[-1].strip().startswith("```")):
                 body.pop()  # a code fence around the content (an agent's answer)
+            body = _unlabelled(body)
             if _left_markers(path, body):
                 problems.append(f"the FILE block: {MARKERS_LEFT}")
             else:
@@ -923,7 +945,7 @@ def whole_file(text: str, place: str) -> str:
     whole = "\n".join(text.splitlines())
     if len(text) > WHOLE_FILE_CHARS or whole in place or "\n## " in f"\n{whole}":
         return ""
-    return f"{prompt_budget.WHOLE_FILE}\n{whole}\n\n## Your place in it\n"
+    return f"{prompt_budget.WHOLE_FILE}\n{whole}\n\n{PLACE_HEADING}\n"
 
 
 def step_line(text: str, step: Step, written: list[str]) -> int | None:
