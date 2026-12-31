@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from tests.conftest import AUTH
 from tests.test_agent import finish, start, task, use, vm, wait_for  # noqa: F401
-from topcoat_hub import agent_prompts, research_profile, web_access
+from topcoat_hub import agent_prompts, research_profile, secretary, web_access
 from topcoat_hub.agent_loop import Limits
 from topcoat_hub.config import Settings
 from topcoat_hub.live_settings import BY_KEY
@@ -407,6 +407,30 @@ def test_a_thorough_research_ends_as_a_report_in_the_ablage(
     assert "out of memory" in body  # the literal passage of the evidence
     meta = client.get(f"/api/reports/{report['id']}", headers=AUTH).json()["shown"]["meta"]
     assert meta["tool_calls"] >= 1 and meta["claims_backed"] == 1 and meta["build"]
+
+
+def test_a_filed_report_is_told_to_the_secretary(
+    client: TestClient,
+    vm,  # noqa: F811
+    open_ceiling: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A result sent mid-run reaches the chat before the report: the note on removed sentences
+    follows from here (secretary.report_filed)."""
+    told: list[str] = []
+
+    async def heard(sessionmaker: Any, user_id: Any, task_id: Any) -> None:
+        told.append(str(task_id))
+
+    monkeypatch.setattr(secretary, "report_filed", heard)
+    _research_script(client)
+    task_id = _ask_research(client, "thorough")
+    from tests.fakenode import eventually
+
+    def heard_of_it() -> None:
+        assert told == [task_id]
+
+    eventually(heard_of_it, timeout=30)
 
 
 def test_a_quick_research_makes_no_report(

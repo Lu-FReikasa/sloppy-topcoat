@@ -25,10 +25,49 @@ _CITE = re.compile(
 )
 _REF = re.compile(r"\bE(\d+)")
 _RANGE = re.compile(r"\bE(\d+)\s*[\u2013-]\s*E?(\d+)")  # \u2013 is the dash of E1-E3
-_SENTENCE = re.compile(r"[^.!?\n]+(?:[.!?](?=\s|$)|\n|$)")
+# the end of a sentence: its stop, closing quotes, and the marks written behind the stop
+_END = re.compile(
+    r"[.!?]+[\"\u201c\u201d\u2019')*_]*"
+    r"(?:[ \t]*[\[(][^\])\n]{0,20}?\bE\d+[^\])\n]{0,20}[\])])*(?=\s|$)"
+)
+# a stop that ends none: a single letter ("z. B.", "e.g.") or a short form
+_NO_END = re.compile(
+    r"\b(?:[^\W\d_]|bzw|ca|vgl|ggf|evtl|inkl|sog|Nr|Dr|Prof|St|vs|approx|No|Fig)\.$"
+)
+# an ordinal ("am 5. Mai", "das 3. und letzte") by what follows it: "Es sind 42. Dann" is an end
+_ORDINAL = re.compile(r"(?<![\d.,])\b\d{1,2}\.$")
+_AFTER_ORDINAL = re.compile(
+    r"\s*(?:[a-zäöü]|(?:Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November"
+    r"|Dezember|Jahrhundert)\b)"
+)
 _NUMBER = re.compile(r"(?<![\w.])\d[\d.,]*\d(?![\w])")
 _QUOTED = re.compile(r"`([^`\n]{2,80})`|[„\"“']([^\"“”'„\n]{3,80})[\"”“']")
 _PATH = re.compile(r"\b[\w-]+(?:/[\w.-]+)+|\b[\w-]+\.(?:py|ts|tsx|go|json|md|yml|yaml|toml)\b")
+
+
+def sentences(line: str) -> list[str]:
+    """``line`` cut after each sentence; the pieces put together are ``line`` again. A sentence is
+    whole: "2.5", "config.yaml" or "z. B." do not cut it, and a mark behind its stop stays in it."""
+    out: list[str] = []
+    start = 0
+    for end in _END.finditer(line):
+        head = line[: end.start() + 1]
+        if _NO_END.search(head) or (
+            _ORDINAL.search(head) and _AFTER_ORDINAL.match(line, end.end())
+        ):
+            continue
+        out.append(line[start : end.end()])
+        start = end.end()
+    if line[start:].strip() or not out:
+        out.append(line[start:])
+    else:
+        out[-1] += line[start:]
+    return out
+
+
+def without_marks(text: str) -> str:
+    """``text`` without its citation marks."""
+    return re.sub(r"\s+([.!?,;:])", r"\1", " ".join(_CITE.sub(" ", text).split()))
 
 
 def _squash(text: str) -> str:
@@ -75,7 +114,7 @@ def unbacked(answer: str, results: Mapping[str, str]) -> list[dict[str, Any]]:
     whose literal parts stand in none of the results it cites. ``results`` maps ``E1`` to the text
     the check saw (its excerpt)."""
     findings: list[dict[str, Any]] = []
-    for raw in _SENTENCE.findall(answer):
+    for raw in (piece for line in answer.splitlines() for piece in sentences(line)):
         sentence = " ".join(raw.split())
         refs = cited(sentence)
         if not refs:
