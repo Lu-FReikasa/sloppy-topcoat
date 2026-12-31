@@ -181,7 +181,7 @@ details[open] > summary::marker { content: "- "; }
 
 /* an empty chat: its picture is drawn with characters already (IdleArt.tsx) */
 .idle-art[data-cols="120"] {
-  font-size: 7px;
+  font-size: min(var(--art-px, 7px), 1.3cqw);
   width: 120ch;
   height: calc(44 * 1.1em);
 }
