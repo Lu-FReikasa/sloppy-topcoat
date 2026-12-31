@@ -1893,9 +1893,10 @@ class FixService:
         self, caller: Caller, node: uuid.UUID, cap: str, data: dict[str, Any]
     ) -> Any:
         """A read of the workshop, asked again while its node reconnects: the error says "ask
-        again in a moment", and a file left unread fails a whole plan (live 2026-12-31). Reads
-        only, so a repeat changes nothing."""
-        for left in range(RECONNECT_ASKS, -1, -1):
+        again in a moment", and a file left unread fails a whole plan (live 2026-12-31). Files and
+        searches only: a test run's status has its own waiting."""
+        asks = RECONNECT_ASKS if cap in ("repo.read", "repo.search") else 0
+        for left in range(asks, -1, -1):
             try:
                 return await self.tools.invoke(caller, node, cap, data)
             except ToolError as exc:
