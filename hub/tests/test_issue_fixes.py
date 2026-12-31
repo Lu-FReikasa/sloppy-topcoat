@@ -2088,17 +2088,27 @@ async def test_the_page_shows_the_place_in_line_and_takes_the_click_back(
 
 
 @pytest.mark.asyncio
-async def test_no_new_round_after_an_hour_without_a_green_draft(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("waited", [False, True])
+async def test_no_new_round_after_an_hour_of_work_without_a_green_draft(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, waited: bool
 ) -> None:
+    """An hour spent testing ends the row; an hour waiting for the click does not use it up."""
+    late = [timedelta(minutes=61) if waited else timedelta()]
+    monkeypatch.setattr(fx, "_now", lambda: datetime.now(UTC) + late[0])
+
+    class Slow(FakeTools):
+        async def invoke(self, caller: Any, node: Any, cap: str, data: dict[str, Any]) -> Any:
+            if cap == "repo.test_status":
+                late[0] = timedelta(minutes=61)
+            return await super().invoke(caller, node, cap, data)
+
     issue = await _issue(client)
-    service = _service(client, FakeTools(test_state="failed"))
-    monkeypatch.setattr(fx, "_now", lambda: datetime.now(UTC) + timedelta(minutes=61))
+    service = _service(client, Slow(test_state="failed"))
     fix = await service.create(USER, issue.id, None, "x", GOOD["edits"], [])
     await service.apply(ADMIN, fix.id)
     await settled(service)
     assert (await service.get(USER, fix.id)).state == "failed"
-    assert service.runs.started == []
+    assert bool(service.runs.started) is waited
 
 
 @pytest.mark.asyncio
