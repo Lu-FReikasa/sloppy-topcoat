@@ -1370,7 +1370,7 @@ def check_step_answer(
 
 
 def _edit_step_check(
-    path: str, now: dict[str, Any], first: int, read: Read, unclear: list[str], whole: bool
+    path: str, now: dict[str, Any], first: int, read: Read, unclear: list[str], whole: bool = False
 ) -> Callable[[str], Awaitable[tuple[Any, list[str]]]]:
     """The check of an edit step's answer: it fits the code, and its first answer brings in no
     unknown name. A second answer that does not fit gives way to the first one, which did; what
