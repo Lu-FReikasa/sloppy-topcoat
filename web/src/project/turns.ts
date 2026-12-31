@@ -61,12 +61,12 @@ export function askedTasks(known: CaseTurns | null): Set<string> {
   );
 }
 
-export type Column = "you" | "running" | "resting" | "done";
+export type Column = "you" | "stuck" | "running" | "resting" | "done";
 
 const COLUMN_OF: Record<Turn, Column> = {
   click: "you",
   answer: "you",
-  stuck: "you",
+  stuck: "stuck", // a failure is told, not waited for: it is not in "Waiting for you" either
   look: "you",
   running: "running",
   idle: "resting",
@@ -79,7 +79,7 @@ const URGENCY: readonly Turn[] = ["click", "answer", "stuck", "look"];
 /** The columns of the board with their cards, both in the order they are shown. */
 export function boardColumns(tasks: ProjectNode[], turns: CaseTurns | null, showDone: boolean) {
   const cards = tasks.map((task) => ({ task, ...turnOf(task, turns) }));
-  const names: Column[] = ["you", "running", "resting"];
+  const names: Column[] = ["you", "stuck", "running", "resting"];
   if (showDone) names.push("done");
   return names.map((name) => ({
     name,

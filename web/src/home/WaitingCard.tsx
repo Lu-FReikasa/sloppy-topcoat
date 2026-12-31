@@ -39,6 +39,8 @@ export function WaitingCard({ item, onOpen, ...on }: CardProps & { item: Waiting
     ) : (
       <MessageBlock api={api} node={item.node} onChanged={decided} onError={onError} />
     );
+  // a result to look at: the way to it stands below (WaitingList)
+  if (item.kind === "review") return <p className="home-text">{t("home.review")}</p>;
   return <Notice item={item} onOpen={onOpen} {...on} />;
 }
 

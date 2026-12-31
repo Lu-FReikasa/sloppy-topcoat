@@ -26,6 +26,7 @@ class WaitingItem(Answer):
         "change_set",  # prepared changes in the Akten -> change_set
         "fix",  # a fix that passed the workshop -> fix
         "question",  # an employee asks -> node
+        "review",  # a task's work waits for a look; nothing but the way there
         "memory_question",  # -> question
         "memory_proposal",  # -> memory_proposal
         "notice",  # a failure or a reminder, until it was seen -> item

@@ -1440,3 +1440,20 @@ async def test_a_fix_that_waits_its_turn_runs_and_one_that_passed_waits_for_the_
     await service.apply(ADMIN, fix.id)
     await asyncio.gather(*service._tasks)
     assert turn() == "click"
+
+
+async def test_finished_work_waits_for_the_persons_look(
+    client: TestClient, store: ProjectStore
+) -> None:
+    project = await akte(store)
+    mine = store.with_actor(Actor("person"))
+    task = await mine.create_node(DEV_ADMIN_ID, project.id, kind="task", title="Store the pages")
+    assert gone(client, task.id)
+    task = await mine.update_node(DEV_ADMIN_ID, task.id, revision=task.revision, status="in_review")
+    entry = waits(client, "review", task.id)
+    assert entry["title"] == f"{task.number} Store the pages"
+    assert entry["open"]["props"]["node"] == str(task.id)
+    # the board takes the task's own status, it is not a click
+    assert turns_of(client, project).json()["turns"][str(task.id)]["turn"] == "look"
+    await mine.update_node(DEV_ADMIN_ID, task.id, revision=task.revision, status="done")
+    assert gone(client, task.id)

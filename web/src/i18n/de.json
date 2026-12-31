@@ -3089,6 +3089,7 @@
     "board": {
       "columns": {
         "you": "Du bist dran",
+        "stuck": "Klemmt",
         "running": "Läuft",
         "resting": "Liegt",
         "done": "Erledigt"
@@ -3489,7 +3490,15 @@
     "addNew": "+ Neu",
     "viewMenu": "Ansicht ▾",
     "planningFold": "Planung",
-    "executionFold": "Ausführung"
+    "executionFold": "Ausführung",
+    "next": {
+      "answer": "Du bist dran: unten antworten oder freigeben.",
+      "look": "Du bist dran: Ergebnis ansehen.",
+      "stuck": "Klemmt: Der letzte Versuch ist gescheitert. Unten steht, warum.",
+      "running": "Ein Agent arbeitet daran. Du musst nichts tun.",
+      "todo": "Noch nicht gestartet. Unten kannst du starten.",
+      "done": "Abgeschlossen. Nichts zu tun."
+    }
   },
   "incognito": {
     "title": "Inkognito",
@@ -4694,6 +4703,7 @@
     "markFailed": "Nicht alles ließ sich markieren. Was übrig ist, steht noch hier.",
     "showAll": "Alle {{count}} zeigen",
     "show": "Zeigen",
+    "review": "Fertige Arbeit, die auf deinen Blick wartet.",
     "showAkte": "Akte öffnen",
     "decided": "Entschieden.",
     "answered": "Deine Antwort ist gespeichert.",
@@ -4943,7 +4953,9 @@
       "pause": "Anhalten",
       "speed": "Tempo",
       "frame": "Einzelbild"
-    }
+    },
+    "moreTools": "Weitere Werkzeuge: Hinweis, eigener Plan, Brief, Freigaben",
+    "earlierAttempts": "Frühere Versuche: {{count}}"
   },
   "sheets": {
     "title": "Sheets",
