@@ -2149,3 +2149,28 @@ async def test_a_draft_of_the_gui_alone_starts_the_short_run(
     assert bool(told) is not marked
     again = await service._suite_args(caller, uuid.uuid4(), fix, repo)
     assert again == (args if marked else repo)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("given", [True, False])
+async def test_the_persons_own_plan_is_not_replaced_by_a_new_one(
+    client: TestClient, given: bool
+) -> None:
+    from topcoat_hub.models import AgentTask
+
+    issue = await _issue(client)
+    service = _service(client, FakeTools())
+    run = uuid.uuid4()
+    async with client.app.state.sessionmaker() as db:
+        for task_id, diagnosis in (
+            (uuid.uuid4(), {"program": "issue_investigate", "node": str(issue.id), "given": given}),
+            (run, {"program": "issue_plan", "node": str(issue.id)}),
+        ):
+            db.add(AgentTask(
+                id=task_id, user_id=USER, prompt="p", title="t", status="done",
+                diagnosis=diagnosis,
+            ))  # fmt: skip
+        await db.commit()
+    fix = await service.create(USER, issue.id, run, "x", GOOD["edits"], [])
+    await service._failed(ADMIN, fix.id, "Schritt 2 ging nicht", retry=True)
+    assert len(service.runs.started) == (0 if given else 1)
