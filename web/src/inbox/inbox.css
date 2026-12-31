@@ -71,6 +71,8 @@
   justify-items: center;
   gap: 0.4rem;
   margin-top: 2rem;
+  width: 100%;
+  container-type: inline-size;
 }
 .idle-art {
   margin: 0;
@@ -85,14 +87,14 @@
   opacity: 0.65;
   user-select: none;
 }
-.idle-art[data-cols="66"] {
-  font-size: 0.57rem;
-  width: 66ch;
-  height: calc(24 * 1.1em);
+/* the fine pictures shrink with the room they have: 120 characters are 72 times the font size wide */
+.idle-art[data-cols="120"] {
+  font-size: min(var(--art-px, 7px), 1.3cqw);
+  width: 120ch;
+  height: calc(44 * 1.1em);
 }
 @container program (max-width: 420px) {
   .idle-art { font-size: 9px; }
-  .idle-art[data-cols="66"] { font-size: 6px; }
 }
 
 /* the incognito folder: the same quiet look; what is burnt dissolves into ash */
