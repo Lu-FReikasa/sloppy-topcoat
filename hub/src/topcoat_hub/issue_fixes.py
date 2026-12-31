@@ -239,11 +239,12 @@ AUTO_RETRIES = 2
 # the same failure (failure_print.py) this many times in a row: no further automatic draft
 SAME_FAILURE_STOP = 2
 # a repair sees the draft and its error and changes it, so the same print twice can be progress
-# (live 2026-12-12, 2.53: "assert 3 == 2", then "assert 2 == 1", one round short of green)
+# (live 2026-12-12, 2.53: "assert 3 == 2", then "assert 2 == 1", one round short of green). Values
+# that are new in every round lift this limit (failure_print.moving), REPAIR_ROUNDS stays
 REPAIR_SAME_FAILURE_STOP = 3
 # red drafts in a row a repair goes on through (fix_repair.py): each round is one small fresh run on
 # the draft and its error; it ends sooner when the same failure comes REPAIR_SAME_FAILURE_STOP times
-# or the last two drafts show no headway (failure_print.no_headway)
+# without new values, or the last two drafts show no headway (failure_print.no_headway)
 REPAIR_ROUNDS = 5
 # ... and no new round once the row of red drafts is older than this: the test machine is not to
 # run for hours without a result (the maintainer, 2026-12-29)
@@ -860,6 +861,8 @@ CONTEXT_LINES = 12  # lines shown on each side of the place a misquoted edit mea
 # the line between the hub's tests and the web checks in the workshop image's output
 # (deploy/workshop/pytest/run-tests.sh)
 WEB_MARK = "=== web: lint, typecheck, tests"
+KEPT_LOG = 6000  # characters of a test log that are kept, from its end
+KEPT_HEADS = 2000  # ... and of the failures named above that cut
 # the hub test file that makes the workshop image run only what a change of web/ alone needs, and
 # the line such a run says (same script)
 GUI_TESTS = "tests/test_gui_readers.py"
@@ -891,6 +894,29 @@ def web_only_failure(log: str) -> str | None:
     if not summary or _RED.search(summary[-1]):
         return None
     return next((ln.strip() for ln in web.splitlines() if ln.strip()), "no output")[:300]
+
+
+def kept_log(text: str) -> str:
+    """The end of a test log. The web tests name a red one once, above its pictures: what the cut
+    takes of those names, their assertions and the first lines a test saw stands in front
+    (Tesseract run 3: of two red tests only the last kept its file and name)."""
+    if len(text) <= KEPT_LOG:
+        return text
+    heads: list[str] = []
+    seen = 0
+    for line in text[:-KEPT_LOG].splitlines():
+        s = line.strip()
+        if s.startswith(("FAIL ", "AssertionError")):
+            seen = 0
+        elif s.startswith("seen| ") and seen < 4:
+            seen += 1
+        else:
+            continue
+        heads.append(s[:300])
+    above = "\n".join(heads)[:KEPT_HEADS]
+    if above:
+        above = f"=== failures above the cut\n{above}\n=== the end of the output\n"
+    return above + text[-KEPT_LOG:]
 
 
 def without_web(log: str) -> str:
@@ -2486,7 +2512,7 @@ class FixService:
         tests = {
             **(fix.tests or {}),
             "state": state,
-            "output": str(out.get("log") or "")[-6000:],
+            "output": kept_log(str(out.get("log") or "")),
             "ended_at": _now().isoformat(),
         }
         if state in ENDED_WITHOUT_RESULT or state not in ("passed", "failed"):
@@ -2511,7 +2537,7 @@ class FixService:
         text = str(out.get("log") or "")
         if not touches_node(_draft_paths(fix)):
             text = without_node(text)
-            tests["output"] = text[-6000:]
+            tests["output"] = kept_log(text)
         if not touches_web(_draft_paths(fix)):
             # a fix of the hub alone: a red web part is the image's (older packages), not the fix's
             # the node was judged above; its lines would push the hub's summary out of what is read
@@ -2520,7 +2546,7 @@ class FixService:
                 tests["web"] = f"the web checks of the workshop failed, not part of this fix: {web}"
                 await self._set(fix_id, state="passed", tests=tests)
                 return
-            tests["output"] = without_web(text)[-6000:]
+            tests["output"] = kept_log(without_web(text))
         if known_red:
             tests["known_red"] = list(known_red)
             if excused and not node:
@@ -2580,7 +2606,8 @@ class FixService:
         # a whole red draft is repaired round by round from its code and its error, a fresh
         # context each round (the maintainer, 2026-12-11), not planned anew
         repair, tried = await self._repair_row(fix, failed)
-        if same >= (REPAIR_SAME_FAILURE_STOP if repair else SAME_FAILURE_STOP):
+        limit = REPAIR_SAME_FAILURE_STOP if repair else SAME_FAILURE_STOP
+        if same >= limit and not (repair and failure_print.moving(failed[:same])):
             await self._blocked(fix, f"the same failure {same} times in a row: {prints[0]}")
             return
         if repair and (stuck := failure_print.no_headway(tried)):

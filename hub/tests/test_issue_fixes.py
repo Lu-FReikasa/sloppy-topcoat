@@ -1158,7 +1158,7 @@ async def test_a_repeated_failure_stops_the_drafts_and_tells_the_inbox(
     await service.apply(ADMIN, second.id)
     await settled(service)
     assert len(service.runs.started) == 2  # the same print with other values: one more round
-    tools.log = RED_LOG.replace("3 == 2", "5 == 2")
+    tools.log = RED_LOG  # the values of the first again: no way forward
     third = await service.create(USER, issue.id, None, "z", edit_no(2), [])
     await service.apply(ADMIN, third.id)
     await settled(service)
@@ -1210,7 +1210,7 @@ async def test_a_run_started_anew_starts_the_count_again(client: TestClient) -> 
             ))  # fmt: skip
         await db.commit()
     for n, run_id in enumerate(ids[:3]):
-        tools.log = red_log(n)
+        tools.log = red_log(n % 2)  # 3, 4, 3: the values come back
         fix = await service.create(USER, issue.id, run_id, f"r{n}", edit_no(n), [])
         await service.apply(ADMIN, fix.id)
         await settled(service)
@@ -1240,7 +1240,7 @@ async def test_a_blocked_sub_task_of_a_large_task_still_tells_the_inbox(
     service = _service(client, tools)
     before = len(await _blocked_items(client))
     for n in range(3):
-        tools.log = red_log(n)
+        tools.log = red_log(n % 2)  # 3, 4, 3: the values come back
         fix = await service.create(USER, issue.id, None, f"r{n}", edit_no(n), [])
         await service.apply(ADMIN, fix.id)
         await settled(service)
