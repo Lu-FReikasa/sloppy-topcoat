@@ -13,6 +13,7 @@ import contextlib
 import contextvars
 import logging
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 from weakref import WeakValueDictionary
@@ -144,6 +145,30 @@ def request_prompt(project_ref: str, node: ProjectNode) -> str:
             "settle. The quotes and sources are taken from the evidence by the hub."
         )
     return "\n".join(lines).strip()
+
+
+SEEN_QUOTE_CHARS = 300  # of one excerpt of the run that filled its context
+SEEN_CHARS = 8000  # of all of them in the new task's prompt
+
+
+def seen_evidence(rows: Sequence[Any]) -> str:
+    """What the run that filled its context had found, for the run that starts over: per excerpt
+    its ref, where it is from and the start of the quote. Fenced, it is what tools showed."""
+    if not rows:
+        return ""
+    share = min(SEEN_QUOTE_CHARS, SEEN_CHARS // len(rows))
+    lines = []
+    for row in rows:
+        src = row.source or {}
+        call = src.get("input")
+        where = (call.get("url") or call.get("path")) if isinstance(call, dict) else None
+        quote = " ".join((row.excerpt or "").split())[:share]
+        lines.append(f"{row.ref} | {where or src.get('capability') or ''} | {quote}")
+    return (
+        "An earlier run of this task filled its context. What it found is below and stays citable "
+        "under these refs: do not fetch it again, search only for what is missing.\n"
+        + _fenced("\n".join(lines))
+    )
 
 
 FRAME = (
@@ -320,6 +345,7 @@ class MessageService:
         node: ProjectNode,
         screen_read: bool,
         model: str | None,
+        note: str = "",
     ) -> tuple[Any, str]:
         """Start the agent task of a request: ``(task, "")``, or ``(None, why)`` when the queue
         refused it."""
@@ -330,7 +356,7 @@ class MessageService:
         try:
             task = await self.agents.start(
                 user,
-                request_prompt(project.title, node),
+                "\n\n".join(filter(None, [request_prompt(project.title, node), note])),
                 model,
                 application=node.target_app,
                 screen_read=screen_read,
@@ -360,13 +386,18 @@ class MessageService:
             return False
         if not is_context_full_error(str(task.error or "")):
             return False
+        async with self.store._sessionmaker() as db:
+            found = list(await AgentStore(db, user_id).evidence(task.id))
         started, reason = await self._start_task(
             user_id,
             await self._is_admin(user_id),
             request,
             bool((task.scope or {}).get("screen_read")),
             task.model,
+            seen_evidence(found),
         )
+        if started is not None and found:
+            await self._carry_evidence(user_id, started.id, found)
         if started is None:
             log.info("order of %s: no retry after a full context (%s)", request.id, reason)
             return False
@@ -380,6 +411,19 @@ class MessageService:
         if now.msg_state != "stopped":  # a stop told the secretary itself
             await self._tell_secretary(user_id, request, "queued")
         return True
+
+    async def _carry_evidence(
+        self, user_id: uuid.UUID, task_id: uuid.UUID, rows: Sequence[Any]
+    ) -> None:
+        """The excerpts of the failed run belong to the new one too, under the same refs (the new
+        run numbers its own after them)."""
+        async with self.store._sessionmaker() as db:
+            agents = AgentStore(db, user_id)
+            task = await agents.get(task_id)
+            if task is None:
+                return
+            for row in rows:
+                await agents.add_evidence(task, row.tag, row.source, row.excerpt, row.bytes)
 
     async def retry_failed(self, user_id: uuid.UUID, admin: bool, request_id: uuid.UUID) -> str:
         """The person's "try again" on a failed order of the secretary: its task starts anew and

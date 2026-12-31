@@ -26,6 +26,7 @@ from tests.test_secretary import (
 )
 from tests.users import make_user
 from topcoat_hub import secretary
+from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.gateway import CONTEXT_FULL_MESSAGE
 from topcoat_hub.message_service import RETRIED_KEY, MessageService
 from topcoat_hub.models import DEV_ADMIN_ID, AgentTask
@@ -82,6 +83,25 @@ async def test_a_full_context_is_tried_once_more_and_the_order_ends_done(
     assert order.status == "done" and order.reported_at is not None
     said = [m.content for m in await _messages(client, conv)]
     assert len(said) == 1 and FINDINGS_SUMMARY in said[0]
+
+
+async def test_the_second_run_gets_what_the_first_one_found(client: TestClient) -> None:
+    handed, fake, _ = await _hand_on(client, report=True)
+    service = _service(client, fake)
+    request = await service.store.get_node(DEV_ADMIN_ID, handed.message.id)
+    async with client.app.state.sessionmaker() as db:
+        task = await db.get(AgentTask, request.task_id)
+        source = {"capability": "web.fetch", "input": {"url": "https://example.org/a"}}
+        await AgentStore(db, DEV_ADMIN_ID).add_evidence(
+            task, "live", source, "The deadline is 31 March.", 25
+        )
+    await _fail_current(client, service, handed, CONTEXT_FULL_MESSAGE)
+    prompt = fake.calls[1]["prompt"]
+    assert "E1 | https://example.org/a | The deadline is 31 March." in prompt
+    request = await service.store.get_node(DEV_ADMIN_ID, handed.message.id)
+    async with client.app.state.sessionmaker() as db:
+        rows = await AgentStore(db, DEV_ADMIN_ID).evidence(request.task_id)
+        assert [(r.ref, r.excerpt) for r in rows] == [("E1", "The deadline is 31 March.")]
 
 
 async def test_a_second_full_context_fails_the_order(client: TestClient) -> None:

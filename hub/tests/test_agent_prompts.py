@@ -144,13 +144,35 @@ def test_the_prompt_is_fitted_by_dropping_the_oldest_tool_outputs_first() -> Non
     for i in range(1, 5):
         msgs += [{"role": "assistant", "content": f'{{"action":"tool","n":{i}}}'}, obs(i)]
     assert p.fit_messages(msgs, 10**6) is msgs
-    fitted = p.fit_messages(msgs, 2500)
+    fitted = p.fit_messages(msgs, 3000)
     contents = [m["content"] for m in fitted]
     assert "folded to save room" in contents[3] and contents[3].startswith("[E1]")
     assert "gist: yyy" in contents[3]  # a folded output still says what it held
     assert "y" * 1000 in contents[-1] and "y" * 1000 in contents[-3]  # the last two stay
     assert [m["role"] for m in fitted] == [m["role"] for m in msgs]
-    assert sum(len(c) for c in contents) <= 2500 + 600  # the gists of the folded outputs
+    assert sum(len(c) for c in contents) <= 3000
+
+
+def test_a_long_run_is_condensed_when_folding_is_not_enough() -> None:
+    msgs = [{"role": "system", "content": "sys"}, {"role": "user", "content": "task"}]
+    for i in range(1, 41):
+        msgs += [
+            {"role": "assistant", "content": "", "tool_calls": [{"id": f"c{i}", "function": {
+                "name": "web__fetch", "arguments": "{}"}}]},
+            {"role": "tool", "tool_call_id": f"c{i}",
+             "content": f"[E{i}] live · web.fetch\n<<<DATA a>>>\n{'y' * 600}\n<<<END a>>>"},
+        ]  # fmt: skip
+    msgs.insert(8, {"role": "user", "content": "please look at the dates"})
+    fitted = p.fit_messages(msgs, 4000)
+    assert sum(p._size(m) for m in fitted) <= 4000
+    assert fitted[1]["content"] == "task"
+    digest = next(m["content"] for m in fitted if m["content"].startswith(p.CONDENSED))
+    assert "[E1] live · web.fetch" in digest and "[E38]" in digest
+    assert any(m["content"] == "please look at the dates" for m in fitted)
+    # every call that is left still has its answer, and the last two turns are whole
+    calls = {c["id"] for m in fitted for c in m.get("tool_calls") or []}
+    assert calls == {m["tool_call_id"] for m in fitted if m["role"] == "tool"} == {"c39", "c40"}
+    assert "y" * 600 in fitted[-1]["content"]
 
 
 def test_consecutive_messages_of_one_role_are_merged() -> None:
