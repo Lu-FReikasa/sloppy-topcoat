@@ -823,6 +823,34 @@ async def test_solved_needs_the_second_looks_yes() -> None:
 
 
 @pytest.mark.asyncio
+async def test_questions_in_the_same_answer_go_before_solved() -> None:
+    # live 2026-12-31: every round held questions and "solved"; the questions were dropped
+    both = json.loads(solved(f"{PATH}:2: return text.strip()"))
+    both["questions"] = [{"to": "dev", "question": "Wo steht parse?"}]
+    asker = Asker(
+        {"investigate_round": [json.dumps(both), report()], "probe_dev": ["parse steht in x.py"]}
+    )
+    inv = await ii.investigate(asker, read, "Leere Texte", "### start\ncode")
+    assert not inv.solved and inv.plan is not None
+    assert "parse steht in x.py" in asker.calls[-1][1]["findings"]
+
+
+@pytest.mark.asyncio
+async def test_a_refused_solved_is_never_taken_without_a_second_look() -> None:
+    no = json.dumps({"ok": False, "problems": ["leere Texte werden nicht abgelehnt"]})
+    claim = solved(f"{PATH}:2: return text.strip()")
+    asker = Asker(
+        {
+            "investigate_round": [claim] * (ii.MAX_REVIEWS + 1) + [report()],
+            "review_plan": [no] * ii.MAX_REVIEWS,
+        }
+    )
+    inv = await ii.investigate(asker, read, "Leere Texte", "### start\ncode", review=True)
+    assert not inv.solved and inv.plan is not None
+    assert "already refused" in asker.calls[-1][1]["hint"]
+
+
+@pytest.mark.asyncio
 async def test_an_investigation_past_its_time_budget_ends_before_the_next_round() -> None:
     """R3: the time budget is checked before every round; the run ends with what it found."""
 

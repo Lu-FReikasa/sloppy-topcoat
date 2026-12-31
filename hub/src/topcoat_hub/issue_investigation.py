@@ -23,6 +23,7 @@ import re
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from types import SimpleNamespace
 from typing import Any
 
 from topcoat_hub import code_search, code_symbols, named_tests
@@ -826,6 +827,29 @@ async def _search_round(
     return new
 
 
+async def _solved_look(
+    ask: Ask, read: Read, question: str, summary: str, evidence: list[Any]
+) -> tuple[bool, SimpleNamespace]:
+    """The second look at a "solved" claim: ``(confirmed, who looked and what is missing)``.
+
+    Live 1.19c (2.21, 3.2.1.2): the lead said "solved" with a summary of what is missing; another
+    model checks the claim against the code around each place."""
+    verdict, reviewer = await ask(
+        "review_plan",
+        {
+            "question": question[-6000:],
+            "plan": "CLAIM: the code ALREADY does everything the problem asks, so no "
+            "change is needed. The lead's summary: " + summary + "\nOk only if the "
+            "code shown does every point of the problem; else name what is missing.",
+            "code": await around_evidence(read, evidence),
+        },
+    )
+    said = _json_object(verdict or "") or {}
+    found = [str(x) for x in said.get("problems") or [] if str(x).strip()]
+    missing = found[:6] or ["the second look did not confirm it"]
+    return said.get("ok") is True, SimpleNamespace(who=reviewer, problems=missing)
+
+
 async def investigate(
     ask: Ask,
     read: Read,
@@ -872,6 +896,7 @@ async def investigate(
     rnd = 0
     repairs = 0
     reviews = 0
+    solved_refused = False  # the second look said no to "solved": never taken without a look
     # the time budget of the program run (R3, programs_time_budget_seconds; 0 = none): checked
     # before every round, the run ends with what it found and the round it reached
     deadline = time.monotonic() + budget_seconds if budget_seconds else None
@@ -917,35 +942,31 @@ async def investigate(
         hint = ""
         doc = _json_object(answer or "") or {}
         asked = [q for q in doc.get("questions") or [] if isinstance(q, dict)][:MAX_PROBES]
-        if isinstance(doc.get("solved"), dict) and not isinstance(doc.get("report"), dict):
+        finds = code_search.wanted(doc)
+        solved_now = isinstance(doc.get("solved"), dict) and not isinstance(doc.get("report"), dict)
+        if solved_now and (asked or waiting or finds) and not must_report and rnd < MAX_ROUNDS:
+            # live 2026-12-31: the lead sent questions and "solved" in every round; no question
+            # was ever asked. What it still asks is not settled, so the questions go first
+            out.log.append(f"Runde {rnd} ({model or '?'}): „schon gelöst“ mit Fragen, erst fragen")
+            solved_now = False
+        if solved_now:
             said = doc["solved"]
             evidence = said.get("evidence") if isinstance(said.get("evidence"), list) else []
             good, bad = await checked_evidence(read, evidence)
             summary = " ".join(str(said.get("summary") or "").split())[:600]
             confirmed = False
             if good and not bad and summary and review and reviews < MAX_REVIEWS:
-                # live 1.19c (2.21, 3.2.1.2): the lead said "solved" with a summary of what is
-                # missing; another model checks the claim against the code around each place
                 reviews += 1
-                verdict, reviewer = await ask(
-                    "review_plan",
-                    {
-                        "question": question[-6000:],
-                        "plan": "CLAIM: the code ALREADY does everything the problem asks, so no "
-                        "change is needed. The lead's summary: " + summary + "\nOk only if the "
-                        "code shown does every point of the problem; else name what is missing.",
-                        "code": await around_evidence(read, evidence),
-                    },
-                )
-                said_look = _json_object(verdict or "") or {}
-                confirmed = said_look.get("ok") is True
+                confirmed, found = await _solved_look(ask, read, question, summary, evidence)
                 if not confirmed:
-                    found = [str(x) for x in said_look.get("problems") or [] if str(x).strip()]
-                    bad = found[:6] or ["the second look did not confirm it"]
+                    solved_refused, bad = True, found.problems
                     out.log.append(
-                        f"Runde {rnd}, Zweitcheck ({reviewer or '?'}): "
+                        f"Runde {rnd}, Zweitcheck ({found.who or '?'}): "
                         "„schon gelöst“ nicht bestätigt"
                     )
+            elif solved_refused:
+                # no look left: a claim that was refused once is not taken unchecked
+                bad = ["the second look already refused 'solved' and cannot check it again"]
             if good and not bad and summary:
                 out.solved = True
                 out.outcome = "solved_confirmed" if confirmed else "solved_unreviewed"
@@ -1044,7 +1065,6 @@ async def investigate(
             )
             findings.append(f"## Runde {rnd}: Plan abgelehnt\n" + "\n".join(problems))
             continue
-        finds = code_search.wanted(doc)
         if not (asked or waiting or finds):  # questions that wait for a place are asked now
             out.log.append(f"Runde {rnd} ({model or '?'}): keine Fragen, kein Bericht")
             hint = (
