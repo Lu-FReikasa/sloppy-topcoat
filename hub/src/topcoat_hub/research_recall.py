@@ -104,6 +104,7 @@ erkläre erklär nochmal kurz gestartet gemacht angefangen vorhin vorher früher
 letzte letzten schon bereits gerade eben nicht sehen siehst schau öffne öffnen finde finden
 fertig läuft anzeigen vorlesen ergeben gefunden raus heraus rausgekommen herausgekommen
 rausgefunden herausgefunden kam kommt weit lange dauert durch wann stand status lies
+genau genaue genauer genaues genaueren konkret konkrete konkreter konkretes konkreten
 recherche recherchen bericht berichte berichts
 a about all also an and any are as at be been before but by can could did do does earlier
 for from give had has have how i in into is it its last me my of on or our please previous
