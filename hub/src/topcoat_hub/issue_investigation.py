@@ -34,6 +34,7 @@ from topcoat_hub.fix_steps import (
     plan_problems,
     settle_test,
     settled_into,
+    task_text,
     tests_out_of_steps,
     web_text,
 )
@@ -690,7 +691,7 @@ async def second_look(
     verdict, reviewer = await ask(
         "review_plan",
         {
-            "question": question[-6000:] + "\n\nChecks:\n" + checks,
+            "question": task_text(question) + "\n\nChecks:\n" + checks,
             "plan": plan_text(raw),
             "code": around_places(plan, files),
         },
@@ -837,7 +838,7 @@ async def _solved_look(
     verdict, reviewer = await ask(
         "review_plan",
         {
-            "question": question[-6000:],
+            "question": task_text(question),
             "plan": "CLAIM: the code ALREADY does everything the problem asks, so no "
             "change is needed. The lead's summary: " + summary + "\nOk only if the "
             "code shown does every point of the problem; else name what is missing.",
@@ -1115,7 +1116,7 @@ async def investigate(
                 return await _try(ask, try_run, question, findings, text, n, read)
             if to == "research":  # the question alone: the problem stays here
                 return await ask(PROBES[to], {"question": text})
-            return await ask(PROBES[to], {"task": question[-6000:], "question": text})
+            return await ask(PROBES[to], {"task": task_text(question), "question": text})
 
         # the questions of a round do not build on each other: they are answered at the same time,
         # on as many places as serve the model (2026-11-29: three answers one after the other made
@@ -1279,7 +1280,7 @@ async def _try(
     before = ""
     for attempt in (1, 2):
         code, _ = await ask(
-            "probe_read", {"task": question[-6000:], "question": guess, "hint": hint}
+            "probe_read", {"task": task_text(question), "question": guess, "hint": hint}
         )
         modules, outline = (
             await module_outline(read, f"{code}\n{guess}") if read is not None else ([], "")
@@ -1287,7 +1288,7 @@ async def _try(
         answer, who = await ask(
             "probe_test",
             {
-                "task": question[-6000:],
+                "task": task_text(question),
                 "code": code[-6000:],
                 "outline": outline or "(none found)",
                 "findings": _findings_text(findings)[-12_000:],
