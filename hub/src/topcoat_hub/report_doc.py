@@ -53,6 +53,7 @@ LABELS: dict[str, dict[str, str]] = {
         "why_other": "Grund: {code}",
         "write_up_note": "Der folgende Text ist die Niederschrift, die das Modell nach dem Abbruch aus dem bis dahin Gelesenen verfasst hat. Er wurde vom Hub nicht auf Belege geprüft.",
         "no_text": "Es liegt kein ausgearbeiteter Text vor.",
+        "all_removed": "Kein Satz dieses Abschnitts stand in seiner zitierten Quelle.",
         "foreword_default": "Der Lauf hat kein eigenes Vorwort geschrieben. Gegenstand dieses Berichts ist die oben genannte Fragestellung.",
         "log": "Suchverlauf",
         "call_n": "Nr.",
@@ -132,6 +133,7 @@ LABELS: dict[str, dict[str, str]] = {
         "why_other": "reason: {code}",
         "write_up_note": "The text below is the write-up the model made after the stop, from what it had read up to then. The hub did not check it against evidence.",
         "no_text": "There is no written-out text.",
+        "all_removed": "No sentence of this section was found in its cited source.",
         "foreword_default": "The run wrote no foreword of its own. The subject of this report is the question stated above.",
         "log": "Search log",
         "call_n": "No.",
@@ -322,6 +324,58 @@ def _without_source_list(text: str) -> str:
     return "\n".join(out)
 
 
+# a list mark or a quote mark in front of the text of a line
+_LINE_HEAD = re.compile(r"^\s*(?:(?:[-*+]|\d+[.)]|>)\s+)*")
+
+
+def _without_unbacked(
+    text: str, excerpts: Mapping[str, str], removed: list[str]
+) -> tuple[str, bool]:
+    """``text`` without the sentences the citation check flags as not in their source (the chat
+    review, 2026-12-29: naming them in the limits box left them in the report). Everything else
+    stays as it is; code blocks and headings are not touched, a table row goes whole. The claims
+    removed are added to ``removed``; also returns whether this text lost one."""
+    out: list[str] = []
+    lost = fenced = False
+    for line in text.split("\n"):
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+        if fenced or _HEADING.match(line):
+            out.append(line)
+            continue
+        head = _LINE_HEAD.match(line)
+        start = head.end() if head else 0
+        body = line[start:]
+        pieces = [body] if body.startswith("|") else citation_check.sentences(body)
+        kept: list[str] = []
+        for piece in pieces:
+            claims = [
+                f["claim"]
+                for f in citation_check.unbacked(piece, excerpts)
+                if f["rule"] == "not_in_result"
+            ]
+            if not claims:
+                kept.append(piece)
+                continue
+            lost = True
+            removed += [c for c in claims if c not in removed]
+        if len(kept) == len(pieces):
+            out.append(line)
+        elif rest := "".join(kept).strip():
+            out.append(line[:start] + rest)
+    return "\n".join(out), lost
+
+
+def _checked(
+    text: str, excerpts: Mapping[str, str], removed: list[str], t: Mapping[str, str]
+) -> str:
+    """:func:`_without_unbacked`; a section left without any text says why."""
+    left, lost = _without_unbacked(text, excerpts, removed)
+    if lost and not any(ln.strip() and not _HEADING.match(ln) for ln in left.split("\n")):
+        return t["all_removed"]
+    return left
+
+
 def _unnumbered(title: str) -> str:
     """A chapter title without the number the model gave it: the document numbers its chapters."""
     return re.sub(r"^\s*\d+[.)]?\s+", "", title).strip() or title.strip()
@@ -421,9 +475,17 @@ def build_document(data: ReportInput) -> tuple[str, dict[str, Any]]:
     ]
     # the placeholder the loop writes when a run ended without a diagnosis is no text of the model
     summary = "" if data.summary.startswith("The run stopped (") else data.summary.strip()
-    # the chapters the model wrote are checked below; a list made from the key claims is not
-    # (the table of key claims checks those already, with their quotes)
-    written = [_without_source_list(text) for _, text in chapters]
+    # what the model wrote as foreword and chapters gets the same mechanical check as a chat
+    # answer (citation_check.py, #609): a sentence that cites E2 while nothing literal of it
+    # stands in E2 is taken out, before the sources are numbered. A list made from the key claims
+    # is not checked (their table does that, with quotes); pooled S marks are not checked
+    excerpts = {ref: row.excerpt or "" for ref, row in rows.items()}
+    not_in_source: list[str] = []
+    foreword = _checked(_without_source_list(foreword), excerpts, not_in_source, t)
+    chapters = [
+        (title, _checked(_without_source_list(text), excerpts, not_in_source, t))
+        for title, text in chapters
+    ]
     incomplete = bool(data.stop_reason) or not (chapters or summary or data.claims)
     why = _why(data, t) if incomplete else ""
     if not chapters:
@@ -441,7 +503,7 @@ def build_document(data: ReportInput) -> tuple[str, dict[str, Any]]:
 
     foreword_md = cites.convert(_demote(foreword, t["foreword"]).strip())
     chapter_md: list[tuple[str, str]] = [
-        (_unnumbered(title), cites.convert(_demote(_without_source_list(text), title).strip()))
+        (_unnumbered(title), cites.convert(_demote(text, title).strip()))
         for title, text in chapters
     ]
 
@@ -461,18 +523,6 @@ def build_document(data: ReportInput) -> tuple[str, dict[str, Any]]:
         del missing
     backed, total = len(table), len(table) + len(unbacked)
 
-    # the chapters get the same mechanical check as a chat answer (citation_check.py, #609): a
-    # sentence that cites E2 while nothing literal of it stands in E2. A mark the run does not
-    # have is listed below already (cites.unknown); pooled S marks are not checked here. The box
-    # shows the marks as the numbers of the sources list, like the chapters do
-    excerpts = {ref: row.excerpt or "" for ref, row in rows.items()}
-    not_in_source: list[str] = []
-    for text in [_without_source_list(foreword), *written]:
-        for finding in citation_check.unbacked(text, excerpts):
-            claim = cites.convert(finding["claim"].lstrip("-*+ ").strip())
-            if finding["rule"] == "not_in_result" and claim not in not_in_source:
-                not_in_source.append(claim)
-
     # the box: what the run could not do. Written by the code, the model cannot reword it.
     limits: list[str] = []
     for call in data.failed:
@@ -483,6 +533,12 @@ def build_document(data: ReportInput) -> tuple[str, dict[str, Any]]:
     for claim in unbacked + [p for p in data.open_points if p not in unbacked]:
         limits.append(f"{t['limits_unbacked']}: {_cell(claim)}")
     for claim in not_in_source:
+        claim = claim.lstrip("-*+ ").strip()
+        # a removed sentence takes no source number: a mark without one is left out
+        if set(citation_check.cited(claim)) <= set(cites.order):
+            claim = cites.convert(claim)
+        else:
+            claim = citation_check.without_marks(claim)
         limits.append(f"{t['limits_not_in_source']}: {_cell(claim)}")
     for item in data.must_cover:
         if item not in data.covered:

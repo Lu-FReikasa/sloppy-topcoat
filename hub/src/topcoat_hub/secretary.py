@@ -59,6 +59,7 @@ from topcoat_hub.models import (
     TurnFiling,
     User,
 )
+from topcoat_hub.report_store import ReportStore
 
 log = logging.getLogger(__name__)
 
@@ -780,11 +781,9 @@ async def answered(
                 )
             else:
                 report = await _report_text(db, order, result, language, waits)
-            if order.status == "done" and task is not None:
-                saved = await sheet_proposals.saved_at_once(db, user_id, task)
-                if waits or saved:
-                    says = _WAITS if waits else _SAVED
-                    report += "\n\n" + says[language if language in says else "en"]
+            report += await _after_answer(
+                db, user_id, order, request.task_id, akte, task, waits, language
+            )
             order.reported_at = datetime.now(UTC)
         await db.commit()
         await db.refresh(order)
@@ -801,6 +800,99 @@ async def answered(
             except LookupError:  # the conversation is gone: nothing to tell it
                 pass
     return order
+
+
+async def _removed_note(
+    db: AsyncSession, user_id: uuid.UUID, order: Order, task_id: uuid.UUID, language: str
+) -> str:
+    """What the chat says when the report of the run lost sentences to the citation check
+    (report_doc.py), or "" when it lost none or there is no report (yet)."""
+    reports = ReportStore(db, user_id)
+    report = await reports.by_task(task_id)
+    if report is None:
+        return ""
+    version = await reports.version(report.id, report.current_version)
+    count = int((version.meta or {}).get("citations_not_in_source") or 0)
+    if count < 1:
+        return ""
+    topic = _plain(order.topic)
+    if language == "de":
+        lost = (
+            "1 Satz entfernt, weil er nicht in seiner zitierten Quelle stand"
+            if count == 1
+            else f"{count} Sätze entfernt, weil sie nicht in ihren zitierten Quellen standen"
+        )
+        return f"Aus dem Bericht zu „{topic}“: {lost}. Die Kurzfassung im Chat ist nicht geprüft."
+    lost = (
+        "1 sentence removed because it was not found in its cited source"
+        if count == 1
+        else f"{count} sentences removed because they were not found in their cited sources"
+    )
+    return f"From the report on “{topic}”: {lost}. The summary in the chat has not been checked."
+
+
+async def _after_answer(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    order: Order,
+    task_id: uuid.UUID | None,
+    akte: Project | None,
+    changed_by: uuid.UUID | None,
+    waits: bool,
+    language: str,
+) -> str:
+    """What follows the answer of a finished order in the chat: the note on sentences its report
+    lost (not for a confidential Akte, which gets a pointer only), and whether a change of
+    ``changed_by`` waits for the person or is saved."""
+    if order.status != "done":
+        return ""
+    after = ""
+    if task_id is not None and not (akte is not None and akte.confidential):
+        note = await _removed_note(db, user_id, order, task_id, language)
+        after = f"\n\n{note}" if note else ""
+    if changed_by is not None:
+        saved = await sheet_proposals.saved_at_once(db, user_id, changed_by)
+        if waits or saved:
+            says = _WAITS if waits else _SAVED
+            after += "\n\n" + says[language if language in says else "en"]
+    return after
+
+
+async def report_filed(
+    sessionmaker: async_sessionmaker[AsyncSession], user_id: uuid.UUID, task_id: uuid.UUID
+) -> None:
+    """The report of a run is filed. A run may send its result while it still works, so the chat
+    was told before there was a report: then the note on removed sentences follows on its own.
+    An order not reported yet gets it with its report (:func:`answered`)."""
+    from topcoat_hub.chat_store import ChatStore
+
+    try:
+        async with sessionmaker() as db:
+            request = await db.scalar(
+                select(ProjectNode).where(
+                    ProjectNode.user_id == user_id,
+                    ProjectNode.task_id == task_id,
+                    ProjectNode.message_type == REQUEST,
+                )
+            )
+            if request is None:
+                return
+            order = await OrderStore(db, user_id).of_message(request.id)
+            if order is None or order.reported_at is None or order.status != "done":
+                return
+            akte = await _akte_of(db, user_id, order)
+            if order.conversation_id is None or (akte is not None and akte.confidential):
+                return
+            user = await db.get(User, user_id)
+            language = (user.language if user else None) or "en"
+            if note := await _removed_note(db, user_id, order, task_id, language):
+                marked = await _order_marked(db, user_id, order)
+                await ChatStore(db, user_id).add_message(
+                    order.conversation_id, "assistant", note, screen_read=marked
+                )
+                await db.commit()
+    except Exception:  # the research is done: a note that fails must not turn it into a failure
+        log.exception("secretary: no note on the report of task %s", task_id)
 
 
 def _plain(text: str) -> str:
