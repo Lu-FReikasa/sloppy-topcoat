@@ -872,6 +872,7 @@ async def investigate(
     rnd = 0
     repairs = 0
     reviews = 0
+    solved_refused = False  # the second look said no to "solved": never taken without a look
     # the time budget of the program run (R3, programs_time_budget_seconds; 0 = none): checked
     # before every round, the run ends with what it found and the round it reached
     deadline = time.monotonic() + budget_seconds if budget_seconds else None
@@ -917,7 +918,14 @@ async def investigate(
         hint = ""
         doc = _json_object(answer or "") or {}
         asked = [q for q in doc.get("questions") or [] if isinstance(q, dict)][:MAX_PROBES]
-        if isinstance(doc.get("solved"), dict) and not isinstance(doc.get("report"), dict):
+        finds = code_search.wanted(doc)
+        solved_now = isinstance(doc.get("solved"), dict) and not isinstance(doc.get("report"), dict)
+        if solved_now and (asked or waiting or finds) and not must_report and rnd < MAX_ROUNDS:
+            # live 2026-12-31: the lead sent questions and "solved" in every round; no question
+            # was ever asked. What it still asks is not settled, so the questions go first
+            out.log.append(f"Runde {rnd} ({model or '?'}): „schon gelöst“ mit Fragen, erst fragen")
+            solved_now = False
+        if solved_now:
             said = doc["solved"]
             evidence = said.get("evidence") if isinstance(said.get("evidence"), list) else []
             good, bad = await checked_evidence(read, evidence)
@@ -940,12 +948,16 @@ async def investigate(
                 said_look = _json_object(verdict or "") or {}
                 confirmed = said_look.get("ok") is True
                 if not confirmed:
+                    solved_refused = True
                     found = [str(x) for x in said_look.get("problems") or [] if str(x).strip()]
                     bad = found[:6] or ["the second look did not confirm it"]
                     out.log.append(
                         f"Runde {rnd}, Zweitcheck ({reviewer or '?'}): "
                         "„schon gelöst“ nicht bestätigt"
                     )
+            elif solved_refused:
+                # no look left: a claim that was refused once is not taken unchecked
+                bad = ["the second look already refused 'solved' and cannot check it again"]
             if good and not bad and summary:
                 out.solved = True
                 out.outcome = "solved_confirmed" if confirmed else "solved_unreviewed"
@@ -1044,7 +1056,6 @@ async def investigate(
             )
             findings.append(f"## Runde {rnd}: Plan abgelehnt\n" + "\n".join(problems))
             continue
-        finds = code_search.wanted(doc)
         if not (asked or waiting or finds):  # questions that wait for a place are asked now
             out.log.append(f"Runde {rnd} ({model or '?'}): keine Fragen, kein Bericht")
             hint = (
