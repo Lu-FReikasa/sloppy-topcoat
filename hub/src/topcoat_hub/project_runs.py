@@ -2252,13 +2252,14 @@ class RunService:
             node = await db.scalar(select(ProjectNode).where(ProjectNode.task_id == task_id))
         if node is None or self.fixes is None:
             return "**Reparatur ohne Werkstatt-Dienst**", ["the repair could not run"]
-        base = None
+        row: list[Any] = []  # the red drafts in a row, newest first
         for older in reversed(await self.fixes.of_issue(user_id, node.id)):
             if older.state == "discarded" or failure_print.unanswered(older):
                 continue  # an unanswered round holds the draft before it, without its error
-            if older.state == "failed" and (older.edits or older.files):
-                base = older
-            break
+            if not (older.state == "failed" and (older.edits or older.files)):
+                break
+            row.append(older)
+        base = row[0] if row else None
         if base is None:
             return "**Nichts zu reparieren:** der neueste Entwurf ist nicht rot.", [
                 "no red draft to repair"
@@ -2277,6 +2278,7 @@ class RunService:
             list(base.files or []),
             str(base.error or ""),
             str((base.tests or {}).get("output") or ""),
+            fix_repair.attempts(row[::-1]),
         )
         steps = "**Reparatur:**\n" + "\n".join(f"- {line}" for line in out.log)
         if out.failed:

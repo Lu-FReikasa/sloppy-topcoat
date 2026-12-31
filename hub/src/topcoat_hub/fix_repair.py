@@ -31,8 +31,9 @@ Nothing here writes code anywhere: the result is a draft, applying it stays the 
 
 from __future__ import annotations
 
+import difflib
 import re
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from typing import Any
 
 from topcoat_hub import code_symbols, draft_checks, interfaces
@@ -45,6 +46,7 @@ from topcoat_hub.fix_steps import (
     edit_diff,
     parse_blocks,
     symbol_edits,
+    task_text,
     within_limit,
 )
 from topcoat_hub.issue_fixes import check_edits
@@ -52,14 +54,18 @@ from topcoat_hub.issue_fixes import check_edits
 Read = Callable[[list[str]], Awaitable[dict[str, str | None]]]
 
 PROGRAM = "fix_repair"
-TASK_CHARS = 3000
+TASK_CHARS = 6000
 FAILURE_CHARS = 4000
 WHOLE_LINES = 300  # a file the draft writes or edits is shown whole up to this many lines
 AROUND = 25  # else: lines on each side of an edit or a line the error names
-DRAFT_CHARS = 30000
+DRAFT_CHARS = 40_000
+FOCUS_SYMBOL_LINES = 150  # a changed function up to this long is shown whole
+PICTURE_HEAD = 3  # "seen| " lines kept of every picture after the first: they say the numbers
 DEFINITION_LINES = 40  # of one definition shown
 DEFINITIONS_CHARS = 8000
 MAX_NAMES = 8
+ATTEMPTS_SHOWN = 4  # earlier rounds a repair is told of, the newest
+ATTEMPT_CHARS = 700  # of one of them
 
 # --- the failure ---------------------------------------------------------------------------------
 
@@ -86,11 +92,71 @@ def failure_text(why: str, output: str) -> str:
         # "seen|": what a test saw, a drawing or numbers; its equal lines belong to it
         if ln not in telling or ln.startswith("gofmt|") or "seen| " in ln:
             telling.append(ln)
-    body = "\n".join(telling) if telling else "\n".join(lines[-60:])
+    body = "\n".join(_one_picture(telling)) if telling else "\n".join(lines[-60:])
     text = f"{why}\n\n{body}".strip()
     if len(text) > FAILURE_CHARS:
         text = text[: FAILURE_CHARS // 4] + "\n[...]\n" + text[-(FAILURE_CHARS * 3) // 4 :]
     return text
+
+
+def _one_picture(lines: list[str]) -> list[str]:
+    """``lines`` with the first "seen| " block whole and of every later one only its head: the
+    pictures filled the failure and pushed the other red tests out (live 2026-12-31: 82 to 94 % of
+    the failure text)."""
+    out: list[str] = []
+    blocks = run = 0
+    for ln in lines:
+        if "seen| " not in ln:
+            run = 0
+            out.append(ln)
+            continue
+        run += 1
+        blocks += run == 1
+        if blocks == 1 or run <= PICTURE_HEAD:
+            out.append(ln)
+    return out
+
+
+def _written(draft: Any) -> dict[str, list[str]]:
+    """The lines a draft writes, by path."""
+    out: dict[str, list[str]] = {}
+    for f in draft.files or []:
+        out.setdefault(f["path"], []).extend(f["content"].splitlines())
+    for e in draft.edits or []:
+        out.setdefault(e["path"], []).extend((e.get("new") or "").splitlines())
+    return out
+
+
+def _changed(before: Any, after: Any) -> str:
+    """The lines a round took out and put in, against the draft before it."""
+    old, new = _written(before), _written(after)
+    out: list[str] = []
+    for path in dict.fromkeys([*old, *new]):
+        diff = difflib.unified_diff(old.get(path, []), new.get(path, []), lineterm="", n=0)
+        lines = [ln for ln in list(diff)[2:] if not ln.startswith("@@")]
+        if lines:
+            out += [f"{path}:", *lines]
+    return "\n".join(out)
+
+
+def attempts(row: Sequence[Any]) -> str:
+    """What the rounds before changed and what came of it (``row``: the red drafts in a row,
+    oldest first), so a repair does not try the same again (live 2026-12-31: one value went
+    16, 20, 10, 14, 10)."""
+    told: list[str] = []
+    for n in range(1, len(row)):
+        changed = _changed(row[n - 1], row[n]) or "nothing: the answer did not fit the code"
+        output = str((row[n].tests or {}).get("output") or "")
+        saw = [ln.strip() for ln in output.splitlines() if ln.strip().startswith(("Assert", "E "))]
+        result = "\n".join([str(row[n].error or "")[:200], *list(dict.fromkeys(saw))[:3]])
+        keep = ATTEMPT_CHARS * 2 // 3
+        told.append(
+            f"Round {n} changed:\n{changed[:keep]}\nand got: {result[: ATTEMPT_CHARS - keep]}"
+        )
+    if not told:
+        return ""
+    head = "ALREADY TRIED, oldest first (the tests stayed red; do not repeat or undo blindly):"
+    return "\n\n".join([head, *told[-ATTEMPTS_SHOWN:]])
 
 
 # the names a failure is about, each a symbol the hub can look up
@@ -293,6 +359,41 @@ def _within(parts: list[str], budget: int) -> list[str]:
     return out
 
 
+def _changed_lines(text: str, edits: list[dict[str, str]]) -> list[int]:
+    """The 0-based lines of ``text`` the ``edits`` wrote."""
+    found: list[int] = []
+    for e in edits:
+        new = (e.get("new") or "").strip("\n")
+        at = text.find(new) if new else -1
+        if at >= 0:
+            start = text.count("\n", 0, at)
+            found += range(start, start + new.count("\n") + 1)
+    return found
+
+
+def _focus(path: str, text: str, changed: list[int], named: list[int]) -> str:
+    """What the repair must see of a file that does not fit: its start, the whole functions it
+    changed or the failure names, else the lines around them."""
+    lines = text.splitlines()
+    symbols = [s for s in code_symbols.symbols(path, text) if s.kind != code_symbols.IMPORTS]
+    keep: set[int] = set(range(min(len(lines), AROUND // 2)))
+    for at in [*changed, *named]:
+        around = [s for s in symbols if s.start <= at < s.end and s.lines <= FOCUS_SYMBOL_LINES]
+        if around:
+            best = min(around, key=lambda s: s.lines)
+            keep.update(range(best.start, min(best.end, len(lines))))
+        else:
+            keep.update(range(max(at - AROUND // 4, 0), min(at + AROUND // 4 + 1, len(lines))))
+    out: list[str] = []
+    last = -1
+    for i in sorted(keep):
+        if i != last + 1:
+            out.append(f"[... from line {i + 1}]")
+        out.append(lines[i])
+        last = i
+    return "\n".join(out)
+
+
 def draft_view(
     edits: list[dict[str, str]],
     files: list[dict[str, str]],
@@ -300,33 +401,38 @@ def draft_view(
     failure: str,
 ) -> str:
     """The draft as the repair sees it: the files it writes, whole; the files it edits as the edits
-    leave them, whole when short, else around the edits and the lines the failure names."""
+    leave them, whole when short, else around the edits and the lines the failure names. When that
+    does not fit, the edited files give way to their changed and named functions, the longest
+    first (live 2026-12-31: in 10 of 16 repairs the function to repair was cut out)."""
     parts: list[str] = []
     for f in files:
         text = f["content"]
         if len(text.splitlines()) > WHOLE_LINES:
             text = _excerpt(text, [n - 1 for n in _lines_named(f["path"], failure)])
         parts.append(f"### {f['path']} (a NEW file of the draft)\n{text}")
+    narrow: dict[int, str] = {}
     for path in dict.fromkeys(e["path"] for e in edits):
         now = state.get(path)
         if now is None:
             continue
+        mine = [e for e in edits if e["path"] == path]
+        named = [n - 1 for n in _lines_named(path, failure)]
+        changed = _changed_lines(now, mine)
         text = now
-        if len(text.splitlines()) > WHOLE_LINES:
-            lines = text.splitlines()
-            centres = [n - 1 for n in _lines_named(path, failure)]
-            for e in edits:
-                if e["path"] != path or not e.get("new"):
-                    continue
-                head = next((ln for ln in e["new"].splitlines() if ln.strip()), "")
-                centres += [i for i, ln in enumerate(lines) if head and ln == head][:1]
-            text = _excerpt(text, centres)
-        changes = "\n".join(edit_diff(e) for e in edits if e["path"] == path and "old" in e)
-        parts.append(
-            f"### {path} (an existing file, as the draft's edits leave it)\n{text}\n\n"
-            f"(the draft's changes to it:)\n{changes}"
-        )
-    return "\n\n".join(_within(parts, DRAFT_CHARS - 2 * len(parts)))
+        if len(now.splitlines()) > WHOLE_LINES:
+            text = _excerpt(now, [*named, *changed])
+        head = f"### {path} (an existing file, as the draft's edits leave it)\n"
+        changes = "\n".join(edit_diff(e) for e in mine if "old" in e)
+        tail = f"\n\n(the draft's changes to it:)\n{changes}"
+        narrow[len(parts)] = head + _focus(path, now, changed, named) + tail
+        parts.append(head + text + tail)
+    budget = DRAFT_CHARS - 2 * len(parts)
+    for i in sorted(narrow, key=lambda i: -len(parts[i])):
+        if sum(map(len, parts)) <= budget:
+            break
+        if len(narrow[i]) < len(parts[i]):
+            parts[i] = narrow[i]
+    return "\n\n".join(_within(parts, budget))
 
 
 # --- files the failure names beyond the draft -----------------------------------------------------
@@ -514,6 +620,7 @@ async def run_repair(
     files: list[dict[str, str]],
     why: str,
     output: str,
+    tried: str = "",
 ) -> Outcome:
     """One round: the red draft (``edits``, ``files``) with its failure (``why``, the test
     ``output``) to a fresh run of ``fix_repair``, its answer applied and checked; once more with the
@@ -541,7 +648,7 @@ async def run_repair(
         + (f"Definitionen von {', '.join(named_symbols(failure))}" if defs else "ohne Definitionen")
     )
     inputs: dict[str, Any] = {
-        "task": task[-TASK_CHARS:],
+        "task": task_text(task, TASK_CHARS),
         "draft": draft_view(edits, files, state, failure)
         + (
             "\n\nRed tests of the live code you may extend (their fakes; keep every assertion): "
@@ -549,7 +656,7 @@ async def run_repair(
             if tests
             else ""
         ),
-        "failure": failure,
+        "failure": f"{failure}\n\n{tried}".strip(),
         "definitions": defs or "(none named)",
         "hint": "",
     }
