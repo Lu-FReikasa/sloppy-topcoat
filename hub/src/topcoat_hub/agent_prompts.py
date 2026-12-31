@@ -1581,23 +1581,57 @@ def _gist(content: str) -> str:
     return f"gist: {data[:GIST_CHARS]}{' …' if len(data) > GIST_CHARS else ''}\n"
 
 
+FOLD_BLOCK = 4  # old outputs are folded in blocks, so most steps leave the prompt's start as it was
+KEPT_TURNS = 2  # the newest turns of the model, never condensed
+CONDENSED = "[Earlier steps, condensed to save room. Their evidence refs stay valid.]"
+
+
+def _is_output(m: dict[str, Any]) -> bool:
+    return m["role"] == "tool" or (m["role"] == "user" and "<<<DATA" in (m.get("content") or ""))
+
+
+def _condensed(out: list[dict[str, Any]], limit_chars: int) -> list[dict[str, Any]]:
+    """The last resort: the model's older turns and their tool outputs become one message with the
+    head line of each output (its evidence ref and what was asked). The system prompt, the task and
+    what the person said stay."""
+    task = next((i for i, m in enumerate(out) if m["role"] == "user"), None)
+    turns = [i for i, m in enumerate(out) if m["role"] == "assistant"]
+    if task is None or len(turns) <= KEPT_TURNS:
+        return out
+    cut = turns[-KEPT_TURNS]
+    gone = {i for i in range(task + 1, cut) if out[i]["role"] == "assistant" or _is_output(out[i])}
+    if not gone:
+        return out
+    heads = [
+        out[i]["content"].split("\n", 1)[0][:GIST_CHARS] for i in sorted(gone) if _is_output(out[i])
+    ]
+    rest = sum(_size(m) for i, m in enumerate(out) if i not in gone)
+    room = limit_chars - rest - len(CONDENSED)
+    while heads and sum(len(h) + 1 for h in heads) > room:
+        heads.pop(0)
+    digest = {"role": "user", "content": "\n".join([CONDENSED, *heads])}
+    first = min(gone)
+    return [digest if i == first else m for i, m in enumerate(out) if i == first or i not in gone]
+
+
 def fit_messages(messages: list[dict[str, Any]], limit_chars: int) -> list[dict[str, Any]]:
     """The prompt within ``limit_chars``: the oldest tool outputs are replaced by a line that says
     where the excerpt lives (the evidence), keeping the last two intact; then the long texts in the
     arguments of old tool calls (a report section the model wrote is kept by the hub, the model
-    does not need to read it again). The system prompt, the task and every assistant message
-    stay."""
+    does not need to read it again). Only if that is not enough are the older turns condensed
+    (:func:`_condensed`). The system prompt and the task always stay."""
     total = sum(_size(m) for m in messages)
     if total <= limit_chars:
         return messages
     out = [dict(m) for m in messages]
+    task = next((i for i, m in enumerate(out) if m["role"] == "user"), None)
     obs = [
         i
         for i, m in enumerate(out)
-        if m["role"] in ("user", "tool") and "<<<DATA" in (m.get("content") or "")
+        if i != task and m["role"] in ("user", "tool") and "<<<DATA" in (m.get("content") or "")
     ]
-    for i in obs[:-2]:
-        if total <= limit_chars:
+    for folded, i in enumerate(obs[:-2]):
+        if total <= limit_chars and folded % FOLD_BLOCK == 0:
             break
         head = out[i]["content"].split("\n", 1)[0]
         short = f"{head}\n{_gist(out[i]['content'])}[output folded to save room; the same call shows it again]"
@@ -1618,7 +1652,7 @@ def fit_messages(messages: list[dict[str, Any]], limit_chars: int) -> list[dict[
             for c in out[i]["tool_calls"]
         ]
         total -= before - _size(out[i])
-    return out
+    return out if total <= limit_chars else _condensed(out, limit_chars)
 
 
 def merge_roles(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
