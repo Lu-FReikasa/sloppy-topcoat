@@ -861,6 +861,8 @@ CONTEXT_LINES = 12  # lines shown on each side of the place a misquoted edit mea
 # the line between the hub's tests and the web checks in the workshop image's output
 # (deploy/workshop/pytest/run-tests.sh)
 WEB_MARK = "=== web: lint, typecheck, tests"
+KEPT_LOG = 6000  # characters of a test log that are kept, from its end
+KEPT_HEADS = 2000  # ... and of the failures named above that cut
 # the hub test file that makes the workshop image run only what a change of web/ alone needs, and
 # the line such a run says (same script)
 GUI_TESTS = "tests/test_gui_readers.py"
@@ -892,6 +894,29 @@ def web_only_failure(log: str) -> str | None:
     if not summary or _RED.search(summary[-1]):
         return None
     return next((ln.strip() for ln in web.splitlines() if ln.strip()), "no output")[:300]
+
+
+def kept_log(text: str) -> str:
+    """The end of a test log. The web tests name a red one once, above its pictures: what the cut
+    takes of those names, their assertions and the first lines a test saw stands in front
+    (Tesseract run 3: of two red tests only the last kept its file and name)."""
+    if len(text) <= KEPT_LOG:
+        return text
+    heads: list[str] = []
+    seen = 0
+    for line in text[:-KEPT_LOG].splitlines():
+        s = line.strip()
+        if s.startswith(("FAIL ", "AssertionError")):
+            seen = 0
+        elif s.startswith("seen| ") and seen < 4:
+            seen += 1
+        else:
+            continue
+        heads.append(s[:300])
+    above = "\n".join(heads)[:KEPT_HEADS]
+    if above:
+        above = f"=== failures above the cut\n{above}\n=== the end of the output\n"
+    return above + text[-KEPT_LOG:]
 
 
 def without_web(log: str) -> str:
@@ -2487,7 +2512,7 @@ class FixService:
         tests = {
             **(fix.tests or {}),
             "state": state,
-            "output": str(out.get("log") or "")[-6000:],
+            "output": kept_log(str(out.get("log") or "")),
             "ended_at": _now().isoformat(),
         }
         if state in ENDED_WITHOUT_RESULT or state not in ("passed", "failed"):
@@ -2512,7 +2537,7 @@ class FixService:
         text = str(out.get("log") or "")
         if not touches_node(_draft_paths(fix)):
             text = without_node(text)
-            tests["output"] = text[-6000:]
+            tests["output"] = kept_log(text)
         if not touches_web(_draft_paths(fix)):
             # a fix of the hub alone: a red web part is the image's (older packages), not the fix's
             # the node was judged above; its lines would push the hub's summary out of what is read
@@ -2521,7 +2546,7 @@ class FixService:
                 tests["web"] = f"the web checks of the workshop failed, not part of this fix: {web}"
                 await self._set(fix_id, state="passed", tests=tests)
                 return
-            tests["output"] = without_web(text)[-6000:]
+            tests["output"] = kept_log(without_web(text))
         if known_red:
             tests["known_red"] = list(known_red)
             if excused and not node:

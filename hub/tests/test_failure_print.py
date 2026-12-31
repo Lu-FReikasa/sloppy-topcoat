@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from topcoat_hub import failure_print as fp
+from topcoat_hub import issue_fixes
 
 RUN_A = """\
 hub/tests/test_chat_review.py::test_pick F
@@ -158,3 +159,16 @@ def test_a_repair_whose_values_change_every_round_is_moving() -> None:
     assert fp.moving([red("148"), red("183"), red("192")])
     assert not fp.moving([red("192"), red("183"), red("192")])
     assert not fp.moving([SimpleNamespace(tests={}, error="x")] * 3)
+
+
+def test_a_long_log_keeps_the_name_of_every_red_web_test() -> None:
+    picture = "seen| box 44x16\n" + "seen| ####\n" * 300
+    log = "".join(
+        f" FAIL  src/a.test.tsx > {name}\nAssertionError: {name} touches the edge\n{picture}"
+        for name in ("torus", "cube")
+    )
+    kept = issue_fixes.kept_log(log)
+    assert "src/a.test.tsx > torus" in kept and "cube touches the edge" in kept
+    assert len(kept) < issue_fixes.KEPT_LOG + issue_fixes.KEPT_HEADS + 100
+    assert "torus" in fp.of_fix(SimpleNamespace(tests={"output": kept}, error="x"))
+    assert issue_fixes.kept_log("short") == "short"
