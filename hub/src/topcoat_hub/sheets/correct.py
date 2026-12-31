@@ -11,6 +11,7 @@ Only what others vouch for is changed, everything else stays a doubt (``checks.p
 Independent means another artist (recordings) or another site (pages): copies count once.
 """
 
+import itertools
 import re
 from collections import Counter
 from dataclasses import asdict, dataclass, field
@@ -126,7 +127,9 @@ def _umlauts(sheet: Sheet, heard: _Heard) -> list[Correction]:
     # by the word written out: how each source spells it
     spelled: dict[str, dict[str, list[Witness]]] = {}
     for w, said in heard:
-        for plain in {_plain(word) for word, _ in said}:
+        theirs = [_plain(word) for word, _ in said]
+        # two words in a row as one, too: "hell glänzend" for "hellglaenzend"
+        for plain in {*theirs, *map("".join, itertools.pairwise(theirs))}:
             spelled.setdefault(plain.translate(_FOLD), {}).setdefault(plain, []).append(w)
     done: dict[str, Correction] = {}
     for word in reversed(_sheet_words(sheet)):  # from the end: the places before stay right
