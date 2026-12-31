@@ -1086,6 +1086,9 @@ class AgentLoop:
             await report_service.try_file_for_task(
                 self.sessionmaker, user_id, task_id, self.report_titler(user_id, task_id)
             )
+            from topcoat_hub import secretary
+
+            await secretary.report_filed(self.sessionmaker, user_id, task_id)
         if status in ("done", "failed", "canceled"):
             await self.tell(user_id, task_id, status)
 
