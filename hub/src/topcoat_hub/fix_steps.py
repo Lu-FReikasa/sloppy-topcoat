@@ -105,6 +105,7 @@ class Step:
     # "file": the step writes the NEW file ``path`` whole (2026-12-12: a new module was refused)
     near: str = ""  # where: "new": the existing symbol the new code goes after (#238)
     creates: str = ""  # the name of the code this step adds, which the live file does not have
+    whole: bool = False  # an existing file the step writes anew, answered with a FILE block
 
 
 @dataclass
@@ -824,6 +825,12 @@ def merge_new_files(steps: list[Step]) -> tuple[list[Step], int]:
 
 
 _NEW_CODE = ("new", "before", "after", "end", "file")
+# a step that says it writes a file that exists anew, not that it adds to it
+_WHOLE_ANEW = re.compile(
+    r"\b(?:whole|entire|complete)\s+(?:test\s+)?(?:file|content)\b|\brewrite\s+the\s+(?:test\s+)?file\b"
+    r"|\bganzen?\s+(?:test)?datei\b|\b(?:test)?datei\s+(?:ganz|komplett|vollständig)\b",
+    re.I,
+)
 _CONSTANT = re.compile(r"[A-Z][A-Z0-9_]{2,}")
 _NO_BEHAVIOUR = (".css", ".json", ".md")  # styling, texts, documents
 
@@ -865,6 +872,8 @@ def plan_problems(plan: Plan, files: dict[str, str | None]) -> list[str]:
             # the plan writes a file new that exists (live 2026-12-16, 2.56: sheet_tools.py planned
             # as a new module twice, refused twice): the new code goes to the end of the file, as
             # the "new" place of a symbol does; the draft sees "end" and appends
+            size = len(files[s.path] or "")
+            s.whole = bool(_WHOLE_ANEW.search(s.do or "")) and size <= WHOLE_FILE_CHARS
             s.where, s.symbol, s.anchor = "end", "", ""
         if s.where == "file":
             if s.path in created:
@@ -1002,6 +1011,8 @@ def problem_excerpt(text: str, lines: list[int]) -> str:
 
 def where_text(step: Step) -> str:
     """Where a step works, in the words of its order."""
+    if step.whole:
+        return "the whole file: answer with its complete new content as one FILE block"
     if step.symbol:
         how = {
             "in": "inside",
@@ -1327,11 +1338,14 @@ def test_step_text(plan: Plan, total: int) -> str:
 
 
 def check_step_answer(
-    answer: str, path: str, now: dict[str, Any], first: int
+    answer: str, path: str, now: dict[str, Any], first: int, whole: bool = False
 ) -> tuple[Any, list[str]]:
     """A step's answer read as edits of ``path`` and fitted onto ``now`` (the files as the steps
     before left them): ``((fitted edits, files after), [])`` or ``(…, problems)``."""
     edits, new_files, bad = read_answer(answer, path)
+    if whole and now.get(path) and not edits and [f["path"] for f in new_files] == [path]:
+        edits = [{"path": path, "old": now[path], "new": new_files[0]["content"]}]
+        new_files = []  # the step writes this file anew: its FILE block replaces all of it
     if new_files:
         bad.append("a step of an existing file gives edits, no files")
     off = [e["path"] for e in edits if e["path"] != path]
@@ -1356,7 +1370,7 @@ def check_step_answer(
 
 
 def _edit_step_check(
-    path: str, now: dict[str, Any], first: int, read: Read, unclear: list[str]
+    path: str, now: dict[str, Any], first: int, read: Read, unclear: list[str], whole: bool
 ) -> Callable[[str], Awaitable[tuple[Any, list[str]]]]:
     """The check of an edit step's answer: it fits the code, and its first answer brings in no
     unknown name. A second answer that does not fit gives way to the first one, which did; what
@@ -1366,7 +1380,7 @@ def _edit_step_check(
 
     async def check(answer: str) -> tuple[Any, list[str]]:
         answers.append(answer)
-        result, bad = check_step_answer(answer, path, now, first)
+        result, bad = check_step_answer(answer, path, now, first, whole)
         if not bad:
             bad = doubled_definitions(path, result[1].get(path) or "", now.get(path))
         found = [] if bad else await unknown_names(path, now, result[1], read)
@@ -1967,7 +1981,7 @@ async def run_steps(
             continue
 
         unclear: list[str] = []
-        check = _edit_step_check(step.path, now, first, read, unclear)
+        check = _edit_step_check(step.path, now, first, read, unclear, step.whole)
         result, bad, model, tries = await _one_step(ask, inputs, check)
         if bad:
             out.log.append(f"Schritt {step.n} ({step.path}, {model or '?'}): abgelehnt")

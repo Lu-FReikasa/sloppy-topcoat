@@ -1187,3 +1187,24 @@ def test_a_prompt_label_copied_into_a_block_is_dropped() -> None:
     edits, _, problems = fs.parse_blocks(answer, "hub/x.py")
     assert problems == []
     assert edits == [{"path": "hub/x.py", "old": "a = 1\n", "new": "a = 2\n"}]
+
+
+def test_a_step_that_replaces_an_existing_file_whole_takes_a_file_block() -> None:
+    """Live 2026-12-31: planned as "file", settled to "end", the FILE answer was refused."""
+    step = fs.Step(
+        n=1,
+        path="hub/x.py",
+        anchor="",
+        do="Die ganze Datei durch diesen Inhalt ersetzen",
+        where="file",
+    )
+    plan = fs.Plan("s", [step], "hub/tests/test_y.py", "do")
+    assert fs.plan_problems(plan, {"hub/x.py": "a = 1\n", "hub/tests/test_y.py": None}) == []
+    assert step.whole and "FILE block" in fs.where_text(step)
+    answer = "<<<<<<< FILE\nb = 2\n>>>>>>> END"
+    (fitted, after), bad = fs.check_step_answer(
+        answer, "hub/x.py", {"hub/x.py": "a = 1\n"}, 1, True
+    )
+    assert bad == [] and after["hub/x.py"] == "b = 2\n" and fitted[0]["old"] == "a = 1\n"
+    _, bad = fs.check_step_answer(answer, "hub/x.py", {"hub/x.py": "a = 1\n"}, 1)
+    assert bad
