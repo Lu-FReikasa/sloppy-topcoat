@@ -672,7 +672,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 await asyncio.gather(inventory_scheduler, return_exceptions=True)
             release_sweeper.cancel()
             await asyncio.gather(release_sweeper, s.handbook_photos.stop(), return_exceptions=True)
-            await s.fixes.films.stop()
             rollout_follower.cancel()
             await asyncio.gather(rollout_follower, return_exceptions=True)
             if lab_digest_scheduler is not None:

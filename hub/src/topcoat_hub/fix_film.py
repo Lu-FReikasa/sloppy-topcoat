@@ -118,11 +118,6 @@ class FilmService:
         self.sleep = asyncio.sleep
         self._tasks: dict[uuid.UUID, asyncio.Task[None]] = {}
 
-    async def stop(self) -> None:
-        for task in list(self._tasks.values()):
-            task.cancel()
-        await asyncio.gather(*self._tasks.values(), return_exceptions=True)
-
     async def start(
         self, caller: Caller, node: uuid.UUID, fix: IssueFix, repo: str, scenes: list[str]
     ) -> None:
@@ -230,6 +225,17 @@ class FilmService:
                     measures[str(found.get("scene"))] = found
             if not done:
                 await self.sleep(POLL)
+        await self._fetch(caller, node, shown, measures, scenes)
+
+    async def _fetch(
+        self,
+        caller: Caller,
+        node: uuid.UUID,
+        shown: list[dict[str, Any]],
+        measures: dict[str, dict[str, Any]],
+        scenes: list[dict[str, Any]],
+    ) -> None:
+        """The pictures of every scene the browser named, one call each."""
         taken = 0
         for film in shown:
             first, count = int(film["first"]), int(film["frames"])

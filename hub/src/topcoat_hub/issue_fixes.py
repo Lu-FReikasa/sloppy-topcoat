@@ -2670,6 +2670,13 @@ class FixService:
             return
         await self._plan_anew(fix, why)
 
+    async def _what_failed(self, fix: IssueFix, why: str, output: str) -> str:
+        """The start of the next draft's feedback: what failed, and what its film measured."""
+        said = f"{FEEDBACK_FAILED}{why}." + (f"\n\nTestausgabe:\n{output}" if output else "")
+        if filmed := await self.films.said(fix.user_id, fix.id):
+            said += f"\n\nAnimation, measured in the workshop browser:\n{filmed}"
+        return said
+
     async def _plan_anew(self, fix: IssueFix, why: str) -> None:
         """The next draft of a fix that never became a whole one: planned again, in steps."""
         if self.runs is None:
@@ -2681,9 +2688,7 @@ class FixService:
             )
             return
         output = str((fix.tests or {}).get("output") or "")[-2500:]
-        feedback = f"{FEEDBACK_FAILED}{why}." + (f"\n\nTestausgabe:\n{output}" if output else "")
-        if filmed := await self.films.said(fix.user_id, fix.id):
-            feedback += f"\n\nAnimation, measured in the workshop browser:\n{filmed}"
+        feedback = await self._what_failed(fix, why, output)
         # a fix in steps is planned again in steps, from the live code, with the draft that failed
         # beside it (the failed branch is not what the hub runs)
         stale = outdated(fix)
