@@ -15,6 +15,7 @@
 #   TOPCOAT_OVERLAY_DIR    directory on the host that holds deploy/ (default: topcoat, relative to $HOME)
 #   TOPCOAT_HEALTH_WAIT    seconds to wait for the health URL (default: 90)
 #   TOPCOAT_DUMP_KEEP      pre-deploy dumps kept in <dir>/backup, newest first (default: 5)
+#   TOPCOAT_LOG_KEEP       hub logs saved before a restart kept there, newest first (default: 10)
 #
 # Safety: a pg_dump goes to <dir>/backup before the first start with changed migrations (only the
 # newest TOPCOAT_DUMP_KEEP *.dump files stay), and a hub
@@ -29,6 +30,7 @@ host="${TOPCOAT_OVERLAY_HOST:-hub.example.lan}"
 rdir="${TOPCOAT_OVERLAY_DIR:-topcoat}"
 wait_s="${TOPCOAT_HEALTH_WAIT:-90}"
 dump_keep="${TOPCOAT_DUMP_KEEP:-5}"
+log_keep="${TOPCOAT_LOG_KEEP:-10}"
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
 remote() { ssh -o BatchMode=yes "$host" "$@"; }
@@ -85,6 +87,14 @@ warn_active_runs() {
   fi
 }
 
+# The log of the container that is about to be replaced. A failure to save it never stops a deploy.
+save_log() {
+  local name; name="hub-log-before-restart-$(date +%Y%m%d-%H%M%S).log"
+  remote "umask 077 && mkdir -p \$HOME/$rdir/backup && $compose_cmd --env-file hub.env logs --no-color --no-log-prefix hub > \$HOME/$rdir/backup/$name 2>&1" \
+    || { echo "warning: the hub log was not saved" >&2; return 0; }
+  remote "cd \$HOME/$rdir/backup && ls -1t -- hub-log-before-restart-*.log 2>/dev/null | tail -n +$((log_keep + 1)) | xargs -r -d '\n' rm -f --" || true
+}
+
 wait_healthy() {
   local waited=0
   while [ "$waited" -lt "$wait_s" ]; do
@@ -95,6 +105,7 @@ wait_healthy() {
 }
 
 cmd_off() {
+  save_log
   remote "$compose_cmd --env-file hub.env up -d hub" >/dev/null
   remote "rm -f \$HOME/$rdir/deploy/docker-compose.overlay.yml"
   wait_healthy && echo "overlay off, the hub runs the image code" || { echo "hub does not answer after 'off'" >&2; exit 1; }
@@ -157,6 +168,7 @@ cmd_push() {
 
   # 3. swap, write the override, recreate the hub
   warn_active_runs
+  save_log
   remote "cd \$HOME/$rdir && rm -rf overlay.old && { [ -d overlay ] && mv overlay overlay.old || true; } && mv overlay.new overlay"
   write_override "$web"
   remote "export TOPCOAT_OVERLAY_BUILD='$build'; $compose_cmd -f docker-compose.overlay.yml --env-file hub.env up -d --force-recreate hub" >/dev/null
@@ -176,5 +188,5 @@ case "${1:-}" in
   push) shift; cmd_push "$@" ;;
   status) cmd_status ;;
   off) cmd_off ;;
-  *) sed -n '2,17p' "$0"; exit 2 ;;
+  *) sed -n '2,20p' "$0"; exit 2 ;;
 esac

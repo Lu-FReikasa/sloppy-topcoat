@@ -290,6 +290,9 @@ scripts/dev/deploy-overlay.sh off               # back to the code inside the im
 * A dump (`backup/topcoat-before-<commit>-overlay.dump`) is written before the first start with
   migrations that differ from the last overlay. A hub that does not answer within
   `TOPCOAT_HEALTH_WAIT` seconds after a push is switched back to the image code by the script.
+* Recreating the container drops its log, so `push` and `off` first save it as
+  `backup/hub-log-before-restart-<date>-<time>.log` on the hub host, readable by its owner only; the
+  newest `TOPCOAT_LOG_KEEP` (10) stay.
 * After a successful push the same commit goes into the dev node's workshop
   (`scripts/dev/push-live-to-devnode.sh`, `TOPCOAT_DEVNODE_HOST`): branch `live`, and `main` when it
   is a fast-forward, so the assistant reads the code the hub runs. The node side is
