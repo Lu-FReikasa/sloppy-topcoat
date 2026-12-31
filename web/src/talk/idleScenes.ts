@@ -368,6 +368,54 @@ function tesseract(): Film {
   };
 }
 
+const SIER_COLS = 120;
+const SIER_ROWS = 44;
+/** The triangle on the screen: top row, height in rows and half the width of its base in characters. */
+const SIER_TOP = 2;
+const SIER_HIGH = 40;
+const SIER_HALF = 42;
+/** Pictures of one doubling; after it the picture is the first one again. */
+const SIER_STEPS = 48;
+
+/** Whether a point of the triangle belongs to the gasket; `u` and `v` run along the two sides from the top. */
+function sierInside(u: number, v: number, levels: number): boolean {
+  if (u < 0 || v < 0 || u + v > 1) return false;
+  for (let k = 0; k < levels; k += 1) {
+    u *= 2;
+    v *= 2;
+    if (u > 1) u -= 1;
+    else if (v > 1) v -= 1;
+    else if (u + v > 1) return false;
+  }
+  return true;
+}
+
+/** One picture, `step` of SIER_STEPS into the zoom towards the top corner. */
+function sierPicture(step: number): string[] {
+  const t = step / SIER_STEPS;
+  const near = 2 ** -t;
+  // one level more once it is large enough to see, so that the next doubling begins without a jump
+  const levels = t < 0.5 ? 4 : 5;
+  return Array.from({ length: SIER_ROWS }, (_, row) =>
+    Array.from({ length: SIER_COLS }, (_, col) => {
+      let hits = 0;
+      for (const dy of [-0.33, 0, 0.33])
+        for (const dx of [-0.25, 0.25]) {
+          const down = (row + dy - SIER_TOP) / SIER_HIGH;
+          const side = (col + dx - SIER_COLS / 2) / SIER_HALF;
+          if (down <= 1 && sierInside(((down - side) / 2) * near, ((down + side) / 2) * near, levels)) hits += 1;
+        }
+      return " .::++#"[hits]!;
+    }).join(""),
+  );
+}
+
+function sierpinski(): Film {
+  const pictures = Array.from({ length: SIER_STEPS }, (_, step) => sierPicture(step));
+  let t = 0;
+  return () => pictures[t++ % pictures.length]!;
+}
+
 export const SCENES: readonly IdleScene[] = [
   { name: "drift", ms: 700, start: drift },
   { name: "torus", ms: 160, start: torus },
@@ -379,6 +427,7 @@ export const SCENES: readonly IdleScene[] = [
   { name: "dino", ms: 90, start: dino },
   { name: "clipper", ms: 260, start: clipper },
   { name: "tesseract", ms: 62, start: tesseract, cols: TESS_COLS, rows: TESS_ROWS },
+  { name: "sierpinski", ms: 83, start: sierpinski, cols: SIER_COLS, rows: SIER_ROWS },
 ];
 
 /** One of the scenes, not the one that was shown last. */
