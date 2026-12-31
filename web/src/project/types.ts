@@ -675,3 +675,10 @@ export interface LargeTaskTick {
   stopped: string;
   done: boolean;
 }
+
+/** The film of a fix's animations (hub fix_film.py, D158); no state without one. */
+export interface FixFilmData {
+  state: string | null;
+  note: string;
+  scenes: { scene: string; step_ms: number; measure: Record<string, unknown>; frames: string[] }[];
+}

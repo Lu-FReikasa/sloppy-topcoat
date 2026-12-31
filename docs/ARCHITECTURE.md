@@ -253,6 +253,7 @@ Read-only looks at the servers, the evidence behind a finding, and the one-click
 | [D155](decisions/D155.md) | The dev pipeline drafts and tests node/; it leaves the workshop only as a pull request | Built 2026-12-26; image UNVERIFIED |
 | [D156](decisions/D156.md) | Hub extensions: code from the maintainer's own repositories may run in the hub | Server interface built |
 | [D157](decisions/D157.md) | A node has an owner and can be shared; models answer only from nodes the person may use | Built 2026-12-29 |
+| [D158](decisions/D158.md) | The workshop browser films the animations a fix changes | Built 2026-12-31 |
 | [D46](decisions/D46.md) | Stacks and the inventory's buttons | Current |
 | [D47](decisions/D47.md) | The identity view | Current |
 | [D32](decisions/D32.md) | Connectors | Current |

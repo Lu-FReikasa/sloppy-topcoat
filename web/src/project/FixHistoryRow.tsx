@@ -6,7 +6,9 @@ import { useTranslation } from "react-i18next";
 import { formatInt } from "../format";
 import { TrustedSurface } from "../shell/TrustedSurface";
 import { summarizeTestOutput } from "../summaries";
+import { FixFilm } from "./FixFilm";
 import { fixReason, shortPrint, type FixRow } from "./fixHistory";
+import type { FixFilmData } from "./types";
 
 const DISCARDABLE = new Set(["draft", "failed", "passed", "refused", "rolled_back"]);
 
@@ -18,6 +20,7 @@ export function FixHistoryRow({
   onRollout,
   onDiscard,
   onWithdraw,
+  loadFilm,
 }: {
   row: FixRow;
   isAdmin: boolean;
@@ -26,6 +29,7 @@ export function FixHistoryRow({
   onRollout: (id: string, diffSha256: string) => void;
   onDiscard: (id: string) => void;
   onWithdraw: (id: string) => void;
+  loadFilm: (id: string) => Promise<FixFilmData>;
 }) {
   const { t } = useTranslation();
   const f = row.fix;
@@ -37,6 +41,8 @@ export function FixHistoryRow({
   const fullPrint = !!f.failure_print && f.failure_print.trim() !== print;
   // a diff into the hub's security core goes through the maintainer's checkout, not this button
   const core = f.core_paths ?? [];
+  // what the hub films (fix_film.py): a draft that was applied and changes the scenes
+  const filmed = f.state !== "draft" && [...f.edits, ...f.files].some((e) => e.path === "web/src/talk/idleScenes.ts");
   return (
     <li className="project-fix" data-testid={`fix-${f.state}`}>
       <TrustedSurface>
@@ -80,6 +86,7 @@ export function FixHistoryRow({
             {t("issues.prOnly")}
           </p>
         )}
+        {filmed && <FixFilm id={f.id} running={f.state === "testing" || f.state === "applying"} load={loadFilm} />}
         <div className="fix-foot">
           <details className="project-fix-output">
             <summary>{t("issues.output")}</summary>

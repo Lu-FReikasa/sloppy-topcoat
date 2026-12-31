@@ -36,6 +36,7 @@ const { snapshotInPage, treeLines, treeDiff } = await import(pathToFileURL(join(
 const { serve } = await import(pathToFileURL(join(here, "lib", "fake-hub.mjs")).href);
 const { startUrl } = await import(pathToFileURL(join(here, "lib", "start-url.mjs")).href);
 const { handbook, wanted } = await import(pathToFileURL(join(here, "handbook.mjs")).href);
+const { film, wanted: filmed } = await import(pathToFileURL(join(here, "film.mjs")).href);
 // the packages the GUI of a checkout is built with (the pictures of the handbook only)
 const MODULES = arg("modules", "/opt/web/node_modules");
 
@@ -186,12 +187,14 @@ async function startServer() {
 
 // the pictures of the handbook pages (handbook.mjs): the GUI is built and photographed after "ready"
 const pictures = () => (mockup === null && !theme ? wanted(START_PATH) : null);
+// the films of scenes (film.mjs): likewise built and recorded after "ready"
+const scenes = () => (mockup === null && !theme ? filmed(START_PATH) : null);
 
 const state = { width: 1280, height: 800, dpr: 1, mobile: false, scheme: "light", reducedMotion: false };
 
 // everything that can fail at start-up is in here, so the node is told why instead of waiting
 async function boot() {
-  if (pictures()) {
+  if (pictures() || scenes()) {
     const browser = await chromium.launch({ args: ["--no-sandbox", "--disable-dev-shm-usage"] });
     const context = await browser.newContext();
     await context.route("**/*", (route) => route.abort());
@@ -419,7 +422,9 @@ const GUI_OPS = {
 };
 const OPS = pictures()
   ? handbook({ work: WORK, modules: MODULES, playwright: here, page, note, logs: consoleSince, limit: SHOT_BYTES }, pictures())
-  : GUI_OPS;
+  : scenes()
+    ? film({ work: WORK, modules: MODULES, lib: join(here, "lib"), browser, note, logs: consoleSince, limit: SHOT_BYTES }, scenes())
+    : GUI_OPS;
 
 // --- the mailbox ---------------------------------------------------------------------------------
 

@@ -1078,3 +1078,9 @@
   content: "▣ " / "";
   color: var(--muted);
 }
+
+/* the film page of the workshop browser (FilmStage.tsx) and its pictures on a fix (FixFilm.tsx) */
+section[data-film] .idle-art.idle-art { font-size: 14px; line-height: 1.2; opacity: 1; color: var(--accent); }
+.fix-film { margin: 0.5rem 0; }
+.fix-film img { max-width: 100%; height: auto; }
+.fix-film figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }

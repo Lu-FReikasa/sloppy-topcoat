@@ -41,6 +41,7 @@ STATE_COLUMNS: dict[str, tuple[str, str]] = {
     "handovers.status": ("sent", "HandoverService: follows its agent task"),
     "inventory_items.state": ("", ""),
     "inventory_nodes.status": ("", ""),
+    "issue_fix_films.state": ("filming", "FilmService.view reads it as failed without its task"),
     "issue_fixes.state": ("applying, testing, queued", f"{SWEEP}; resume; follow_rollouts"),
     "knowledge_sources.status": ("indexing", SWEEP),
     "memory_items.status": ("", ""),
