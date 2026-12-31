@@ -419,7 +419,7 @@ def test_a_filed_report_is_told_to_the_secretary(
     follows from here (secretary.report_filed)."""
     told: list[str] = []
 
-    async def heard(sessionmaker: Any, user_id: Any, task_id: Any) -> None:
+    async def heard(sessionmaker: Any, user_id: Any, task_id: Any, *_: Any) -> None:
         told.append(str(task_id))
 
     monkeypatch.setattr(secretary, "report_filed", heard)

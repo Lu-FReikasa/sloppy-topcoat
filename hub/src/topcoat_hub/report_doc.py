@@ -324,6 +324,8 @@ def _without_source_list(text: str) -> str:
     return "\n".join(out)
 
 
+# what agent_prompts.cut leaves where it left text out
+_CUT_MARKS = ("[… cut]", "[… earlier lines left out]")
 # a list mark or a quote mark in front of the text of a line
 _LINE_HEAD = re.compile(r"^\s*(?:(?:[-*+]|\d+[.)]|>)\s+)*")
 
@@ -337,6 +339,8 @@ def _without_unbacked(
     removed are added to ``removed``; also returns whether this text lost one."""
     out: list[str] = []
     lost = fenced = False
+    # a page kept only in part cannot show that it lacks a sentence: nothing that cites it goes
+    partial = {ref for ref, kept in excerpts.items() if any(mark in kept for mark in _CUT_MARKS)}
     for line in text.split("\n"):
         if line.lstrip().startswith("```"):
             fenced = not fenced
@@ -353,6 +357,7 @@ def _without_unbacked(
                 f["claim"]
                 for f in citation_check.unbacked(piece, excerpts)
                 if f["rule"] == "not_in_result"
+                and not partial.intersection(citation_check.cited(f["claim"]))
             ]
             if not claims:
                 kept.append(piece)
@@ -374,6 +379,13 @@ def _checked(
     if lost and not any(ln.strip() and not _HEADING.match(ln) for ln in left.split("\n")):
         return t["all_removed"]
     return left
+
+
+def without_unbacked(text: str, evidence: Sequence[Any]) -> str:
+    """A result's text under the rule of its report: the chat shows it too (live 2026-12-31: it
+    carried the sentences the report had lost)."""
+    excerpts = {r.ref: r.excerpt or "" for r in evidence}
+    return _without_unbacked(text, excerpts, [])[0].strip() or text
 
 
 def _unnumbered(title: str) -> str:
