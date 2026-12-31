@@ -40,6 +40,13 @@ def test_a_written_out_umlaut_is_corrected_from_one_source_and_the_chord_stays()
     ]
 
 
+def test_an_umlaut_is_found_in_a_word_others_write_in_two() -> None:
+    text = "{title: T}\n\n[C]mit hellgla[G]enzendem Strahl\n"
+    out, done = fixed(heard("a", "mit hell glänzendem Strahl"), text=text)
+    assert "[C]mit hellglä[G]nzendem Strahl" in out
+    assert set(done) == {"hellglaenzendem → hellglänzendem"}
+
+
 def test_a_word_needs_two_sources_and_none_that_sings_it_as_printed() -> None:
     assert "on him tonight" in fixed(heard("a"))[0]
     assert "on him tonight" in fixed(heard("a"), heard("a"))[0]  # the same artist twice
@@ -61,6 +68,54 @@ def test_without_a_source_nothing_changes() -> None:
 def test_a_place_the_song_sings_in_several_ways_is_left() -> None:
     text = "{title: T}\n\n[C]on the first day of winter\non the second day of winter\n"
     lyrics = "on the first day of winter\non the third day of winter"
+    assert fixed(heard("a", lyrics), heard("b", lyrics), text=text)[1] == {}
+
+
+def test_a_place_is_found_when_the_words_after_it_are_split_or_another_line_follows() -> None:
+    text = "{title: T}\n\n[C]there in the [G]glow brightshining\nyou left him apart\nmaybe later\n"
+    split = heard("a", "there in the glimmer bright shining\nyou left me apart\noh oh oh")
+    whole = heard("b", "there in the glimmer brightshining\nyou left me apart\nla la la")
+    out, done = fixed(split, whole, text=text)
+    assert "[G]glimmer brightshining" in out and "left me apart" in out
+    assert set(done) == {"glow → glimmer", "him → me"}
+
+
+def test_a_word_that_is_right_in_one_place_stays_a_doubt_in_another() -> None:
+    text = "{title: T}\n\n[C]you left him apart again\nand sang to him gladly all night\n"
+    typo = heard("a", "you left me apart again\nand sang to hin gladly all night")
+    right = [heard(b, "and sang to him gladly all night") for b in "bc"]
+    _, vouched = correct.words(chordpro.parse(text), [typo, *right])
+    assert vouched == []
+
+
+def test_a_word_next_to_a_corrected_one_is_vouched_for() -> None:
+    text = "{title: T}\n\n[C]there in the glow brightshining over the hill\n"
+    odd = heard("a", "there in the glimmer brightshunning over the hill")
+    right = [heard(b, "there in the glimmer bright shining over the hill") for b in "bc"]
+    sheet = chordpro.parse(text)
+    _, vouched = correct.words(sheet, [odd, *right])
+    assert vouched == ["brightshining"]
+
+
+def test_a_single_copy_of_the_printed_word_does_not_outweigh_many() -> None:
+    text = "{title: T}\n\n[C]there in the glow of morning\n"
+    many = [heard(b, "there in the glimmer of morning") for b in "abc"]
+    copy = heard("page", "there in the glow of morning")
+    assert "glimmer" in fixed(*many, copy, text=text)[0]
+    assert "glimmer" not in fixed(*many[:2], copy, text=text)[0]
+
+
+def test_one_odd_transcription_of_an_artist_is_no_vote_against() -> None:
+    text = "{title: T}\n\n[C]you left him apart again\n"
+    same = [heard("a", "you left me apart again")] * 3
+    odd, page = heard("a", "you left him apart again"), heard("page", "you left me apart again")
+    assert "left me" in fixed(*same, odd, page, text=text)[0]
+    assert "left him" in fixed(same[0], odd, page, text=text)[0]
+
+
+def test_a_verse_the_sources_leave_out_is_not_overwritten_by_another() -> None:
+    text = "{title: T}\n\n[C]here in my heart tonight\nhere in my head tonight\n"
+    lyrics = "here in my head tonight"
     assert fixed(heard("a", lyrics), heard("b", lyrics), text=text)[1] == {}
 
 

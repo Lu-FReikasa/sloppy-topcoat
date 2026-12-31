@@ -1270,6 +1270,15 @@ SAY_WHAT_WAS_SEEN = (
 )
 
 
+# a test that builds its subject anew in every turn of a loop only ever sees the first step
+# (Tesseract run 3: 200 new films, the first picture checked 200 times, 2621 of 2622 green)
+STEP_THE_SAME_ONE = (
+    "What keeps state between calls (a film, a generator, an iterator, a service) is made once, "
+    "before the loop, and then stepped; made anew in every turn, the loop checks the first step "
+    "only. Where it should change from step to step, assert that it does."
+)
+
+
 def test_step_text(plan: Plan, total: int) -> str:
     """What the last step, the new test file, is told to do."""
     if plan.test_path.endswith(".go"):
@@ -1291,7 +1300,7 @@ def test_step_text(plan: Plan, total: int) -> str:
         if plan.test_path.startswith("web/")
         else "Import from topcoat_hub, plain pytest functions; test what the steps changed."
     )
-    how += " " + SAY_WHAT_WAS_SEEN
+    how += f" {STEP_THE_SAME_ONE} {SAY_WHAT_WAS_SEEN}"
     return f"Step {total} of {total}: the NEW test file {plan.test_path}\n{plan.test_do}\n{how}"
 
 

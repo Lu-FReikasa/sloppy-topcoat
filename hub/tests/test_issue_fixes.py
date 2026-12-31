@@ -2171,3 +2171,28 @@ async def test_a_reconnecting_node_is_asked_again_for_a_read(client: TestClient)
 
     service.sleep = no_wait
     assert await service._read(ADMIN, uuid.uuid4(), "repo.read", {}) == {"text": "x"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("given", [True, False])
+async def test_the_persons_own_plan_is_not_replaced_by_a_new_one(
+    client: TestClient, given: bool
+) -> None:
+    from topcoat_hub.models import AgentTask
+
+    issue = await _issue(client)
+    service = _service(client, FakeTools())
+    run = uuid.uuid4()
+    async with client.app.state.sessionmaker() as db:
+        for task_id, diagnosis in (
+            (uuid.uuid4(), {"program": "issue_investigate", "node": str(issue.id), "given": given}),
+            (run, {"program": "issue_plan", "node": str(issue.id)}),
+        ):
+            db.add(AgentTask(
+                id=task_id, user_id=USER, prompt="p", title="t", status="done",
+                diagnosis=diagnosis,
+            ))  # fmt: skip
+        await db.commit()
+    fix = await service.create(USER, issue.id, run, "x", GOOD["edits"], [])
+    await service._failed(ADMIN, fix.id, "Schritt 2 ging nicht", retry=True)
+    assert len(service.runs.started) == (0 if given else 1)

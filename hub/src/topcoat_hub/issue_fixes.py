@@ -2639,6 +2639,18 @@ class FixService:
         if repair:
             await self._start_repair(fix, why)
             return
+        await self._plan_anew(fix, why)
+
+    async def _plan_anew(self, fix: IssueFix, why: str) -> None:
+        """The next draft of a fix that never became a whole one: planned again, in steps."""
+        if self.runs is None:
+            return
+        if await self.program_of(fix) == "issue_plan" and await self._plan_given(fix):
+            # planned anew, the person's steps and test would be gone unsaid (Tesseract 3)
+            await self._blocked(
+                fix, f"your own plan was not carried out, not replaced: {why[:400]}"
+            )
+            return
         output = str((fix.tests or {}).get("output") or "")[-2500:]
         feedback = f"{FEEDBACK_FAILED}{why}." + (f"\n\nTestausgabe:\n{output}" if output else "")
         # a fix in steps is planned again in steps, from the live code, with the draft that failed
@@ -2690,6 +2702,23 @@ class FixService:
                 with contextlib.suppress(Exception):
                     store = IterationStore(self.sessionmaker, PERSON)
                     await store.cancel(fix.user_id, fix.issue_id)
+
+    async def _plan_given(self, fix: IssueFix) -> bool:
+        """Whether the issue's newest settled plan is the person's own ("Plan vorgeben")."""
+        from topcoat_hub.project_programs import INVESTIGATE_PROGRAM
+
+        async with self.sessionmaker() as db:
+            diagnosis = await db.scalar(
+                select(AgentTask.diagnosis)
+                .where(
+                    AgentTask.user_id == fix.user_id,
+                    AgentTask.diagnosis["node"].astext == str(fix.issue_id),
+                    AgentTask.diagnosis["program"].astext == INVESTIGATE_PROGRAM,
+                )
+                .order_by(AgentTask.created_at.desc())
+                .limit(1)
+            )
+        return bool((diagnosis or {}).get("given"))
 
     async def _repair_row(
         self, fix: IssueFix, failed: list[IssueFix]

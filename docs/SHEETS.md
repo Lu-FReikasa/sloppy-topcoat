@@ -119,8 +119,8 @@ Otherwise the person is asked which verses stay. The answer is written into the 
 
 `correct.py` changes the chosen sheet only where other sources say so, and names them: an umlaut the page
 writes out ("glaenzend"), when a recording or another page has the word with its umlaut; a word, when at
-least two independent sources (another artist, another site) sing the same other word between the same
-neighbours and none sings it as printed. A placeholder artist ("Misc Christmas") becomes the artist the
+least two independent sources (another artist, another site) sing the same other word after the same two
+words and before the same letters, and three times as many as sing it as printed. A placeholder artist ("Misc Christmas") becomes the artist the
 person searched for, else who the song's Wikipedia article names: a model reads the article, and its answer
 counts only when the words it quotes stand there and hold every name. What nobody vouches for stays a doubt.
 
