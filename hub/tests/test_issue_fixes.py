@@ -2149,3 +2149,25 @@ async def test_a_draft_of_the_gui_alone_starts_the_short_run(
     assert bool(told) is not marked
     again = await service._suite_args(caller, uuid.uuid4(), fix, repo)
     assert again == (args if marked else repo)
+
+
+@pytest.mark.asyncio
+async def test_a_reconnecting_node_is_asked_again_for_a_read(client: TestClient) -> None:
+    from topcoat_hub.tools import ToolError
+
+    class Reconnecting(FakeTools):
+        missed = 2
+
+        async def invoke(self, *args: Any, **kw: Any) -> dict[str, Any]:
+            if self.missed:
+                self.missed -= 1
+                raise ToolError(409, "node_offline", "the node is reconnecting: ask again")
+            return {"ok": True, "output": {"text": "x"}}
+
+    service = _service(client, Reconnecting())
+
+    async def no_wait(_: float) -> None:
+        return None
+
+    service.sleep = no_wait
+    assert await service._read(ADMIN, uuid.uuid4(), "repo.read", {}) == {"text": "x"}

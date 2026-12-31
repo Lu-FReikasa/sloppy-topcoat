@@ -63,6 +63,8 @@ log = logging.getLogger(__name__)
 LIVE_REPO = work_repo.LIVE_REPO
 LIVE_TOPIC = "live"
 PROBE_PREFIX = "topcoat/probe-"  # the branch of an investigation's tries (issue_probes.py)
+RECONNECT_ASKS = 6  # a reconnecting node is asked again this often ...
+RECONNECT_PAUSE = 5  # ... this many seconds apart
 WAKE_WAITS = 40  # times 3 s: how long a woken dev node may take to offer the workshop
 REBUILD_DELAY = 30.0  # s after the first connect, so the other nodes are back too (A8)
 REBUILD_MAX_AGE = timedelta(days=3)  # an older passed fix is not made again by itself
@@ -1887,8 +1889,22 @@ class FixService:
                 continue
         raise FixError(503, "node_asleep", "the workshop node did not wake up")
 
+    async def _read_call(
+        self, caller: Caller, node: uuid.UUID, cap: str, data: dict[str, Any]
+    ) -> Any:
+        """A read of the workshop, asked again while its node reconnects: the error says "ask
+        again in a moment", and a file left unread fails a whole plan (live 2026-12-31). Reads
+        only, so a repeat changes nothing."""
+        for left in range(RECONNECT_ASKS, -1, -1):
+            try:
+                return await self.tools.invoke(caller, node, cap, data)
+            except ToolError as exc:
+                if not left or exc.code != "node_offline" or "reconnecting" not in exc.message:
+                    raise
+            await self.sleep(RECONNECT_PAUSE)
+
     async def _read(self, caller: Caller, node: uuid.UUID, cap: str, data: dict[str, Any]) -> Any:
-        res = await self.tools.invoke(caller, node, cap, data)
+        res = await self._read_call(caller, node, cap, data)
         if not res.get("ok", True):
             err = res.get("error") or {}
             raise FixError(
