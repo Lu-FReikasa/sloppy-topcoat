@@ -1,11 +1,12 @@
 """The repair of a red draft in rounds (fix_repair.py): a fresh context with the draft, its error
 and the definitions the error names; the answer applied to the draft and checked."""
 
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
-from topcoat_hub import fix_repair
+from topcoat_hub import fix_repair, fix_steps
 from topcoat_hub.failure_print import NO_ANSWER
 
 SOURCE = "hub/src/topcoat_hub/shapes.py"
@@ -291,3 +292,47 @@ def test_what_a_test_saw_reaches_the_repair_line_by_line() -> None:
     output = "noise\nAssertionError: edge\nseen| [ ]\nseen| [#]\nseen| [ ]\nmore noise\n"
     text = fix_repair.failure_text("the tests ended failed", output)
     assert "seen| [ ]\nseen| [#]\nseen| [ ]" in text and "noise" not in text
+
+
+def test_the_changed_function_stays_whole_when_the_draft_does_not_fit() -> None:
+    body = "".join(f"  const v{i} = {i};\n" for i in range(60))
+    new = f"export function tesseract() {{\n{body}}}\n"
+    filler = "".join(f"export const c{i} = '{'x' * 80}';\n" for i in range(300))
+    path = "web/src/talk/scenes.ts"
+    text = filler + new + filler.replace("const c", "const d")
+    edits = [{"path": path, "old": "gone", "new": new}]
+    shown = fix_repair.draft_view(edits, [], {path: text}, "it is too dense")
+    assert "const v0 = 0;" in shown and "const v30 = 30;" in shown and "const v59 = 59;" in shown
+    assert len(shown) <= fix_repair.DRAFT_CHARS
+
+
+def test_only_the_first_picture_of_a_failure_is_kept_whole() -> None:
+    picture = "seen| box\n" + "".join(f"seen| row {i}\n" for i in range(40))
+    log = "".join(f"AssertionError: check {n}\n{picture}" for n in range(3))
+    text = fix_repair.failure_text("red", log)
+    assert "check 2" in text and text.count("seen| row 39") == 1
+    assert text.count("seen| box") == 3
+
+
+def test_the_task_of_a_step_is_the_task_not_the_wiki() -> None:
+    question = (
+        "Draw a tesseract\n\nChecks: 52x20"
+        "\n\n## Die Stellen der genannten Dateien (live)\nx.ts:\n  function a (lines 1-2)"
+        "\n\n## Aus dem Wiki (beschreibt)\n## A page\n" + "wiki " * 3000
+    )
+    assert fix_steps.task_text(question) == "Draw a tesseract\n\nChecks: 52x20"
+    long = "start " + "x" * 9000 + " end"
+    cut = fix_steps.task_text(long)
+    assert cut.startswith("start") and cut.endswith("end") and len(cut) <= fix_steps.TASK_CHARS
+
+
+def test_a_repair_is_told_what_the_rounds_before_changed() -> None:
+    def draft(value: int, red: str) -> Any:
+        edits = [{"path": "a.ts", "old": "x", "new": f"const E3 = {value};"}]
+        tests = {"output": f"AssertionError: density {red}\n"}
+        return SimpleNamespace(edits=edits, files=[], error="the tests ended failed", tests=tests)
+
+    told = fix_repair.attempts([draft(16, "30%"), draft(20, "27%"), draft(20, "27%")])
+    assert "-const E3 = 16;" in told and "+const E3 = 20;" in told and "density 27%" in told
+    assert "did not fit" in told
+    assert fix_repair.attempts([draft(16, "30%")]) == ""

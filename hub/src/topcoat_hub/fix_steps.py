@@ -1714,6 +1714,26 @@ def web_text(text: str) -> str:
     return re.sub(r"^## ", "### ", text, flags=re.M).strip()
 
 
+# what the hub appends to the planner's question so it finds the places; no part of the task a step
+# or a repair does (live 2026-12-31: 15 of 51 step prompts held only the end of these, the outline
+# and the wiki, and not a word of the task). The wiki stands last and has headings of its own.
+_WIKI = re.compile(r"\n## Aus dem Wiki\b.*\Z", re.S)
+_PLACES = re.compile(
+    r"\n## (?:Die Stellen der genannten Dateien|Was diese Dateien aus)[^\n]*(?:\n(?!## )[^\n]*)*"
+)
+TASK_CUT = "\n[... the middle of the task is left out ...]\n"
+
+
+def task_text(question: str, limit: int = TASK_CHARS) -> str:
+    """The task inside ``question``, in ``limit`` characters: its start (what is wanted) and its
+    end (checks, what a failed draft was told)."""
+    text = _PLACES.sub("", _WIKI.sub("", question or "")).strip()
+    if len(text) <= limit:
+        return text
+    head = limit * 2 // 3
+    return text[:head] + TASK_CUT + text[len(text) - (limit - head - len(TASK_CUT)) :]
+
+
 def before_task(plan: Plan, test: str = "") -> str:
     """The head of the steps' task: the examples of a plan and the ``test`` file that covers it,
     or "". A prompt that does not fit the model gives these sections up before the step's order
@@ -1837,7 +1857,7 @@ async def run_steps(
     state = {**files, **{f["path"]: f["content"] for f in inherited}}
     written: dict[str, list[str]] = {}
     overview = plan_text(plan)
-    task = before_task(plan, files.get(plan.test_path) or "") + question[-TASK_CHARS:]
+    task = before_task(plan, files.get(plan.test_path) or "") + task_text(question)
 
     def done_text() -> str:
         parts = [f"NEW FILE {f['path']}\n{f['content']}" for f in inherited]
