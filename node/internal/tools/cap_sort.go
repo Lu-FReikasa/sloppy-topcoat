@@ -321,7 +321,7 @@ func (o Options) sortPlace(ctx context.Context, in sortPlaceInput) (any, error) 
 	if stat == nil {
 		stat = statFS
 	}
-	if fsStat, err := stat(b.Path); err == nil && fsStat.AvailBytes < uint64(st.Size())+sortFreeReserve {
+	if fsStat, err := stat(b.Path); err == nil && fsStat.AvailBytes < uint64(st.Size())+sortFreeReserve { //nolint:gosec // a file size is never negative
 		return nil, inputErr("not enough free space in %s", b.Name)
 	}
 	job, err := startSortJob(ctx, "place", a.Name+"/"+from, b.Name+"/"+to, st.Size(), o.now(),

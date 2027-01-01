@@ -252,7 +252,7 @@ func (o Options) tracksRemux(ctx context.Context, area, rel string, keep []int) 
 	if stat == nil {
 		stat = statFS
 	}
-	if fsStat, err := stat(a.Path); err == nil && fsStat.AvailBytes < uint64(st.Size())+sortFreeReserve {
+	if fsStat, err := stat(a.Path); err == nil && fsStat.AvailBytes < uint64(st.Size())+sortFreeReserve { //nolint:gosec // a file size is never negative
 		return nil, inputErr("not enough free space in %s for the new file beside the original", a.Name)
 	}
 	if _, err := r.Lstat(tmp); err == nil {
