@@ -675,6 +675,10 @@ the house model therefore lasts until the next reconnect.
 | `ram.enabled` | open | same handling on system RAM for models on the CPU backend / an iGPU; left out = on for nodes without a dedicated GPU, off otherwise (E2-05); an explicit value wins |
 | `ram.unload_below_free_mb` / `ram.margin_mb` / `ram.reload_headroom_mb` | 2048 / 1024 / 1024 | RAM thresholds |
 
+For RAM, "other programs" is the used RAM minus what this node's model processes hold: their
+working set and, on an iGPU under Windows, their shared GPU memory (the working set does not hold
+it). UNVERIFIED on real hardware.
+
 **Pressure signals** (per discrete GPU, each must hold for `sustain_seconds`):
 - *free VRAM* below `unload_below_free_mb` **and** other programs' VRAM (used minus this node's
   model processes) grew by at least 256 MB since the node's models last changed. The second

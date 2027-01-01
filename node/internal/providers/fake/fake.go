@@ -401,9 +401,13 @@ func (f fakeGPU) Sample(_ context.Context, _ []int) ([]gpu.GPU, []gpu.ProcessUsa
 	for i := range gpus {
 		own, other := f.w.ownOn(i), f.w.others[i]
 		demoted := min(other.DemotedMB, own)
+		dedicated, shared := own-demoted, demoted
+		if gpus[i].Integrated {
+			dedicated, shared = 0, own // an iGPU's memory is shared system memory
+		}
 		usage[i] = gpu.ProcessUsage{
-			OwnDedicatedMB: own - demoted, OwnKnown: true,
-			OwnSharedMB: demoted, SharedKnown: true,
+			OwnDedicatedMB: dedicated, OwnKnown: true,
+			OwnSharedMB: shared, SharedKnown: true,
 			UtilPercent: other.ForeignUtil, UtilKnown: true,
 			ForeignUtilPercent: other.ForeignUtil, ForeignUtilKnown: true,
 			ForeignSharedMaxMB: other.ForeignSharedMB, ForeignSharedKnown: true,

@@ -587,7 +587,7 @@ describe("NodeDetailView", () => {
       }),
     );
     await screen.findByRole("heading", { name: "node-nvidia" });
-    expect(screen.getByText("VRAM freigegeben")).toBeTruthy();
+    expect(screen.getByText("Speicher freigegeben")).toBeTruthy();
     expect(
       screen.getByText(
         "Von anderen Programmen belegt: 6.800 MB · GPU-Last anderer Programme: 97 % · Anderes Programm weicht in den Systemspeicher aus: 7.743 MB",

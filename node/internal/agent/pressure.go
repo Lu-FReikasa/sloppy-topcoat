@@ -219,9 +219,10 @@ func (a *Agent) pressureSample(ctx context.Context, r runner.ModelRunner, cfg *p
 	if info, err := a.opts.SysInfo.Info(ctx); err == nil {
 		s.RAMTotalMB, s.RAMUsedMB = info.RAMTotalMB, info.RAMUsedMB
 	}
+	shared := integratedShare(loaded, gpus, usage)
 	a.mu.Lock()
-	for _, l := range loaded {
-		s.Loaded = append(s.Loaded, pressure.Model{Name: l.Name, VRAMMB: l.VRAMUsedMB, RAMMB: l.RAMUsedMB,
+	for i, l := range loaded {
+		s.Loaded = append(s.Loaded, pressure.Model{Name: l.Name, VRAMMB: l.VRAMUsedMB, RAMMB: l.RAMUsedMB + shared[i],
 			CPU: modelOnCPU(l, haveGPU), LastUsed: a.lastUsed[l.Name]})
 	}
 	a.mu.Unlock()
@@ -241,6 +242,37 @@ func usageAt(u []gpu.ProcessUsage, i int) gpu.ProcessUsage {
 		return u[i]
 	}
 	return gpu.ProcessUsage{}
+}
+
+// integratedShare splits the shared (system) memory the model processes hold on integrated GPUs
+// over the models that use a GPU build, in proportion to their size. That memory is no part of a
+// process's working set, so without it the node takes its own model for another program's use of
+// RAM and unloads it right after the load. The result is index-aligned with loaded.
+// UNVERIFIED on real hardware.
+func integratedShare(loaded []runner.LoadedModel, gpus []gpu.GPU, usage []gpu.ProcessUsage) []int64 {
+	out := make([]int64, len(loaded))
+	var shared, size, n int64
+	for i, g := range gpus {
+		if u := usageAt(usage, i); g.Integrated && u.SharedKnown {
+			shared += u.OwnSharedMB
+		}
+	}
+	for _, l := range loaded {
+		if l.Backend != protocol.BackendCPU {
+			size += l.VRAMUsedMB
+			n++
+		}
+	}
+	for i, l := range loaded {
+		switch {
+		case l.Backend == protocol.BackendCPU:
+		case size > 0:
+			out[i] = shared * l.VRAMUsedMB / size
+		default:
+			out[i] = shared / n
+		}
+	}
+	return out
 }
 
 // needsSizes reports whether a resident waits for a reload (the model list is
