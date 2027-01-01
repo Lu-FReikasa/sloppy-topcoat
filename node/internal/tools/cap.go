@@ -59,6 +59,10 @@ type Options struct {
 	// ReadRoots are the only directories files.list and files.read look into (HOST-01); empty means
 	// none: the capabilities are not offered at all.
 	ReadRoots []string
+	// ScanRoots are the folders, whole drives included, whose names and sizes storage.scan reads
+	// (D161); empty means not offered. storageWait is how long one call waits for a walk (tests).
+	ScanRoots   []string
+	storageWait time.Duration
 	// ReleasesOn lets files.* read under a one-off folder release (D137, config.tools.temp_read_roots)
 	// named by capability.invoke; set on Windows nodes. ReleaseDeny lengthens the fixed deny list
 	// (proto/files/release-deny.json), which every files.* read checks, below a read root too.
@@ -245,6 +249,10 @@ func NewRegistry(o Options) *capability.Registry {
 	// logs.digest exists where it has a source: Docker, the journal or a configured one (D133)
 	if len(o.digestSources()) > 0 {
 		mustRegister(r, logsDigest(o))
+	}
+	// the person's disk usage view: only where folders were chosen for it (default deny)
+	if len(o.ScanRoots) > 0 {
+		mustRegister(r, storageScanCap(o))
 	}
 	// Reading files of the host exists only where a person released folders (default deny)
 	// (or, on a node that takes folder releases, D137, for reads under a release only)

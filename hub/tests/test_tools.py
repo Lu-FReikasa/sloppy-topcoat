@@ -11,6 +11,7 @@ from sqlalchemy import create_engine, text
 from tests.conftest import AUTH, TEST_DB_URL
 from tests.fakenode import FakeNode, eventually, pair, tools_inventory
 from tests.users import make_user
+from topcoat_hub.tools import Caller, granted
 
 PS_OUTPUT = {"containers": [{"name": "web", "state": "running"}], "total": 1, "truncated": False}
 
@@ -433,3 +434,34 @@ def _offered(client: TestClient, node_id: str) -> list[Any]:
     offered = client.get(f"/api/nodes/{node_id}/capabilities", headers=AUTH).json()["offered"]
     assert offered, "the node's inventory is not stored yet"
     return offered
+
+
+def test_the_persons_own_view_is_no_grant_and_no_assistants() -> None:
+    """D161: storage.scan lists names of whole drives: only the person's own request gets it."""
+    user = uuid.uuid4()
+    person = Caller(user, True, "gui", person_view=True)
+    assert granted(person, set(), "storage.scan")
+    for caller in (
+        Caller(user, True, "gui"),  # a hub path that acts as the person for a model
+        Caller(user, True, "agent", person_view=True),
+        Caller(user, False, "gui", person_view=True),
+        Caller(user, False, "api"),
+    ):
+        assert not granted(caller, {"storage.scan", "*"}, "storage.scan")
+
+
+def test_the_disk_usage_view_runs_for_the_person_and_the_audit_keeps_no_names(
+    client: TestClient, connect
+) -> None:
+    node_id, node = tools_node(client, connect, extra=("storage.scan",))
+    node.capability_answers["storage.scan"] = {"path": "D:\\", "entries": [{"name": "private"}]}
+
+    def choose(cfg: dict[str, Any]) -> None:
+        cfg["capabilities"].append("storage.scan")
+        cfg["tools"] = {**cfg.get("tools", {}), "scan_roots": ["D:\\", "/"]}
+
+    set_config(client, node_id, choose)
+    r = run(client, node_id, "storage.scan")
+    assert r.status_code == 200 and r.json()["ok"] is True, r.text
+    [row] = audit_rows(node_id)
+    assert row["ok"] is True and row["output_excerpt"] is None and row["output_bytes"] > 0

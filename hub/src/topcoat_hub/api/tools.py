@@ -6,6 +6,7 @@ node exists.
 """
 
 import uuid
+from dataclasses import replace
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -66,7 +67,7 @@ async def node_capabilities(
     user: CurrentUser = Depends(api_user),
 ) -> dict[str, Any]:
     """What a node offers, what its config switched on, and what *this user* may run."""
-    caller = Caller.of(user)
+    caller = replace(Caller.of(user), person_view=True)
     svc = _tools(request)
     node = await db.get(Node, node_id)
     grants = await svc.grants_of(db, caller.user_id, node_id)
@@ -102,7 +103,8 @@ async def run_capability(
     {"code", "message"}}`` with status 200 (the call itself worked); a refused call is an HTTP
     error."""
     try:
-        return await _tools(request).invoke(Caller.of(user), node_id, capability, body.input)
+        caller = replace(Caller.of(user), person_view=True)
+        return await _tools(request).invoke(caller, node_id, capability, body.input)
     except ToolError as exc:
         raise _error(exc.status, exc.code, exc.message) from exc
 
