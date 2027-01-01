@@ -7,6 +7,7 @@ import { formatDateTime } from "../format";
 import type { InventoryItem, InventoryNode } from "../types";
 import { ChangeDialog, LogsDialog, type Target } from "./Actions";
 import { usePoll } from "../data/usePoll";
+import { SystemUpdates } from "./SystemUpdates";
 
 const POLL_MS = 30_000;
 
@@ -61,6 +62,7 @@ export function InventoryPage({ api, nodeId }: Props) {
           {error}
         </p>
       )}
+      <SystemUpdates api={api} nodeId={nodeId} />
       {shown?.length === 0 && <p className="muted">{t(nodeId ? "inventory.noneHere" : "inventory.none")}</p>}
       {shown && [...shown.filter(offers), ...shown.filter((n) => !offers(n))].map((n) => (
         <NodeInventory

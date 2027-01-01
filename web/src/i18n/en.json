@@ -1105,7 +1105,8 @@
       },
       "system": {
         "info": "Host name, OS, kernel, uptime, load, CPUs, RAM and swap of this machine.",
-        "memory": "What the RAM is spent on: programs, cache, kernel, swap, ZFS ARC and the processes that hold the most."
+        "memory": "What the RAM is spent on: programs, cache, kernel, swap, ZFS ARC and the processes that hold the most.",
+        "updates": "Pending updates of an apt machine, held packages, whether a reboot is due and the NVIDIA driver version. Reads only; installs nothing."
       },
       "disk": {
         "usage": "Usage of every mounted data file system (size, used, free, inodes), fullest first.",
@@ -5919,5 +5920,23 @@
       "idle_seconds": "Stop after silence (seconds)",
       "idle_seconds_info": "Ends a background run that printed nothing for this long. Empty: 180."
     }
+  },
+  "systemUpdates": {
+    "heading": "Updates on {{name}}",
+    "reboot": "Reboot due",
+    "listsAt": "Package lists as of {{at}}",
+    "listsUnknown": "Age of the package lists unknown",
+    "driver": "{{gpu}}: driver {{version}}",
+    "failed": "Could not be read: {{reason}}",
+    "held": "Held back: {{names}}",
+    "never": "Not read yet.",
+    "none": "No pending updates in these package lists.",
+    "count_one": "{{count}} pending update",
+    "count_other": "{{count}} pending updates",
+    "report": "Research",
+    "check": "Check for problems",
+    "checkHint": "Starts a research. Only the package name, both versions and the distribution go into it.",
+    "truncated": "The list was cut; there are more updates.",
+    "count": "{{count}} pending updates"
   }
 }

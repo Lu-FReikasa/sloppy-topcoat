@@ -71,6 +71,7 @@ from topcoat_hub.api import scheduling as scheduling_api
 from topcoat_hub.api import sheet_scope as sheet_scope_api
 from topcoat_hub.api import sheets as sheets_api
 from topcoat_hub.api import signin as signin_api
+from topcoat_hub.api import system_updates as system_updates_api
 from topcoat_hub.api import theme_workshop as theme_workshop_api
 from topcoat_hub.api import tools as tools_api
 from topcoat_hub.api import ui as ui_api
@@ -144,6 +145,7 @@ from topcoat_hub.services import Services, services_of
 from topcoat_hub.sheet_tools import SheetTools
 from topcoat_hub.sheets.service import SheetResearchService
 from topcoat_hub.steering import SteeringBoard
+from topcoat_hub.system_updates import SystemUpdateService
 from topcoat_hub.tools import ToolService
 from topcoat_hub.topcoat_self import TopcoatService
 from topcoat_hub.trace_tool import TraceService
@@ -284,6 +286,10 @@ async def wire_knowledge(app: FastAPI, settings: Settings) -> asyncio.Task[None]
         s.sessions,
         settings,
         s.bus.publish,
+    )
+    # pending updates per node (D159)
+    s.system_updates = SystemUpdateService(
+        s.sessionmaker, s.tools, s.sessions, settings, s.bus.publish
     )
     # the infrastructure map: what hangs where, from the connectors and the nodes (D154)
     s.infra_map = InfraMapService(s.sessionmaker, s.tools, s.sessions)
@@ -566,6 +572,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         inventory_scheduler = None
         if settings.inventory_interval_seconds > 0:
             inventory_scheduler = asyncio.create_task(s.inventory.scheduler())
+        updates_scheduler = None
+        if settings.system_updates_interval_seconds > 0:
+            updates_scheduler = asyncio.create_task(s.system_updates.scheduler())
         release_sweeper = asyncio.create_task(s.folder_releases.scheduler())  # D137
         # the outcomes of roll-outs, from the host's spool (issue_fixes.py, D104)
         rollout_follower = asyncio.create_task(s.fixes.follow_rollouts())
@@ -667,6 +676,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if embedder_watch is not None:
                 embedder_watch.cancel()
                 await asyncio.gather(embedder_watch, return_exceptions=True)
+            if updates_scheduler is not None:
+                updates_scheduler.cancel()
+                await asyncio.gather(updates_scheduler, return_exceptions=True)
             if inventory_scheduler is not None:
                 inventory_scheduler.cancel()
                 await asyncio.gather(inventory_scheduler, return_exceptions=True)
@@ -754,6 +766,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(personas_api.router)
     app.include_router(tools_api.router)
     app.include_router(inventory_api.router)
+    app.include_router(system_updates_api.router)
     app.include_router(infra_map_api.router)
     app.include_router(identity_api.router)
     app.include_router(agent_api.router)

@@ -215,6 +215,8 @@ class Settings(BaseSettings):
     # A look older than three intervals is shown as stale, never as current.
     inventory_interval_seconds: float = 300.0
     inventory_gone_days: int = 14
+    # how often a node with system.updates is read for pending updates (D159); 0 = on demand
+    system_updates_interval_seconds: float = 3600.0
     # Topcoat as a tool of the assistant (read-only: guide, own chats, own settings, servers,
     # admin-only config). False switches it off for the whole hub; users also switch it per
     # conversation with the tool group "topcoat".

@@ -39,8 +39,16 @@ func (anySpeaker) Voices() []string  { return nil }
 // voice, the build steps and the hub roll-out.
 func everyCapability(t *testing.T) []string {
 	t.Helper()
+	aptRoot := t.TempDir() // system.updates is offered where this file exists
+	if err := os.MkdirAll(filepath.Join(aptRoot, "var", "lib", "dpkg"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(aptRoot, "var", "lib", "dpkg", "status"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	reg := tools.NewRegistry(tools.Options{
-		Docker: anyDocker{}, DockerWrite: anyDockerW{}, RestartContainers: []string{"x"}, RestartUnits: []string{"x"},
+		SysRoot: aptRoot,
+		Docker:  anyDocker{}, DockerWrite: anyDockerW{}, RestartContainers: []string{"x"}, RestartUnits: []string{"x"},
 		DocsRoots: []string{t.TempDir()}, ReadRoots: []string{t.TempDir()}, ComposeRoots: []string{t.TempDir()},
 		Shell: anyShell{}, Windows: anyPowerShell{}, Desktop: anyDesktop{}, Registry: anyRegistry{}, Media: tools.FFprobe{Path: "ffprobe"},
 		MediaSQL: tools.SQLite3{Path: "sqlite3"}, MediaDatabases: map[string]string{"plex": "/srv/plex.db"},

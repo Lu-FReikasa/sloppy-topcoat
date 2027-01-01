@@ -69,6 +69,7 @@ import type {
 } from "../project/types";
 import type {
   HandbookPage,
+  NodeUpdates,
   HandbookIssue,
   HandbookListed,
   MachinesView,
@@ -3910,6 +3911,29 @@ export class ApiClient {
     return this.request<InventoryNode>(
       "POST",
       `/api/inventory/nodes/${encodeURIComponent(nodeId)}/refresh`,
+    );
+  }
+
+  // --- pending updates per node (D159) --------------------------------------------------------
+
+  systemUpdates(): Promise<{ nodes: NodeUpdates[] }> {
+    return this.request<{ nodes: NodeUpdates[] }>("GET", "/api/system-updates");
+  }
+
+  refreshSystemUpdates(nodeId: string): Promise<{ nodes: NodeUpdates[] }> {
+    return this.request<{ nodes: NodeUpdates[] }>(
+      "POST",
+      `/api/system-updates/nodes/${encodeURIComponent(nodeId)}/refresh`,
+    );
+  }
+
+  /** Looks for known problems of one pending update: only its name, versions and distribution
+   *  reach the research. */
+  researchUpdate(nodeId: string, pkg: string, language: "de" | "en"): Promise<{ task_id: string }> {
+    return this.request<{ task_id: string }>(
+      "POST",
+      `/api/system-updates/nodes/${encodeURIComponent(nodeId)}/research`,
+      { package: pkg, language },
     );
   }
 

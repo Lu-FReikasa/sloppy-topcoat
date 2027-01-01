@@ -64,7 +64,7 @@ type Commander interface {
 }
 
 // allowedBinaries are the only programs the real Commander starts.
-var allowedBinaries = map[string]bool{"journalctl": true, "systemctl": true}
+var allowedBinaries = map[string]bool{"journalctl": true, "systemctl": true, "apt": true, "apt-mark": true, "nvidia-smi": true}
 
 // ExecCommander starts the allowed binaries.
 type ExecCommander struct {

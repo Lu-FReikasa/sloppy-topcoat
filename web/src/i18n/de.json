@@ -1105,7 +1105,8 @@
       },
       "system": {
         "info": "Hostname, Betriebssystem, Kernel, Laufzeit, Last, CPUs, RAM und Swap dieses Rechners.",
-        "memory": "Wofür der RAM verbraucht wird: Programme, Cache, Kernel, Swap, ZFS-ARC und die Prozesse, die am meisten belegen."
+        "memory": "Wofür der RAM verbraucht wird: Programme, Cache, Kernel, Swap, ZFS-ARC und die Prozesse, die am meisten belegen.",
+        "updates": "Anstehende Aktualisierungen eines apt-Rechners, zurückgehaltene Pakete, fälliger Neustart und Version des NVIDIA-Treibers. Liest nur, installiert nichts."
       },
       "disk": {
         "usage": "Belegung jedes eingehängten Dateisystems mit Daten (Größe, belegt, frei, Inodes), das vollste zuerst.",
@@ -5919,5 +5920,23 @@
       "idle_seconds": "Abbruch bei Stille (Sekunden)",
       "idle_seconds_info": "Beendet einen Hintergrundlauf, der so lange nichts ausgibt. Leer: 180."
     }
+  },
+  "systemUpdates": {
+    "heading": "Aktualisierungen auf {{name}}",
+    "reboot": "Neustart nötig",
+    "listsAt": "Paketlisten vom {{at}}",
+    "listsUnknown": "Alter der Paketlisten unbekannt",
+    "driver": "{{gpu}}: Treiber {{version}}",
+    "failed": "Nicht lesbar: {{reason}}",
+    "held": "Zurückgehalten: {{names}}",
+    "never": "Noch nicht gelesen.",
+    "none": "In diesen Paketlisten steht keine Aktualisierung an.",
+    "count_one": "{{count}} anstehende Aktualisierung",
+    "count_other": "{{count}} anstehende Aktualisierungen",
+    "report": "Recherche",
+    "check": "Auf Probleme prüfen",
+    "checkHint": "Startet eine Recherche. Nur Paketname, beide Versionen und die Distribution gehen hinein.",
+    "truncated": "Die Liste ist gekürzt; es stehen weitere Aktualisierungen an.",
+    "count": "{{count}} anstehende Aktualisierungen"
   }
 }
