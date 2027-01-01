@@ -131,7 +131,7 @@ type Options struct {
 	StatFS func(path string) (FSStat, error)
 	// Now is the clock (tests).
 	Now func() time.Time
-	// SortAreas are the folders sort.* and tracks.* work in (config.tools.sort_areas, D160);
+	// SortAreas are the folders sort.* and tracks.* work in (config.tools.sort_areas, D162);
 	// empty means none: the capabilities are not offered. Mkv runs MKVToolNix for tracks.*.
 	SortAreas []SortArea
 	Mkv       MkvTool
@@ -291,7 +291,7 @@ func NewRegistry(o Options) *capability.Registry {
 	if len(o.RestartUnits) > 0 {
 		mustRegister(r, serviceRestart(o))
 	}
-	// sorting downloads exists only where a person named the folders (default deny, D160)
+	// sorting downloads exists only where a person named the folders (default deny, D162)
 	if len(o.SortAreas) > 0 {
 		for _, cp := range sortCaps(o) {
 			mustRegister(r, cp)

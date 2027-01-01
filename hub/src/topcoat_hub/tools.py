@@ -77,7 +77,7 @@ NAMED_ONLY_PREFIXES = (
     "repo.",
     "files.",
     "media.",
-    # sort.* and tracks.* (D160) read and change the folders a person named: never by "*"
+    # sort.* and tracks.* (D162) read and change the folders a person named: never by "*"
     "sort.",
     "tracks.",
     "desktop.",

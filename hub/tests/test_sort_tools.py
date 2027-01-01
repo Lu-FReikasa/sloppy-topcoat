@@ -1,4 +1,4 @@
-"""D160: who may use which folder, what grounds a sorting card and what it shows."""
+"""D162: who may use which folder, what grounds a sorting card and what it shows."""
 
 import uuid
 
@@ -109,7 +109,7 @@ def test_a_second_person_places_only_where_they_may(client: TestClient, connect,
     )
     assert r.status_code == 200, r.text
     caller = Caller(other, False, "gui")
-    # their chat may propose it (D160): the one click is theirs, no administrator needed
+    # their chat may propose it (D162): the one click is theirs, no administrator needed
     offered = client.portal.call(client.app.state.agents.loop.chat_actions, caller)
     assert "sort.place" in [a["capability"] for a in offered]
     place = {

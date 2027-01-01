@@ -535,7 +535,7 @@ type ToolsConfig struct {
 	// list and, for the file kinds, globs inside a read root. Missing = docker and the journal, as
 	// logs.search reads them. The caller never names a path, a unit or a format.
 	LogSources []LogSource `json:"log_sources,omitempty"`
-	// SortAreas are the folders sort.* and tracks.* may work in (D160): downloads folders and
+	// SortAreas are the folders sort.* and tracks.* may work in (D162): downloads folders and
 	// libraries, each under a name. The caller names an area and a path below it, never an
 	// absolute path. Empty = the capabilities are not offered. Each path is checked like a read root.
 	SortAreas []SortArea `json:"sort_areas,omitempty"`
@@ -1609,6 +1609,6 @@ type SortArea struct {
 	Path string `json:"path"`
 	// Kind is "downloads" (finished downloads wait here) or "library".
 	Kind string `json:"kind"`
-	// AdminsOnly is enforced by the hub (D160): only an administrator may name this area.
+	// AdminsOnly is enforced by the hub (D162): only an administrator may name this area.
 	AdminsOnly bool `json:"admins_only,omitempty"`
 }

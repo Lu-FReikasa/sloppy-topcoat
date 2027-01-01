@@ -1,6 +1,6 @@
 package tools
 
-// Sorting finished downloads into a library (D160). Every path is a pair of a configured area and
+// Sorting finished downloads into a library (D162). Every path is a pair of a configured area and
 // a path below it; the node never takes an absolute path from a caller. Nothing here deletes a
 // file of the person: a placement copies, a tidy-up moves into the area's quarantine folder.
 

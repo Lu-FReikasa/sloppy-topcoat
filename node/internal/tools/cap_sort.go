@@ -16,7 +16,7 @@ import (
 	"topcoat/node/internal/providers/capability"
 )
 
-// sort.* (D160): what waits in a downloads folder, which of it the library already holds, placing a
+// sort.* (D162): what waits in a downloads folder, which of it the library already holds, placing a
 // file in the library under a new name, and moving a copied download into quarantine.
 
 const (

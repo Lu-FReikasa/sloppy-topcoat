@@ -620,7 +620,7 @@
               "admins_only": {"type": "boolean", "description": "enforced by the hub: only an administrator may name this area"}
             }
           },
-          "description": "the folders sort.* and tracks.* work in (D160): finished downloads and media libraries. The caller names an area and a path below it, never an absolute path. Empty or missing = not offered (default deny). The node needs write access to exactly these folders"
+          "description": "the folders sort.* and tracks.* work in (D162): finished downloads and media libraries. The caller names an area and a path below it, never an absolute path. Empty or missing = not offered (default deny). The node needs write access to exactly these folders"
         },
         "scan_roots": {
           "type": "array",

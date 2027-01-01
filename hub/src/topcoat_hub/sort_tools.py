@@ -1,4 +1,4 @@
-"""The hub's side of sorting downloads (D160): who may use which folder, what grounds a card and
+"""The hub's side of sorting downloads (D162): who may use which folder, what grounds a card and
 what the card says. The node does the work and checks the paths."""
 
 import json
@@ -159,7 +159,7 @@ def card(
     language: str | None,
 ) -> tuple[str | None, str]:
     """Why no card comes of this, or its preview; ``fields`` gets the hub's texts. The files must
-    come from a read of the run (D160)."""
+    come from a read of the run (D162)."""
     excerpts = [
         evidence[r].excerpt or ""
         for r in live

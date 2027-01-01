@@ -2012,7 +2012,7 @@ class AgentLoop:
                 t
                 for t in found
                 if t.get("capability") in agent_workshop.CHANGES
-                or sort_tools.handles(str(t.get("capability") or ""))  # D160: sort, tracks
+                or sort_tools.handles(str(t.get("capability") or ""))  # D162: sort, tracks
                 or t.get("kind")
                 in (
                     node_actions.NODE_ACTION,
