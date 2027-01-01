@@ -1298,6 +1298,8 @@ async def test_context(
                         f"give (use them, do not build the setup yourself)\n{cards}"
                     )
                 break
+    if existing_test is None and not any(p.startswith("### The head of") for p in parts):
+        parts += await _render_test(plan, changed, read, search)
     steps = [(s.path, s.symbol, s.where) for s in plan.steps]
     parts += await fix_examples.example_sections(
         steps, state, read, search, nearest_tests, plan.test_path
@@ -1306,6 +1308,52 @@ async def test_context(
 
 
 Read = Callable[[list[str]], Awaitable[dict[str, str | None]]]
+
+RENDER_CANDIDATES = 8  # test files read to pick the one that renders a changed component
+_WEB_TEST = re.compile(r"\.test\.tsx?$")
+
+
+async def _tests_rendering(path: str, search: fix_examples.Search) -> list[str]:
+    """The test files that import the component at ``path``, else those that import a file
+    which imports it (a window is tested through the desktop that shows it)."""
+
+    async def importers(file: str) -> list[str]:
+        stem = re.escape(file.rsplit("/", 1)[1].removesuffix(".tsx").removesuffix(".ts"))
+        return await search(f"""from ["'][^"']*/{stem}["']""", "web/src")
+
+    direct = await importers(path)
+    tests = [f for f in direct if _WEB_TEST.search(f)]
+    if not tests:
+        for user in direct[:4]:
+            tests += [f for f in await importers(user) if _WEB_TEST.search(f)]
+    return list(dict.fromkeys(tests))
+
+
+async def _render_test(
+    plan: "Plan", changed: list[str], read: Read, search: fix_examples.Search | None
+) -> list[str]:
+    """For a component without a test of its own: the head of the existing test that renders
+    it and shares the most words with what is to be checked. Live 2027-01-01 (issue 2.57): the
+    step saw no test of the component and made up how to render it; both its cases were red."""
+    component = next((p for p in changed if p.startswith("web/src/") and p.endswith(".tsx")), "")
+    if not component or search is None:
+        return []
+    found = await read((await _tests_rendering(component, search))[:RENDER_CANDIDATES])
+    words = set(re.findall(r"\w{4,}", " ".join([plan.test_do, *(s.do for s in plan.steps)])))
+
+    def score(item: tuple[str, str]) -> tuple[int, int]:
+        return sum(1 for w in words if w in item[1]), -len(item[1])
+
+    texts = [(name, text) for name, text in found.items() if text]
+    if not texts:
+        return []
+    name, text = max(texts, key=score)
+    head = "\n".join(text.splitlines()[:TEST_HEAD_LINES])
+    return [
+        f"### The head of the existing test {name}, which renders {component}: set your test up "
+        "the same way (imports, mocks, render helper); do not make up props or providers\n"
+        f"{head}"
+    ]
 
 
 # whoever repairs a red test sees only what it says (live 2026-12-29: "expected true to be false"
