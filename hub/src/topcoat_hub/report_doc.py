@@ -20,7 +20,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from topcoat_hub import citation_check, stop_reasons
-from topcoat_hub.message_result import findings_of
+from topcoat_hub.message_result import findings_of, squash
 
 LABELS: dict[str, dict[str, str]] = {
     "de": {
@@ -324,6 +324,8 @@ def _without_source_list(text: str) -> str:
     return "\n".join(out)
 
 
+# what agent_prompts.cut leaves where it left text out
+_CUT_MARKS = ("[… cut]", "[… earlier lines left out]")
 # a list mark or a quote mark in front of the text of a line
 _LINE_HEAD = re.compile(r"^\s*(?:(?:[-*+]|\d+[.)]|>)\s+)*")
 
@@ -337,6 +339,8 @@ def _without_unbacked(
     removed are added to ``removed``; also returns whether this text lost one."""
     out: list[str] = []
     lost = fenced = False
+    # a page kept only in part cannot show that it lacks a sentence: nothing that cites it goes
+    partial = {ref for ref, kept in excerpts.items() if any(mark in kept for mark in _CUT_MARKS)}
     for line in text.split("\n"):
         if line.lstrip().startswith("```"):
             fenced = not fenced
@@ -353,6 +357,7 @@ def _without_unbacked(
                 f["claim"]
                 for f in citation_check.unbacked(piece, excerpts)
                 if f["rule"] == "not_in_result"
+                and not partial.intersection(citation_check.cited(f["claim"]))
             ]
             if not claims:
                 kept.append(piece)
@@ -366,6 +371,24 @@ def _without_unbacked(
     return "\n".join(out), lost
 
 
+def _for_reader(summary: str) -> str:
+    """The run's closing words without the sentences about how it handed them over (live
+    2026-12-31: a foreword said the result had been sent with research.message.send)."""
+    lines = [
+        "".join(x for x in citation_check.sentences(line) if ".message.send" not in x).rstrip()
+        for line in summary.strip().split("\n")
+    ]
+    return "\n".join(lines).strip()
+
+
+def _holder(quote: str, cited: Sequence[str], rows: Mapping[str, Any]) -> str | None:
+    """The cited source the quote stands in: its number goes next to it (live 2027-01-01: a
+    ministry's words carried the number of another page)."""
+    known = [ref for ref in cited if ref in rows]
+    held = (r for r in known if squash(quote) in squash(rows[r].excerpt or ""))
+    return next(held, known[0] if known else None)
+
+
 def _checked(
     text: str, excerpts: Mapping[str, str], removed: list[str], t: Mapping[str, str]
 ) -> str:
@@ -374,6 +397,13 @@ def _checked(
     if lost and not any(ln.strip() and not _HEADING.match(ln) for ln in left.split("\n")):
         return t["all_removed"]
     return left
+
+
+def without_unbacked(text: str, evidence: Sequence[Any]) -> str:
+    """A result's text under the rule of its report: the chat shows it too (live 2026-12-31: it
+    carried the sentences the report had lost)."""
+    excerpts = {r.ref: r.excerpt or "" for r in evidence}
+    return _without_unbacked(text, excerpts, [])[0].strip() or text
 
 
 def _unnumbered(title: str) -> str:
@@ -474,7 +504,7 @@ def build_document(data: ReportInput) -> tuple[str, dict[str, Any]]:
         for title, text in chapters
     ]
     # the placeholder the loop writes when a run ended without a diagnosis is no text of the model
-    summary = "" if data.summary.startswith("The run stopped (") else data.summary.strip()
+    summary = "" if data.summary.startswith("The run stopped (") else _for_reader(data.summary)
     # what the model wrote as foreword and chapters gets the same mechanical check as a chat
     # answer (citation_check.py, #609): a sentence that cites E2 while nothing literal of it
     # stands in E2 is taken out, before the sources are numbered. A list made from the key claims
@@ -512,8 +542,8 @@ def build_document(data: ReportInput) -> tuple[str, dict[str, Any]]:
     unbacked: list[str] = []
     for item in data.claims:
         found, missing = findings_of([item], evidence)
-        ref = next((r for r in item.get("evidence") or [] if r in rows), None)
         if found:
+            ref = _holder(found[0]["quote"], item.get("evidence") or [], rows)
             number = cites.number(ref) if ref else None
             table.append((found[0]["claim"], _plain(found[0]["quote"]), number))
         else:

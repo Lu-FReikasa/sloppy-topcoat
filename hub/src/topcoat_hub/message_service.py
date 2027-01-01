@@ -27,6 +27,7 @@ from topcoat_hub import (
     messages,
     project_mandates,
     project_scope,
+    report_doc,
     research_profile,
     screen_reads,
     sheet_proposals,
@@ -720,6 +721,8 @@ class MessageService:
         """File the answer to ``request``: built from the evidence, stored as a message of the
         chain, and the request becomes ``delivered``."""
         app = request.target_app or "research"
+        if app == "research":
+            summary = report_doc.without_unbacked(summary, evidence)
         payload, findings = message_result.result_payload(
             summary=summary,
             claims=claims,
