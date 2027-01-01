@@ -4,7 +4,7 @@ from pathlib import Path
 
 WIN = os.name == "nt"
 ROOT = Path.cwd()
-WORK = Path(r"C:\trial" if WIN else "/var/tmp/trial")
+WORK = Path(r"C:\trial" if WIN else "/var/lib/trial")
 DATA = WORK / "data"
 UPD = DATA / "update"
 STATE = Path(r"C:\ProgramData\topcoat-node-updater" if WIN else "/var/lib/topcoat-node-updater")
