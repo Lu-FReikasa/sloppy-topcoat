@@ -1045,3 +1045,28 @@ def test_the_catch_up_leaves_out_a_chat_that_read_the_screen(client: TestClient,
 
     keys = client.portal.call(go)
     assert uuid.UUID(todo) in keys and uuid.UUID(marked) not in keys
+
+
+def test_a_node_that_connects_during_a_try_is_not_forgotten(client: TestClient, world) -> None:
+    """Live 2027-01-01: the signal of the connect was overwritten by the try that ended "busy",
+    and the chat then waited for minutes with a free machine."""
+    digester, _ = world
+    cid = uuid.UUID(two_questions(client))
+    tries: list[uuid.UUID] = []
+
+    async def first_busy(_user: uuid.UUID, conversation: uuid.UUID) -> str:
+        tries.append(conversation)
+        if len(tries) == 1:
+            digester.node_connected()  # while the first try is on its way
+            return "busy"
+        return "skipped"
+
+    digester._summary_stage = first_busy
+
+    async def go() -> None:
+        del digester.kick  # the real queue
+        digester.enqueue(A_ID, cid)
+        await asyncio.sleep(0.3)
+        assert tries == [cid, cid]
+
+    client.portal.call(go)

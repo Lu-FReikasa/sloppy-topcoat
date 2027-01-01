@@ -447,7 +447,7 @@ async def wire_chat(app: FastAPI, settings: Settings) -> None:
     s.gateway.free_listeners.append(lambda: s.digester.kick())
     s.gateway.free_listeners.append(lambda: spawn(s.project_runs.kick_all()))
     # a node that connects after a restart can take the chats that waited for it
-    s.sessions.on_connect.append(lambda: s.digester.kick())
+    s.sessions.on_connect.append(lambda: s.digester.node_connected())
     # batch runs: a node that joins, or a place that frees, takes the next task of the queue
     s.sessions.on_connect.append(lambda: spawn(s.project_runs.kick_all()))
     # after a restart: the tests that were followed are followed on

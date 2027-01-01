@@ -305,6 +305,7 @@ class ChatDigester:
         self._again = False
         self._summary_running = False
         self._summary_blocked = False  # the last summary found no node: wait for a kick
+        self._connected = False  # a node connected while the summary of now was being tried
         self._claimed: dict[str, int] = {}  # nodes this queue started a check on (picked, running)
         self._dirty: set[uuid.UUID] = set()  # got a new answer while a look at it was running
         self._owners: dict[uuid.UUID, uuid.UUID] = {}  # chat -> user, for the status
@@ -363,6 +364,11 @@ class ChatDigester:
         self._summary_blocked = False  # something changed: a refused summary may try again
         self._wake()
 
+    def node_connected(self) -> None:
+        """A node connected: a kick, and one that a try now under way must not overwrite."""
+        self._connected = True
+        self.kick()
+
     def _wake(self) -> None:
         self._by_hand &= {*self._pending, *self._checks, *self._active}  # the ask is served
         if self._pumping:
@@ -387,6 +393,7 @@ class ChatDigester:
                     )
                     if nxt is not None:
                         self._summary_running = True
+                        self._connected = False
                         self._active[nxt[0]] = nxt[1]
                         spawn(self._run_summary(nxt[1], nxt[0]))
                 try:
@@ -416,7 +423,9 @@ class ChatDigester:
             self._summary_running = False
         if outcome == "busy":
             self._dirty.discard(conversation_id)
-            self._summary_blocked = True  # it stays first; the next free node starts it
+            # it stays first; the next free node starts it. A node that connected during the
+            # try is that node: its signal came before this answer (live 2027-01-01)
+            self._summary_blocked = not self._connected
             self._wake()  # the checks may still start
             return
         if conversation_id in self._dirty:
