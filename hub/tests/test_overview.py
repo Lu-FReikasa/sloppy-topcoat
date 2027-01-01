@@ -25,7 +25,15 @@ from tests.test_project_mandates import order_args, planner
 from tests.test_project_review import Queue
 from tests.test_sheet_proposals import _add, _sheet, _text, propose
 from tests.users import make_user
-from topcoat_hub import clock, handover, inbox, issue_fixes, overview, overview_titles
+from topcoat_hub import (
+    clock,
+    handover,
+    inbox,
+    issue_fixes,
+    overview,
+    overview_titles,
+    project_refs,
+)
 from topcoat_hub.agent_store import AgentStore
 from topcoat_hub.akten import TurnFilings
 from topcoat_hub.chat_store import ChatStore
@@ -1457,3 +1465,28 @@ async def test_finished_work_waits_for_the_persons_look(
     assert turns_of(client, project).json()["turns"][str(task.id)]["turn"] == "look"
     await mine.update_node(DEV_ADMIN_ID, task.id, revision=task.revision, status="done")
     assert gone(client, task.id)
+
+
+async def test_an_akte_gets_a_short_name_that_names_its_entries(
+    client: TestClient, store: ProjectStore
+) -> None:
+    first = await akte(store, "Topcoat Charlie")
+    second = await akte(store, "Tee und Cola")
+    assert (first.identifier, second.identifier) == ("TC", "TUC")
+    assert (await akte(store, "Wärmepumpe")).identifier == "WAR"
+    assert (await akte(store, "Warten")).identifier == "WAR2"
+    task = await store.with_actor(Actor("person")).create_node(
+        DEV_ADMIN_ID, first.id, kind="task", title="Store"
+    )
+    r = client.get(f"/api/project/projects/{first.id}", headers=AUTH)
+    assert r.json()["nodes"][0]["ref"] == f"TC {task.number}"
+
+    async def nodes_of(_pid: str) -> list[Any]:
+        return [task]
+
+    found = await project_refs.resolve(
+        {"node_id": f"tc {task.number}", "project_id": str(second.id)},
+        [first, second],
+        nodes_of,
+    )
+    assert found["node_id"] == str(task.id)

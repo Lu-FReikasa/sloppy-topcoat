@@ -18,6 +18,7 @@ from topcoat_hub.api.project import _refused, _store
 from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.message_service import MessageService
 from topcoat_hub.models import User
+from topcoat_hub.project_ident import akte_name
 from topcoat_hub.project_mandates import AKTEN_DAYS, DEFAULT_DAYS, MAX_DAYS, mandate_view
 from topcoat_hub.project_shapes import node_view
 from topcoat_hub.project_store import ProjectError
@@ -63,7 +64,7 @@ async def release_order(
     except ProjectError as exc:
         raise _refused(exc) from exc
     return {
-        "order": node_view(order, project.title),
+        "order": node_view(order, akte_name(project)),
         "mandate": mandate_view(mandate),
         "queue_note": note,
     }

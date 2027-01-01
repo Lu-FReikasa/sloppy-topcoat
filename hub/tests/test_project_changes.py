@@ -211,7 +211,7 @@ async def test_a_new_entry_shows_the_entry_it_goes_under_by_number_and_title(
         },
     )
     [listed] = _listed(client, uuid.UUID(int=6), AUTH)
-    assert listed["preview"][0]["call"]["parent"] == {"ref": "Topcoat 1", "title": "Imagetools"}
+    assert listed["preview"][0]["call"]["parent"] == {"ref": "TOP 1", "title": "Imagetools"}
     refused = client.post(f"/api/project/changesets/{listed['id']}/refuse", headers=AUTH).json()
     assert refused["preview"][0]["call"]["parent"]["title"] == "Imagetools"
     # another person's list never resolves an entry that is not theirs

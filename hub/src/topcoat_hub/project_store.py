@@ -37,6 +37,7 @@ from topcoat_hub.models import (
 from topcoat_hub.models import ProjectNodeLabel as ProjectNodeLabelRow
 from topcoat_hub.project_base import (
     APPLICATION,
+    INBOX_TITLES,
     NODE_KINDS,
     PROJECT_STATUSES,
     REPORT_KINDS,
@@ -69,6 +70,7 @@ from topcoat_hub.project_complete import CompleteMixin
 from topcoat_hub.project_events import SYSTEM, Actor, EventLog, verify
 from topcoat_hub.project_fields import FieldError, check_dates, iso, normalize
 from topcoat_hub.project_filter import compile_filter
+from topcoat_hub.project_ident import suggest
 from topcoat_hub.project_labels import LabelMixin
 from topcoat_hub.project_links import LinkMixin
 from topcoat_hub.project_mandates import AktenScopeMixin, MandateMixin
@@ -298,6 +300,13 @@ class ProjectStore(
                 if parent.parent_id is not None:
                     raise Invalid(AKTE_IN_AKTE)
                 project.parent_id = parent_id
+            if project.identifier is None and title not in INBOX_TITLES.values():
+                taken = await db.scalars(
+                    select(Project.identifier).where(
+                        owned(Project, user_id), Project.identifier.is_not(None)
+                    )
+                )
+                project.identifier = suggest(title, {n for n in taken.all() if n})
             await self._insert_project(db, project)
             await db.commit()
             return project

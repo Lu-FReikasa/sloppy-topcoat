@@ -34,6 +34,7 @@ from topcoat_hub.models import (
 from topcoat_hub.project_base import by_number, get_nodes, get_project, owned
 from topcoat_hub.project_events import KINDS, EventLog, verify
 from topcoat_hub.project_events import view as event_view
+from topcoat_hub.project_ident import akte_name
 from topcoat_hub.project_progress import progress
 from topcoat_hub.project_shapes import node_view, project_view, reminder_view
 
@@ -74,7 +75,7 @@ async def build(
             for lb in sorted(used.values(), key=lambda lb: lb.title)
         ],
         "nodes": [
-            node_view(n, project.title, progress=done.get(n.id), labels=labels.get(n.id, []))
+            node_view(n, akte_name(project), progress=done.get(n.id), labels=labels.get(n.id, []))
             | {"reminders": [reminder_view(r) for r in reminders.get(n.id, [])]}
             for n in nodes
         ],

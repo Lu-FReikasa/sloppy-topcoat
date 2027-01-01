@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 
 from topcoat_hub import clock
 from topcoat_hub.project_base import RELATION_KINDS, Conflict, Invalid, NotFound
+from topcoat_hub.project_ident import akte_name
 from topcoat_hub.project_saved_views import VIEW_TYPES
 from topcoat_hub.project_shapes import label_view, node_view, project_view, reminder_view
 from topcoat_hub.project_store import ProjectStore
@@ -294,8 +295,8 @@ async def preview(
         if "other_id" in args:
             other = await store.get_node(user_id, uuid.UUID(args["other_id"]))
             other_project = await store.get_project(user_id, other.project_id)
-            fields["other"] = node_view(other, other_project.title)["ref"]
-        return {"target": node_view(node, project.title)["ref"], "fields": fields}
+            fields["other"] = node_view(other, akte_name(other_project))["ref"]
+        return {"target": node_view(node, akte_name(project))["ref"], "fields": fields}
     if "project_id" in args:
         project = await store.get_project(user_id, uuid.UUID(args["project_id"]))
         if "revision" in args and project.revision != args["revision"]:
@@ -350,7 +351,7 @@ async def _label(
 
 async def _node(store: ProjectStore, user_id: uuid.UUID, node: Any) -> dict[str, Any]:
     project = await store.get_project(user_id, node.project_id)
-    return node_view(node, project.title)
+    return node_view(node, akte_name(project))
 
 
 def _uuid(value: str | None) -> uuid.UUID | None:

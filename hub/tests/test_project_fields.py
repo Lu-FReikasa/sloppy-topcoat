@@ -211,7 +211,7 @@ async def test_a_task_can_be_blocked_by_a_task_of_another_project(store: Project
     line2 = (await store.timeline(DEV_ADMIN_ID, p2.id, limit=200))[-1]
     assert (line1.kind, line2.kind) == ("relation.added", "relation.added")
     assert line1.group_id == line2.group_id and line1.node_id == a.id and line2.node_id == c.id
-    assert line1.payload["other"] == "Two 1"
+    assert line1.payload["other"] == "TWO 1"
     assert await store.verify_chain(DEV_ADMIN_ID, p1.id) == []
     assert await store.verify_chain(DEV_ADMIN_ID, p2.id) == []
     with pytest.raises(Invalid, match="exists"):

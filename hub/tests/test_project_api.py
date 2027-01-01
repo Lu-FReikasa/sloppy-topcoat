@@ -60,7 +60,7 @@ def test_nodes_are_numbered_and_refs_are_given(client: TestClient) -> None:
     child = _node(client, project["id"], parent_id=topic["id"], title="Check").json()
     assert topic["number"] == "1"
     assert child["number"] == "1.1"
-    assert child["ref"] == "Topcoat 1.1"
+    assert child["ref"] == "TOP 1.1"
 
 
 def test_a_move_keeps_the_number(client: TestClient) -> None:

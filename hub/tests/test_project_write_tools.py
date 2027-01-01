@@ -241,7 +241,7 @@ async def test_a_chat_only_prepares_them(
         tools, "project.node.claim", {"node_id": str(task.id), "revision": task.revision}, chat
     )
     assert out["staged"] is True and out["applied"] is False
-    assert out["preview"]["target"] == "Prepared 1"
+    assert out["preview"]["target"] == "PRE 1"
     assert (await store.get_node(DEV_ADMIN_ID, task.id)).status == "todo"  # nothing was written
     created = await call(tools, "project.create", {"title": "Not yet"}, chat)
     assert created["staged"] is True

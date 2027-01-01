@@ -135,7 +135,7 @@ async def test_list_and_get_show_the_tree_with_refs(
     got = await tools.run_tool(planner(), "project.get", {"project_id": str(project.id)})
     assert got["output"]["project"]["id"] == str(project.id)
     node = got["output"]["nodes"][0]
-    assert node["number"] == "1" and node["ref"] == "Trial 1" and node["id"] == str(topic.id)
+    assert node["number"] == "1" and node["ref"] == "TRI 1" and node["id"] == str(topic.id)
 
 
 async def test_a_node_is_created_and_numbered_by_the_tool(
@@ -158,7 +158,7 @@ async def test_a_node_is_created_and_numbered_by_the_tool(
         },
     )
     assert child["output"]["number"] == "1.1"
-    assert child["output"]["ref"] == "Tools 1.1"
+    assert child["output"]["ref"] == "TOO 1.1"
 
 
 async def test_a_move_changes_the_parent_and_keeps_the_number(
@@ -256,7 +256,7 @@ async def test_a_request_needs_a_grant_and_says_so_when_missing(
     done = await tools.run_tool(planner(), "project.request.send", args)
     assert done["output"]["message"]["state"] == "sent"
     assert done["output"]["message"]["type"] == "project.request"
-    assert done["output"]["ref"] == "Tool requests 1"
+    assert done["output"]["ref"] == "TR 1"
 
 
 def test_the_request_tool_has_no_action_to_name() -> None:

@@ -476,6 +476,7 @@ export function ProjectPage({
                   <span className="project-name" title={projectName(p, t)}>
                     {projectName(p, t)}
                   </span>
+                  {p.identifier && <span className="project-muted small">{p.identifier}</span>}
                   {tooDeep && (
                     <span
                       className="project-too-deep"
@@ -664,6 +665,9 @@ export function ProjectPage({
             node={sideNode}
             nodes={nodes}
             akte={projectName(current!, t)}
+            trail={[projects?.find((x) => x.id === current!.parent_id), current!]
+              .filter((x) => x !== undefined)
+              .map((x) => projectName(x, t))}
             place={place}
             order={order}
             onBack={() => void leave(closeSide)}

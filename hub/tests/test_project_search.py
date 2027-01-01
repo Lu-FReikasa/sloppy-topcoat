@@ -474,7 +474,7 @@ async def test_the_reading_tools_answer_compactly(store: ProjectStore, tools: Pr
     assert "Web 2" in [n["ref"] for n in agenda["today"]["nodes"]]
     assert "Web 3" in [n["ref"] for n in agenda["upcoming"]["nodes"]]
     full = (await run(caller(), "project.node.get", {"node_id": str(t["css"].id)}))["output"]
-    assert full["node"]["ref"] == "Web 2" and full["node"]["labels"] == []
+    assert full["node"]["ref"] == "WEB 2" and full["node"]["labels"] == []
     assert "entries_under_it" not in full
     # a topic with no text of its own is not empty: what hangs under it is said first
     topic = await store.create_node(DEV_ADMIN_ID, web.id, kind="topic", title="Issues")

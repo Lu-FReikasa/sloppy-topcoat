@@ -203,7 +203,7 @@ def test_the_markdown_zip_has_a_file_per_node_and_a_timeline(client: TestClient)
         "nodes/3-budget-is-10-k.md",
     ]
     plan = zf.read("nodes/1.1-write-the-plan.md").decode()
-    assert "# Launch 1.1 Write the plan" in plan and "- [ ] outline" in plan
+    assert "# LAU 1.1 Write the plan" in plan and "- [ ] outline" in plan
     assert "**Labels:** plan" in plan and "related" in plan
     assert "Hash chain: intact" in zf.read("timeline.md").decode()
     assert "Created" in zf.read("timeline.md").decode()
