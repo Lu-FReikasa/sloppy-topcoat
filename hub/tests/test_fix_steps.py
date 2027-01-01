@@ -1210,6 +1210,14 @@ def test_a_step_that_replaces_an_existing_file_whole_takes_a_file_block() -> Non
     assert bad
 
 
+def test_a_step_is_given_the_lines_about_its_file_that_the_cut_left_out() -> None:
+    middle = "- hub/src/x.py:12 returns None\n- hub/src/xx.py:3 other\n"
+    question = "Task\n" + "a\n" * 4000 + middle + "b\n" * 4000
+    got = fs.cut_quotes(question, fs.task_text(question), "hub/src/x.py")
+    assert "x.py:12 returns None" in got and "xx.py" not in got
+    assert fs.cut_quotes("short x.py:1", "short x.py:1", "hub/src/x.py") == ""
+
+
 def test_a_whole_file_step_shows_the_file_form_only_and_takes_the_file_named_as_symbol() -> None:
     """Live 2026-12-31: offered both forms, the model sent the file as REPLACE SYMBOL <path>."""
     prompt = FIX_STEP["stack"][0]["prompt"]

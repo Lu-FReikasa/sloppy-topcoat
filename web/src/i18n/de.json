@@ -3714,7 +3714,8 @@
       "claims": "Regeln für die Behauptungen der Antwort",
       "second_reader": "Ein zweites Modell liest den Entwurf",
       "repeat_guard": "So oft derselbe Aufruf beendet den Lauf",
-      "stall_guard": "Runden ohne Neues, die den Lauf beenden"
+      "stall_guard": "Runden ohne Neues, die den Lauf beenden",
+      "context_chars": "Platz im Prompt in Zeichen, mindestens"
     },
     "status": {
       "running": "läuft",
