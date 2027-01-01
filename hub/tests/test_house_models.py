@@ -337,6 +337,7 @@ async def test_the_memorys_own_work_goes_to_the_main_nodes_before_the_workers(mo
 
     service = memory_mod.MemoryService(None, gateway, Settings(), None)  # type: ignore[arg-type]
     assert await service.routed_model("care") == "gemma-q4@node-nvidia"
+    assert await service._model(summary=True) == "qwen-4b@node-laptop"
     assert (
         await service.routed_model("chat") == "qwen-4b@node-laptop"
     )  # other work: as the chain says
