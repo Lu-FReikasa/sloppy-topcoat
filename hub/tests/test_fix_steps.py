@@ -320,7 +320,7 @@ async def test_a_run_of_issue_steps_becomes_one_draft(client: TestClient) -> Non
         await db.commit()
     await runs._store.set_run(USER, issue.id, status="in_progress", task_id=task_id, reason="x")
     text, problems = await runs._fix_in_steps(USER, task_id, plan(), "planner")
-    assert problems == [] and "**Schritte:**" in text and "wartet auf" in text
+    assert problems == [] and "**Schritte:**" in text and "in der Werkstatt getestet" in text
     assert [name for name, _ in runs.blocks.started] == ["fix_step"] * 3
     [fix] = await service.of_issue(USER, issue.id)
     assert (

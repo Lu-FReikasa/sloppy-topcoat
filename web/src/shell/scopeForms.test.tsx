@@ -161,7 +161,7 @@ const FORMS: [string, () => { ui: ReactElement; words: string; click: (r: Shadow
     return {
       ui: <IssuePanel api={api as unknown as ApiClient} task={task} isAdmin onChanged={noop} onError={noop} />,
       words: "no push, no merge",
-      click: (r) => fireEvent.click(button(r, "Test drafts automatically")),
+      click: (r) => fireEvent.click(button(r, "Also test older drafts")),
       call: api.allowSelfTests,
       with: ["t1"],
     };

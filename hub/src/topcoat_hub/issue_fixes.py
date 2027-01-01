@@ -1323,6 +1323,8 @@ class FixService:
         self.sleep: Any = asyncio.sleep  # replaceable in tests
         self._rebuilt = False  # Akten A8: stale passed fixes are made again once per process
         self._selftest_lock = asyncio.Lock()
+        # drafts written from now on are tested without a click (D160); what waited before keeps it
+        self._auto_since = datetime.now(UTC)
         self._requeueing = asyncio.Lock()
         self._suite = asyncio.Lock()  # one whole test suite at a time (see _apply)
         self._lending = asyncio.Lock()  # the browser copies the live code (see lent)
@@ -1373,8 +1375,9 @@ class FixService:
         task.add_done_callback(self._tasks.discard)
 
     async def self_test(self, *, retry_infra: bool = False) -> IssueFix | None:
-        """Apply the oldest waiting draft whose issue has an active scope (one at a time, like
-        the click). A draft that does not qualify keeps waiting for the person's click."""
+        """Apply the oldest waiting draft of a run that is new (D160) or whose issue has an
+        active scope (D144), one at a time like the click. A draft that does not qualify keeps
+        waiting for the person's click."""
         with work_repo.working_on(LIVE_REPO):  # also after a measuring case's fix ended
             return await self._self_test(retry_infra)
 
@@ -1426,9 +1429,9 @@ class FixService:
             fix_selftest.selftest_branch(issue.number),
             fix_selftest.ACTION,
         )
-        if mandate is None:
+        if mandate is None and fix.created_at < self._auto_since:
             return None
-        caller = Caller(fix.user_id, True, "gui")  # the person's click on the scope card
+        caller = Caller(fix.user_id, True, "gui")  # stands in for the click (D144, D160)
         # no workshop now (it cannot be woken): the draft waits, it did not fail
         try:
             node_id = await self._workshop(caller)
@@ -1444,12 +1447,13 @@ class FixService:
             return None
         if self._busy(LIVE_REPO):  # since the look at the start: waking the node takes minutes
             return None
-        await store.use_mandate(
-            fix.user_id,
-            mandate.id,
-            what=f"applied and tested a draft of issue {issue.number}",
-            payload={"fix": str(fix.id), "content_hash": fix.content_hash},
-        )
+        if mandate is not None:
+            await store.use_mandate(
+                fix.user_id,
+                mandate.id,
+                what=f"applied and tested a draft of issue {issue.number}",
+                payload={"fix": str(fix.id), "content_hash": fix.content_hash},
+            )
         try:
             return await self.apply(caller, fix.id, wait=False)
         except FixError as exc:
