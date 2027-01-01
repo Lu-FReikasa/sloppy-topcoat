@@ -230,3 +230,19 @@ def test_an_issue_for_another_akte_is_not_filed_in_the_issue_project() -> None:
         "Der Export ist leer. Leg ein Issue im Projekt an.",
     ):
         assert not pi.names_another_place(text, "Topcoat"), text
+
+
+def test_an_issue_from_the_chat_keeps_the_picture_of_the_message(client: TestClient) -> None:
+    from tests.test_chat import new_conv
+    from tests.test_chat_images import picture, send
+
+    store, _project_row = client.portal.call(lambda: _project(client))
+    conv = new_conv(client, application="chat")
+    _status, events = send(client, conv, "Problem: der Rauch steigt daneben", [picture()])[:2]
+    card = next(d for e, d in events if e == "report")["message"]["report"]["issue"]
+    task = client.portal.call(lambda: store.get_node(USER, uuid.UUID(card["task_id"])))
+    path = task.body.split("](", 1)[1].split(")", 1)[0]
+    assert path.startswith("/api/reports/images/") and pi.NO_IMAGE not in task.body
+    assert client.get(path, headers=AUTH).status_code == 200
+    done = next(d for e, d in events if e == "done")["message"]["content"]
+    assert "Bild hängt am Issue" in done or "image is attached" in done

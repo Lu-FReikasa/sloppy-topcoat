@@ -290,7 +290,8 @@ func healthCheck(o Options) capability.Capability {
 					if c.Health == "unhealthy" {
 						why = append(why, "unhealthy")
 					}
-					if c.RestartCount >= 3 && c.State == "running" {
+					// the count stays for ever: old restarts are no problem of the window
+					if c.RestartCount >= 3 && c.State == "running" && startedSince(c.StartedAt, since) {
 						why = append(why, fmt.Sprintf("restarted %d times", c.RestartCount))
 					}
 					if len(why) > 0 {
@@ -951,4 +952,11 @@ func pingHost(ctx context.Context, o Options, host string, problem, note func(st
 		problem(fmt.Sprintf("ping lost %d of %d packets", res.Sent-res.Received, res.Sent))
 	}
 	return row
+}
+
+// startedSince reports whether a container was last started at or after since; a start time that
+// cannot be read counts as recent, so that nothing is hidden by it.
+func startedSince(startedAt string, since time.Time) bool {
+	t, err := time.Parse(time.RFC3339Nano, startedAt)
+	return err != nil || !t.Before(since)
 }

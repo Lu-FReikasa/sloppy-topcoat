@@ -91,6 +91,13 @@ IMAGE_HEADERS = {
 _MARK = re.compile(r"⟦image:([0-9a-f]{32})⟧")
 
 
+def without_images(text: str) -> tuple[str, bool]:
+    """``text`` without what stands for an attached image (the mark, or the line a model that
+    cannot see reads), and whether there was any: for a place that keeps words only."""
+    out = _MARK.sub("", text.replace(HIDDEN_LINE, "").replace(EARLIER_LINE, ""))
+    return (out.strip(), True) if out != text else (text, False)
+
+
 class ImageError(Exception):
     def __init__(self, code: str, message: str) -> None:
         super().__init__(message)

@@ -343,7 +343,7 @@ def test_the_next_version_asked_for_in_a_chat(world: World, connect: Any) -> Non
 def test_the_answer_to_a_filed_issue_names_only_what_the_person_can_do(role: str) -> None:
     from topcoat_hub import project_issues as issues
 
-    task: Any = SimpleNamespace(number="2.1", title="Search")
+    task: Any = SimpleNamespace(number="2.1", title="Search", body="")
     for language, button in (("de", "Issue prüfen"), ("en", "Check issue")):
         text = issues.filed_answer(language, task, "Topcoat", [], role == "admin")
         assert (button in text) == (role == "admin")
