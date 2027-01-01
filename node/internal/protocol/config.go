@@ -184,6 +184,17 @@ func absolutePath(f string) bool {
 // desktopDenyRe is one program file name of tools.desktop_deny: no path, ends in .exe.
 var desktopDenyRe = regexp.MustCompile(`^(?i)[A-Za-z0-9 ._()+\-]{1,96}\.exe$`)
 
+// ValidScanRoot says whether r may be a tools.scan_roots entry: like a read root, but a whole
+// drive or the file system root is allowed, because only names and sizes are read there (D161).
+func ValidScanRoot(r string) error {
+	if r == "/" || len(r) == 3 && r[1] == ':' && (r[2] == '\\' || r[2] == '/') && isDriveLetter(r[0]) {
+		return nil
+	}
+	return ValidReadRoot(r)
+}
+
+func isDriveLetter(c byte) bool { return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' }
+
 // ValidReadRoot says whether r may be a tools.read_roots entry: an absolute path of either OS that
 // is not a filesystem root, not a UNC path and not a device path (\\?\, \\.\), without NUL or
 // ".." segments. The node checks it again, on the resolved path, at every call.
@@ -501,6 +512,9 @@ type ToolsConfig struct {
 	// person names them per node on the hub. Empty or missing releases none and the two
 	// capabilities are not offered. A root is never a filesystem root, a UNC or a device path.
 	ReadRoots []string `json:"read_roots,omitempty"`
+	// ScanRoots are the folders storage.scan reads names, sizes and times of, never content (D161).
+	// Unlike a read root one may be a whole drive. They release nothing to files.*.
+	ScanRoots []string `json:"scan_roots,omitempty"`
 	// TempReadRoots are the one-off folder releases of D137: a folder the person released by a click
 	// for one task, read-only, until it expires. The node keeps the expiry by its own clock (never
 	// later than MaxReleaseSeconds after it first saw the release), counts the caps itself and
@@ -743,7 +757,7 @@ func (t *ToolsConfig) Equal(o *ToolsConfig) bool {
 		!sameStrings(a.RestartContainers, b.RestartContainers) || !sameStrings(a.RestartUnits, b.RestartUnits) || a.ConnectorsFile != b.ConnectorsFile ||
 		a.SearxngURL != b.SearxngURL || a.WebFetch != b.WebFetch || !sameStrings(a.PrivateNames, b.PrivateNames) ||
 		!sameStrings(a.ComposeRoots, b.ComposeRoots) || !sameStrings(a.DocsRoots, b.DocsRoots) ||
-		!sameStrings(a.DocsExclude, b.DocsExclude) || !sameStrings(a.ReadRoots, b.ReadRoots) || !sameStrings(a.DNSNames, b.DNSNames) ||
+		!sameStrings(a.DocsExclude, b.DocsExclude) || !sameStrings(a.ReadRoots, b.ReadRoots) || !sameStrings(a.ScanRoots, b.ScanRoots) || !sameStrings(a.DNSNames, b.DNSNames) ||
 		!sameStrings(a.DesktopDeny, b.DesktopDeny) || !sameStrings(a.ReleaseDeny, b.ReleaseDeny) || !reflect.DeepEqual(a.MediaDatabases, b.MediaDatabases) || !reflect.DeepEqual(a.LogSources, b.LogSources) ||
 		!sameStrings(a.CertTargets, b.CertTargets) || !sameNetTargets(a.NetTargets, b.NetTargets) ||
 		!reflect.DeepEqual(a.Workshop, b.Workshop) || !reflect.DeepEqual(a.Voice, b.Voice) {
@@ -1199,6 +1213,14 @@ func (c *NodeConfig) Validate() error {
 		for _, r := range c.Tools.ReadRoots {
 			if err := ValidReadRoot(r); err != nil {
 				return fmt.Errorf("config: tools.read_roots: %w", err)
+			}
+		}
+		if len(c.Tools.ScanRoots) > 20 {
+			return fmt.Errorf("config: tools.scan_roots has at most 20 entries")
+		}
+		for _, r := range c.Tools.ScanRoots {
+			if err := ValidScanRoot(r); err != nil {
+				return fmt.Errorf("config: tools.scan_roots: %w", err)
 			}
 		}
 		for k, p := range c.Tools.MediaDatabases {

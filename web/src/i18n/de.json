@@ -1100,6 +1100,7 @@
     "grantsSave": "Speichern",
     "grantsSaved": "Gespeichert",
     "cap": {
+      "storage": {"scan": "Zeigt, was in gewählten Ordnern den Platz belegt: Namen und Größen, nur für dich."},
       "unraid": {
         "array": "Zustand des Unraid-Arrays: Paritätsprüfung oder Wiederaufbau mit Fortschritt, Mover und jede Platte mit Temperatur, Fehlern und Füllstand."
       },
@@ -5790,6 +5791,37 @@
     "suggestionCopy": "Vorgeschlagene Zeilen kopieren",
     "suggestionClose": "Vorschlag ausblenden",
     "placeMoved": "Die Stelle (vorher {{where}}) ist nicht mehr in der Datei: Sie hat sich seit dem Vorschlag geändert."
+  },
+  "storage": {
+    "tab": {
+      "files": "Dateien",
+      "usage": "Speicherplatz"
+    },
+    "choose": "Ordner zum Auswerten",
+    "readOnly": "nur Namen und Größen",
+    "noNodes": "Noch kein Rechner gekoppelt.",
+    "rootsIntro": "Die Ordner oder ganzen Laufwerke dieses Rechners, deren Namen und Größen du hier sehen willst. Dateiinhalte werden nicht gelesen, und der Assistent kann diese Ansicht nicht benutzen. Der Node liest mit seinem eigenen Dienstkonto: Was er nicht öffnen darf, wird gezählt, aber nicht gezeigt.",
+    "addLabel": "Ordner oder Laufwerk",
+    "add": "Hinzufügen",
+    "remove": "Entfernen",
+    "removeRoot": "{{path}} entfernen",
+    "problem": {
+      "empty": "Nenne einen Ordner oder ein Laufwerk.",
+      "notAbsolute": "Gib den vollen Pfad an, etwa D:\\ oder /srv/data.",
+      "unc": "Netzwerkpfade gehen hier nicht.",
+      "dots": "Der Pfad darf keine Teile . oder .. enthalten.",
+      "stream": "Nach dem Laufwerk darf kein Doppelpunkt mehr stehen.",
+      "tooLong": "Der Pfad ist zu lang."
+    },
+    "walking": "Zähle, bisher {{files}} Dateien …",
+    "stopWaiting": "Nicht weiter warten",
+    "up": "Hoch",
+    "files": "{{n}} Dateien",
+    "rescan": "Neu zählen",
+    "leftOut": "Hier nicht mitgezählt, bezogen auf das ganze gewählte Laufwerk oder den Ordner: {{unreadable}} Ordner, die der Node nicht öffnen darf, {{other}} andere Dateisysteme.",
+    "more": "{{n}} kleinere Einträge, zusammen {{size}}",
+    "largest": "Größte Dateien darunter",
+    "noLargest": "Keine Datei ab 10 MiB."
   },
   "openPlace": {
     "suggestion": "Die vorgeschlagene Änderung: Du machst sie selbst",

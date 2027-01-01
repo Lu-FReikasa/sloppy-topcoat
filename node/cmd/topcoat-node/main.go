@@ -826,7 +826,7 @@ func realCapabilities(logger *slog.Logger, dataDir string, gpus gpu.GPUProvider,
 		if c != nil {
 			host, o.ComposeRoots, connectorsFile = c.DockerHost, c.ComposeRoots, c.ConnectorsFile
 			o.DocsRoots, o.DocsExclude = c.DocsRoots, c.DocsExclude
-			o.ReadRoots = c.ReadRoots
+			o.ReadRoots, o.ScanRoots = c.ReadRoots, c.ScanRoots
 			// media.probe needs ffprobe (in the tools image) and /proc/self/fd (Linux)
 			if runtime.GOOS == "linux" && len(c.ReadRoots) > 0 {
 				if p, err := exec.LookPath("ffprobe"); err == nil {
