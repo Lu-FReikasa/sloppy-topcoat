@@ -1051,7 +1051,7 @@
   },
   "tools": {
     "heading": "Fähigkeiten",
-    "hint": "Nur lesend: Der Assistent und du könnt diesen Server ansehen (Container, Logs, Dienste, Platten), aber nichts verändern. Jeder Aufruf wird protokolliert.",
+    "hint": "Schalte ein, was dieser Node anbieten darf. Was etwas ändert, ist markiert. Jeder Aufruf wird protokolliert.",
     "daemonSocket": "Docker wird über {{host}} gelesen, den eigenen Socket des Docker-Dienstes: Wer ihn lesen kann, kann mit Docker alles tun. Starte den Lese-Proxy und setze docker_host auf seinen Socket (Anleitung zur Node-Installation, Abschnitt 4).",
     "noneOffered": "Dieser Node hat noch keine Fähigkeiten gemeldet. Sie kommen mit seinem Inventar, sobald er verbunden ist.",
     "colName": "Fähigkeit",
@@ -1274,7 +1274,12 @@
       "github": {
         "read": "GitHub: Pull Requests, Issues, Dateien, Commits und Branches eines eingerichteten Repositorys, nur lesend (das GitHub-Plug-in)."
       }
-    }
+    },
+    "colOn": "An",
+    "allOf": "Alle Fähigkeiten von {{group}}",
+    "switch": "{{capability}} schalten",
+    "saveSwitches": "Fähigkeiten speichern",
+    "changes": "ändert etwas"
   },
   "params": {
     "title": "Einzelne Werte",
@@ -5874,5 +5879,44 @@
     "single": "Einzeln",
     "hint": "Gilt für dieses Gerät, mit jedem Theme. Jede Anordnung merkt sich die Plätze ihrer Fenster.",
     "navHint": "Gilt für den Fenster-Desktop. Dieser Browser zeigt die klassische Navigation."
+  },
+  "machineSwitch": {
+    "label": "Nodes auf {{machine}}"
+  },
+  "workshopConfig": {
+    "copies": "Kopien der Repositories",
+    "dir": "Ordner",
+    "dirInfo": "Absoluter Pfad des Ordners für die Kopien. Leer: im Datenordner des Nodes. Jeder Dev-Node braucht einen eigenen.",
+    "hosts": "Erlaubte Hosts",
+    "hostsInfo": "Einer pro Zeile; nur von diesen darf geklont werden. Leer: github.com.",
+    "maxRepo": "Größtes Repository (MB)",
+    "maxRepoInfo": "Obergrenze einer Kopie. Leer: 500 MB.",
+    "tests": "Tests und Builds",
+    "runner": "Tests ausführen",
+    "runnerInfo": "Jeder Lauf passiert in einem frischen Container, der danach verworfen wird.",
+    "runnerNone": "Nein",
+    "runnerDocker": "In einem Docker- oder Podman-Container",
+    "dockerHost": "Docker-Socket",
+    "dockerHostInfo": "Ein eigener Daemon, nicht der, auf dem deine Dienste laufen.",
+    "hostDir": "Ordner aus Sicht von Docker",
+    "hostDirInfo": "Nur wenn der Node selbst in einem Container läuft. Leer: derselbe Pfad.",
+    "images": "Images",
+    "imagesInfo": "Das Image je Art von Lauf. Ohne Image wird die Art abgelehnt.",
+    "network": "Docker-Netz",
+    "networkInfo": "Für Läufe, die Pakete laden müssen. Leer: kein Netz.",
+    "networkTemplates": "Läufe mit Netz",
+    "networkTemplatesInfo": "Diese führen vom Modell geschriebenen Code mit Netz aus: Daten können dein Netz verlassen.",
+    "limit": {
+      "memory_mb": "Speicher je Lauf (MB)",
+      "memory_mb_info": "Leer: Vorgabe des Nodes.",
+      "cpu_milli": "CPU je Lauf (1000 = ein Kern)",
+      "cpu_milli_info": "Leer: Vorgabe des Nodes.",
+      "tmp_mb": "Größe von /tmp (MB)",
+      "tmp_mb_info": "Liegt im RAM und zählt zum Speicher oben. Leer: 1024.",
+      "timeout_seconds": "Längster Lauf (Sekunden)",
+      "timeout_seconds_info": "Leer: 600, im Hintergrund 1800.",
+      "idle_seconds": "Abbruch bei Stille (Sekunden)",
+      "idle_seconds_info": "Beendet einen Hintergrundlauf, der so lange nichts ausgibt. Leer: 180."
+    }
   }
 }

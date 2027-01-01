@@ -28,6 +28,7 @@ import type {
 } from "../types";
 import { InventoryPage } from "../inventory/InventoryPage";
 import { BenchmarkSection } from "./BenchmarkSection";
+import { MachineSwitch } from "./MachineSwitch";
 import { NodeConfigForm } from "./NodeConfigForm";
 import { DownloadDialog, DownloadList } from "./Downloads";
 import { diskLow, useDiskText } from "./NodeFacts";
@@ -147,6 +148,7 @@ function DetailBody({
   // switch, and the sections load as they did before
   return (
     <>
+      <MachineSwitch api={api} nodeId={node.id} />
       <NodeHeader node={node} actions={actions} isTools={isTools} />
       <GpuProblemLine problem={node.gpu_problem} />
       <PartsSection parts={node.parts} />
@@ -192,13 +194,8 @@ function DetailBody({
       </TabPanel>
       <TabPanel name="rights" current={tab}>
         <NodeKindSwitch node={node} compute={actions.compute} />
-        {/* a compute node that has capabilities switched on (the Windows checks, file reading)
-            shows them like a tool node does; without any, the tab holds the rest */}
-        {(isTools ||
-          (Array.isArray(node.config?.capabilities) &&
-            node.config.capabilities.length > 0)) && (
-          <ToolsSection api={api} node={node} />
-        )}
+        {/* also on a compute node with nothing switched on: the switches live here */}
+        <ToolsSection api={api} node={node} onSaved={reload} />
         {isTools && <VoiceSection voice={node.voice} />}
         <HostReadSection api={api} node={node} onSaved={reload} />
         <FolderReleasesSection api={api} node={node} />

@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { ActivityPanel, useActivity } from "./ActivityPanel";
 import { AddNodeDialog } from "./AddNodeDialog";
-import { MachineTable, WaitingWork, rowsOf } from "./MachineTable";
+import { MachineTable, WaitingWork, groupRows } from "./MachineTable";
 import { MachinesEditor } from "./MachinesEditor";
 import { isComputeNode } from "./ModelCatalogue";
 import type { MachinesView, NodeMetricPoint, NodeSummary } from "../types";
@@ -61,12 +61,10 @@ export function Overview({ nodes, loaded, error, api, canAdd = false }: Props) {
   }, [pull]);
   usePoll(pull, METRICS_POLL_MS, !!api);
 
-  // #831: compute nodes (they serve models) first, the tools and monitoring nodes apart and compact;
-  // a host row stays in the tools table only for the tools nodes on it, its VMs name their host
-  const compute = nodes.filter(isComputeNode);
-  const tools = nodes.filter((n) => !isComputeNode(n));
-  const computeRows = rowsOf(machines, compute, "compute");
-  const toolsRows = rowsOf(machines, tools, "tools").filter((r) => r.nodes.length > 0);
+  // #831: machines that compute first, machines with only tools and monitoring nodes apart and
+  // compact. A machine is listed once, with every node on it.
+  const { compute: computeRows, tools: toolsRows } = groupRows(machines, nodes);
+  const computeCount = nodes.filter(isComputeNode).length;
 
   return (
     <section>
@@ -126,7 +124,7 @@ export function Overview({ nodes, loaded, error, api, canAdd = false }: Props) {
           {computeRows.length > 0 && (
             <section className="node-group" aria-labelledby="node-group-compute">
               <h2 id="node-group-compute">
-                {t("overview.groupCompute")} <span className="muted">({compute.length})</span>
+                {t("overview.groupCompute")} <span className="muted">({computeCount})</span>
               </h2>
               <MachineTable
                 rows={computeRows}
@@ -141,7 +139,7 @@ export function Overview({ nodes, loaded, error, api, canAdd = false }: Props) {
           {toolsRows.length > 0 && (
             <section className="node-group node-group-tools" aria-labelledby="node-group-tools">
               <h2 id="node-group-tools">
-                {t("overview.groupTools")} <span className="muted">({tools.length})</span>
+                {t("overview.groupTools")} <span className="muted">({toolsRows.reduce((sum, r) => sum + r.nodes.length, 0)})</span>
               </h2>
               <MachineTable
                 kind="tools"

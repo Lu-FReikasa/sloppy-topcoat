@@ -15,6 +15,8 @@ import {
   type MemoryMode,
   type NodeForm,
 } from "./nodeConfigModel";
+import { WorkshopFields } from "./WorkshopFields";
+import { applyWorkshop, workshopFromConfig, type WorkshopForm } from "./workshopConfigModel";
 
 interface Props {
   api: ApiClient;
@@ -30,6 +32,10 @@ interface Props {
 export function NodeConfigForm({ api, nodeId, config, onSaved }: Props) {
   const { t, i18n } = useTranslation();
   const [form, setForm] = useState<NodeForm | null>(null);
+  // a dev node holds no models: its form is about the workshop, not about GPUs (D52)
+  const roles = Array.isArray(config?.roles) ? config.roles : [];
+  const isDev = roles.includes("dev") && !roles.includes("gpu");
+  const [workshop, setWorkshop] = useState<WorkshopForm>(() => workshopFromConfig(config));
   const [expert, setExpert] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -37,6 +43,7 @@ export function NodeConfigForm({ api, nodeId, config, onSaved }: Props) {
 
   function open() {
     setForm(formFromConfig(config));
+    setWorkshop(workshopFromConfig(config));
     setError(null);
     setSaved(null);
     setExpert(false);
@@ -55,12 +62,12 @@ export function NodeConfigForm({ api, nodeId, config, onSaved }: Props) {
 
   async function save() {
     if (!form) return;
-    const problems = formProblems(form);
+    const problems = isDev ? [] : formProblems(form);
     if (problems.length > 0) {
       setError(problems.map((p) => problemText(p)).join(" "));
       return;
     }
-    const next = applyForm(config ?? {}, form);
+    const next = edited(form, workshop);
     setBusy(true);
     setError(null);
     try {
@@ -76,6 +83,10 @@ export function NodeConfigForm({ api, nodeId, config, onSaved }: Props) {
     } finally {
       setBusy(false);
     }
+  }
+
+  function edited(node: NodeForm, dev: WorkshopForm): Record<string, unknown> {
+    return isDev ? applyWorkshop(config ?? {}, dev) : applyForm(config ?? {}, node);
   }
 
   function problemText(problem: string): string {
@@ -100,8 +111,8 @@ export function NodeConfigForm({ api, nodeId, config, onSaved }: Props) {
     );
   }
 
-  const stored = applyForm(config ?? {}, formFromConfig(config));
-  const unsaved = JSON.stringify(applyForm(config ?? {}, form)) !== JSON.stringify(stored);
+  const stored = edited(formFromConfig(config), workshopFromConfig(config));
+  const unsaved = JSON.stringify(edited(form, workshop)) !== JSON.stringify(stored);
 
   return (
     <div className="node-config-form">
@@ -117,8 +128,20 @@ export function NodeConfigForm({ api, nodeId, config, onSaved }: Props) {
       {expert ? (
         <>
           {unsaved && <p className="muted small">{t("nodeConfig.expertDrops")}</p>}
-          <ConfigEditor api={api} nodeId={nodeId} config={config} onSaved={close} />
+          <ConfigEditor
+            api={api}
+            nodeId={nodeId}
+            config={config}
+            onSaved={close}
+            startOpen
+            onCancel={() => setExpert(false)}
+          />
         </>
+      ) : isDev ? (
+        <WorkshopFields
+          form={workshop}
+          update={(patch) => setWorkshop((current) => ({ ...current, ...patch }))}
+        />
       ) : (
         <>
           <Section title={t("nodeConfig.section.runtime")}>
