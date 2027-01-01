@@ -18,6 +18,7 @@ mod guide_win;
 #[cfg(any(windows, test))]
 mod private_walk;
 mod protocol;
+mod reaper;
 mod registry;
 mod rules;
 #[cfg(any(windows, test))]

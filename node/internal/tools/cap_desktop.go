@@ -172,6 +172,7 @@ func desktopCaps(o Options) []capability.Capability {
 		desktopBrowserTabs(o, rules, extra),
 		desktopBrowserPage(o, rules, extra),
 		desktopCapture(o, rules, extra),
+		desktopReaper(o),
 	}
 }
 

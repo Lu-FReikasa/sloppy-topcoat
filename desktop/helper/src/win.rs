@@ -900,6 +900,12 @@ impl Desktop for Uia {
         unsafe { read_hkcu(path) }
     }
 
+    fn reaper(&self) -> Result<Option<crate::reaper::ReaperFiles>, String> {
+        // this helper runs as the person, so APPDATA is their own roaming folder
+        let appdata = std::env::var_os("APPDATA").ok_or("APPDATA is not set")?;
+        crate::reaper::read(&std::path::Path::new(&appdata).join("REAPER"))
+    }
+
     fn capture(&self, handle: &str, max_side: u32) -> Result<crate::capture::Image, String> {
         let hwnd = parse_handle(handle).ok_or("not a window handle")?;
         crate::capture_win::capture(hwnd, max_side)
