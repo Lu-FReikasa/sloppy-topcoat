@@ -1268,6 +1268,9 @@ FIX_STEP: dict[str, Any] = {
 # the steps (fix_steps.py) without planning again.
 MAX_PROBES = 3  # questions of one round
 PROBE_CALLS = 10
+# a probe's room for what it reads (live 2026-12-31: at the 20000 of every agent the probes read
+# half their lines twice, 4.5 times the tokens of the lead); a 32k slot holds about this much
+PROBE_ROOM = 60_000
 
 ISSUE_INVESTIGATE: dict[str, Any] = {
     "name": "issue_investigate",
@@ -1458,7 +1461,12 @@ def _probe(name: str, app: str, who: str) -> dict[str, Any]:
                 "app": app,
                 "role": "reader",
                 "on_fail": "empty",
-                "hooks": {"repeat_guard": 2, "stall_guard": 4, "max_calls": PROBE_CALLS},
+                "hooks": {
+                    "repeat_guard": 2,
+                    "stall_guard": 4,
+                    "max_calls": PROBE_CALLS,
+                    "context_chars": PROBE_ROOM,
+                },
                 "prompt": (
                     "You answer ONE question of an investigation of a problem in Topcoat."
                     + (

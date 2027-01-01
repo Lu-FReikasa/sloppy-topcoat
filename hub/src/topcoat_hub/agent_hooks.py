@@ -12,6 +12,9 @@ The agent loop has fixed places where checks run. A block program switches them 
 ``stall_guard``    this many model turns without new evidence end the run (0 = off, to 50)
 ``max_calls``      at most this many tool calls (1 to 60), then the run writes what it has: a run
                    of one small question ends by itself instead of at the time limit
+``context_chars``  the prompt may be at least this long (4000 to 200000): a run that reads code
+                   folds what it read away and reads it again when its room is small. What the
+                   loaded model can hold still caps it
 
 The tool ceiling, the rights of the person and the node whitelist are not hooks and cannot be
 changed here."""
@@ -20,7 +23,12 @@ from dataclasses import replace
 from typing import Any
 
 BOOLEANS = ("step_check", "claims", "second_reader")
-NUMBERS = {"repeat_guard": (1, 20), "stall_guard": (0, 50), "max_calls": (1, 60)}
+NUMBERS = {
+    "repeat_guard": (1, 20),
+    "stall_guard": (0, 50),
+    "max_calls": (1, 60),
+    "context_chars": (4000, 200_000),
+}
 HOOK_KEYS = frozenset({*BOOLEANS, *NUMBERS})
 
 
@@ -63,4 +71,6 @@ def apply(limits: Any, hooks: dict[str, Any] | None, step_check_model: str = "")
         changes["max_stalled_turns"] = hooks["stall_guard"]
     if "max_calls" in hooks:  # never more than the application's own frame allows
         changes["max_tool_calls"] = min(hooks["max_calls"], limits.max_tool_calls)
+    if "context_chars" in hooks:  # more room only; the model's slot caps it during the run
+        changes["context_chars"] = max(limits.context_chars, hooks["context_chars"])
     return replace(limits, **changes)

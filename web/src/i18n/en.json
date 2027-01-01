@@ -3723,7 +3723,8 @@
       "claims": "Rules on the answer's claims",
       "second_reader": "A second model reads the draft",
       "repeat_guard": "Same call this many times ends the run",
-      "stall_guard": "Turns without news that end the run"
+      "stall_guard": "Turns without news that end the run",
+      "context_chars": "Prompt room in characters, at least"
     },
     "status": {
       "running": "running",

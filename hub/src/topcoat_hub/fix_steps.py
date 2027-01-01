@@ -33,6 +33,7 @@ from topcoat_hub import (
     draft_lint,
     fix_examples,
     interfaces,
+    kept_comments,
     module_cards,
 )
 from topcoat_hub.blocks import prompt_budget
@@ -89,6 +90,7 @@ SYMBOL_SHOWN = 160  # a longer symbol is shown around its head only
 # a step that added a function saw only the file's end, never the helpers and the sibling it was to
 # copy, and invented a type for them.
 WHOLE_FILE_CHARS = 14_000
+QUOTE_CHARS = 1500  # of the lines about a step's file that the task's cut left out
 PLACE_HEADING = "## Your place in it"
 MAX_SYMBOL_LINES = 80  # a symbol written anew whole (REPLACE SYMBOL) is at most this long
 
@@ -1362,6 +1364,7 @@ def check_step_answer(
     edits, bad = symbol_edits(edits, now.get(path) or "", path)
     if bad:
         return None, bad
+    edits = [{**e, "new": kept_comments.kept(e["old"], e["new"])} for e in edits]
     fitted, misfit, after = check_edits(edits, now, first=first)
     was = now.get(path)
     if (
@@ -1781,6 +1784,17 @@ def task_text(question: str, limit: int = TASK_CHARS) -> str:
     return text[:head] + TASK_CUT + text[len(text) - (limit - head - len(TASK_CUT)) :]
 
 
+def cut_quotes(question: str, task: str, path: str) -> str:
+    """The lines of ``question`` about ``path`` that the cut to ``task`` left out, as a section
+    for the step at that file: what was found in it reaches the step that changes it."""
+    name = path.rsplit("/", 1)[-1]
+    text = _PLACES.sub("", _WIKI.sub("", question or ""))
+    at = re.compile(rf"(?<![\w.-]){re.escape(name)}(?![\w-])")
+    lines = [ln.strip() for ln in text.splitlines() if at.search(ln) and ln.strip() not in task]
+    found = "\n".join(dict.fromkeys(lines))[:QUOTE_CHARS]
+    return f"### What the task says about {name} (left out above)\n{found}" if found else ""
+
+
 def before_task(plan: Plan, test: str = "") -> str:
     """The head of the steps' task: the examples of a plan and the ``test`` file that covers it,
     or "". A prompt that does not fit the model gives these sections up before the step's order
@@ -1950,7 +1964,11 @@ async def run_steps(
             "step": f"Step {step.n} of {total}: {step.path}, {where_text(step)}\n{step.do}"
             + _stack_note(step.path),
             "code": f"{whole}### {step.path} {code}"
-            + "".join(f"\n\n{part}" for part in (sheet, rules) if part),
+            + "".join(
+                f"\n\n{part}"
+                for part in (cut_quotes(question, task, step.path), sheet, rules)
+                if part
+            ),
             "done": done_text(),
             "hint": "",
         }
