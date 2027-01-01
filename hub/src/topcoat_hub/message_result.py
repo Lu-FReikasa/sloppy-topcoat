@@ -50,10 +50,16 @@ def _without_consent(claim: str, excerpt: str) -> str:
     return "\n".join(p.strip() for p in pieces if p.strip())
 
 
+# a page's navigation is no evidence either: one word, or two before a colon ("DirektZu:")
+_LABEL = re.compile(r"\s*(?:\S+|\S+\s+\S+:)\s*")
+
+
 def _literal(claim: str, excerpt: str) -> str:
     """A passage of the excerpt for the claim, never shortened with an ellipsis (a quote that is
     cut stays a literal start of the line, so the check can find it again)."""
-    found = best_quote(claim, _without_consent(claim, excerpt), QUOTE_CHARS + 1)
+    lines = _without_consent(claim, excerpt).split("\n")
+    said = "\n".join(x for x in lines if not _LABEL.fullmatch(x))
+    found = best_quote(claim, said, QUOTE_CHARS + 1)
     return found.removesuffix("…").strip()[:QUOTE_CHARS]
 
 
@@ -71,7 +77,7 @@ def _source(row: Any) -> dict[str, Any]:
     return out
 
 
-def _squash(text: str) -> str:
+def squash(text: str) -> str:
     """For comparing a quote with a stored excerpt, which may be a tool's JSON."""
     return " ".join(text.replace("\\n", " ").replace('\\"', '"').split()).lower()
 
@@ -82,7 +88,7 @@ def _quoted(claim: str, own: str, backing: Sequence[Any]) -> tuple[str, Any]:
     own = " ".join(own.split())[:QUOTE_CHARS]
     if own and (_CONSENT.search(claim) or not _CONSENT.search(own)):
         for row in backing:
-            if _squash(own) in _squash(row.excerpt):
+            if squash(own) in squash(row.excerpt):
                 return own, row
     words = set(re.findall(r"\w{4,}", claim.lower()))
     found = [(_literal(claim, row.excerpt), row) for row in backing]
@@ -90,7 +96,8 @@ def _quoted(claim: str, own: str, backing: Sequence[Any]) -> tuple[str, Any]:
     if not held:
         return "", None
     # the first of the best: a tie stays with the source the claim names first
-    return max(held, key=lambda f: len(words & set(re.findall(r"\w{4,}", f[0].lower()))))
+    quote, row = max(held, key=lambda f: len(words & set(re.findall(r"\w{4,}", f[0].lower()))))
+    return quote, row
 
 
 def findings_of(

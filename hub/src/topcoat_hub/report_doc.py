@@ -20,7 +20,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from topcoat_hub import citation_check, stop_reasons
-from topcoat_hub.message_result import findings_of
+from topcoat_hub.message_result import findings_of, squash
 
 LABELS: dict[str, dict[str, str]] = {
     "de": {
@@ -381,6 +381,14 @@ def _for_reader(summary: str) -> str:
     return "\n".join(lines).strip()
 
 
+def _holder(quote: str, cited: Sequence[str], rows: Mapping[str, Any]) -> str | None:
+    """The cited source the quote stands in: its number goes next to it (live 2027-01-01: a
+    ministry's words carried the number of another page)."""
+    known = [ref for ref in cited if ref in rows]
+    held = (r for r in known if squash(quote) in squash(rows[r].excerpt or ""))
+    return next(held, known[0] if known else None)
+
+
 def _checked(
     text: str, excerpts: Mapping[str, str], removed: list[str], t: Mapping[str, str]
 ) -> str:
@@ -534,8 +542,8 @@ def build_document(data: ReportInput) -> tuple[str, dict[str, Any]]:
     unbacked: list[str] = []
     for item in data.claims:
         found, missing = findings_of([item], evidence)
-        ref = next((r for r in item.get("evidence") or [] if r in rows), None)
         if found:
+            ref = _holder(found[0]["quote"], item.get("evidence") or [], rows)
             number = cites.number(ref) if ref else None
             table.append((found[0]["claim"], _plain(found[0]["quote"]), number))
         else:

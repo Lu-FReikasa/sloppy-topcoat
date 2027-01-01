@@ -3,7 +3,7 @@
 from types import SimpleNamespace
 
 from topcoat_hub.message_result import findings_of
-from topcoat_hub.report_doc import _for_reader
+from topcoat_hub.report_doc import _for_reader, _holder
 from topcoat_hub.report_service import question_of
 
 BANNER = "Wir verwenden Cookies, um den Führerschein-Antrag und diese Webseite zu verbessern."
@@ -65,3 +65,21 @@ def test_the_question_of_a_report_holds_no_words_of_the_hub() -> None:
     )
     assert question_of(prompt) == "Recherche zum Umtausch."
     assert _for_reader("Es gilt 2033. Zugestellt per research.message.send.") == "Es gilt 2033."
+
+
+def test_a_navigation_line_is_no_quote() -> None:
+    claim = "Der Umtausch in Deutschland kostet Geld."
+    assert _findings(claim, "DirektZu:\nZum Inhalt:")[0] == []
+
+
+def test_the_number_next_to_a_quote_is_the_source_that_holds_it() -> None:
+    rows = {
+        "E1": SimpleNamespace(excerpt="Bussgeldkatalog nennt den Januar als Frist."),
+        "E2": SimpleNamespace(excerpt="Das Ministerium nennt den Juli als Frist."),
+    }
+    assert _holder("Ministerium nennt den Juli", ["E1", "E2"], rows) == "E2"
+
+
+def test_the_brief_of_a_handed_on_order_is_not_the_question() -> None:
+    prompt = "[request from assistant]\nreply_to: 1\n\nUmtausch klären.\n**Goal**\n- Frist"
+    assert question_of(prompt) == "Umtausch klären."

@@ -187,6 +187,13 @@ async def note_about(ask: Ask, model: str, answer: str, sources: Sources, langua
         log.info("research answer not checked against its sources: %s", exc)
         return ""
     found = parse(content, answer, sources)
+    named = (parse_json_object(content) or {}).get("conflicts")
+    log.info(
+        "research answer checked against %s sources: %s named, %s held up",
+        len(sources),
+        len(named) if isinstance(named, list) else "no readable answer,",
+        len(found),
+    )
     if not found:
         return ""
     log.warning("research answer: %s statements a source contradicts", len(found))

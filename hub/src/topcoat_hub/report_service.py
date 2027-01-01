@@ -102,6 +102,10 @@ def _claim(finding: Mapping[str, Any]) -> dict[str, Any]:
     return claim | {k: finding[k] for k in ("quote", "tag") if finding.get(k)}
 
 
+# the headings of an order's brief (messages.body_of)
+_BRIEF = re.compile(r"\n\*\*(?:Goal|Scope|Instructions|Keep as it is|Examples|Acceptance)\*\*\n")
+
+
 def question_of(prompt: str) -> str:
     """The question as the person asked it, out of the prompt of a task: without the header of a
     request (its ids), the line of the frame, and the notes the hub appended."""
@@ -110,6 +114,8 @@ def question_of(prompt: str) -> str:
         while lines and lines[0].strip():
             lines.pop(0)
     text = "\n".join(line for line in lines if not line.startswith("depth: ")).strip()
+    if prompt.startswith("["):  # what the chat wrote for its employee is no part of the question
+        text = _BRIEF.split(text, maxsplit=1)[0]
     # the notes the hub appended, and the part of a request that only names its frame
     for cut in (
         "\n\n(",
