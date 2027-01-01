@@ -232,3 +232,11 @@ def test_the_search_terms_and_the_places_are_held_to_their_lists() -> None:
     assert not places.is_valid([{"path": "x.py", "lines": "0-80"}])
     assert not places.is_valid([{"path": "x.py"}])
     assert output_schemas.response_format("places") is not None
+
+
+def test_a_round_may_search_after_it_asked() -> None:
+    """The grammar writes an object's properties in the schema's order, and the prompt shows
+    "questions" first: with "find" before it, a search planned after the questions could not be
+    written (live 2027-01-01, issue 2.88: nine rounds held an empty "solved" instead)."""
+    order = list(output_schemas.get("investigate")["properties"])
+    assert order.index("questions") < order.index("find") < order.index("report")

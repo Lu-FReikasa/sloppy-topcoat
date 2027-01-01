@@ -62,6 +62,13 @@ FORCE_HINT = (
     'component; new code with "where": "new" and "near": an existing symbol). If an earlier '
     "plan is in the findings, correct it instead of starting over."
 )
+# From this round on the lead is told to report when it can: live 2027-01-01 (issue 2.88) it wrote
+# "cause is clear" in round 5, asked on, and reported only when told it was the last round.
+REPORT_FROM = 3
+REPORT_HINT = (
+    "\nIF YOU KNOW THE CAUSE AND THE PLACES, WRITE THE REPORT NOW. A question only reads: it "
+    'cannot calculate or decide for you; what a step has to work out, say in its "do".'
+)
 WIKI_CHARS = 6000  # of the wiki paragraphs that name what the issue names, at the start
 MAX_REVIEWS = 2  # second looks at a plan; after that a plan that fits the code is taken
 # An objection of the second look the hub cannot confirm in the code (live 2026-12-17, issue 2.64:
@@ -936,6 +943,8 @@ async def investigate(
             hint += FORCE_HINT
         elif rnd == MAX_ROUNDS:
             hint += "\nTHIS IS THE LAST ROUND: write the report now, with what is known."
+        elif rnd >= REPORT_FROM:
+            hint += REPORT_HINT
         answer, model = await ask(
             "investigate_round",
             {"question": question, "findings": _findings_text(findings), "hint": hint},

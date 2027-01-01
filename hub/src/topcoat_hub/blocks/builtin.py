@@ -1352,7 +1352,8 @@ INVESTIGATE_ROUND: dict[str, Any] = {
                 f"\n(1 to {MAX_PROBES}; ask only what the findings do not answer yet). "
                 "For where a name stands (every caller, every use, where it is defined) do not "
                 'ask dev: add "find": [{"pattern": "<extended regular expression>", "path": '
-                '"<optional folder or file>"}] (up to 5, alone or beside questions); the hub '
+                '"<optional folder or file>"}] (up to 5, alone or in the same object after '
+                '"questions"); the hub '
                 "searches the live code and gives you every hit. Follow the "
                 "value or the call through the code from where it enters (the request, the "
                 "parsing of the input) to where it is used; when an answer does not explain the "
@@ -1395,9 +1396,10 @@ INVESTIGATE_ROUND: dict[str, Any] = {
                 "Paths lie under hub/, proto/, docs/, web/src/ (the "
                 "GUI; then the test is web/src/<dir>/<name>.test.tsx) or node/ (the Go agent; "
                 "then the test is node/<dir>/<name>_test.go, and a change of node/ only is "
-                "never tested by a Python test); the test file is new, unless an existing test "
-                'already checks the change: then name it, add "covered": true and write no new one '
-                "(never for new behaviour)."
+                "never tested by a Python test); the test file is new, or an existing one the "
+                "new test is added to (name it, the hub extends it). Only when an existing test "
+                'already checks the change, add "covered": true, and no test is written (never '
+                "for new behaviour)."
             ),
             "out": "draft",
         },
