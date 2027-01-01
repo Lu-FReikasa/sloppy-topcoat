@@ -484,7 +484,7 @@ async def test_the_reading_tools_answer_compactly(store: ProjectStore, tools: Pr
     assert next(iter(got)) == "entries_under_it" and got["node"]["body"] in ("", None)
     assert got["entries_under_it"]["total"] == 2
     assert [e["title"] for e in got["entries_under_it"]["entries"]] == ["Button dead", "List jumps"]
-    assert [(r["kind"], r["other"]["ref"]) for r in full["relations"]] == [("blocked_by", "Ops 1")]
+    assert [(r["kind"], r["other"]["ref"]) for r in full["relations"]] == [("blocked_by", "OPS 1")]
     summary = (await run(caller(), "project.summary", {"project_id": str(web.id)}))["output"]
     assert summary["summary"].startswith("# Web")
     tl = (
