@@ -74,6 +74,12 @@ var valueRules = []struct {
 	// … and --password=… on command lines
 	{"password", passwordPair, 1},
 	{"password", regexp.MustCompile(`(?i)--(?:password|passwd|token|secret|api-key|apikey)(?:=|\s+)([^\s'"]+)`), 1},
+	// a one-time code in a URL, a password given to a database client or to curl, and a value
+	// named in a sentence (it holds a digit, unlike "the token is invalid")
+	{"url_code", regexp.MustCompile(`(?i)[?&]code=([A-Za-z0-9._~%+/\-]{8,})`), 1},
+	{"password", regexp.MustCompile(`\b(?:mysql|mysqldump|mysqladmin|mariadb)\b[^\n;|&]*?\s-p([^\s'"\-][^\s'"]{3,})`), 1},
+	{"password", regexp.MustCompile(`\bcurl\b[^\n;|]*?\s(?:-u|--user)[\s=]*[^\s:'"]+:([^\s'"]+)`), 1},
+	{"token", regexp.MustCompile(`(?i)\b(?:token|secret|api key) is ([A-Za-z_\-+/=]{0,40}[0-9][A-Za-z0-9_\-+/=]{11,})`), 1},
 }
 
 // assign is what stands between a name and its value: an assignment, a comparison, a colon, also with

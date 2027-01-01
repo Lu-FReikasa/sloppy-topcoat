@@ -434,6 +434,13 @@ def _without_spans(
 _TEXT_ENDS = re.compile(r"(?<![\\\"])(?:\\{0,16}\")+(?=[,}\]:]|$)")
 
 
+# a one-time code in a URL, and a token named in a sentence (it holds a digit)
+_URL_CODE = re.compile(r"(?i)([?&]code=)(?!\[REDACTED|«masked:)[A-Za-z0-9._~%+/-]{8,}")
+_SAID_TOKEN = re.compile(
+    r"(?i)(\b(?:token|secret|api key) is )[A-Za-z_+/=-]{0,40}[0-9][A-Za-z0-9_+/=-]{11,}"
+)
+
+
 def _by_shape(text: str) -> str:
     apart, pairs = memory_filter._apart(text), memory_filter._pairs(text)
     layouts = secret_layouts.values(text, _in_layout)
@@ -474,6 +481,8 @@ def _by_shape(text: str) -> str:
         return m.group()[:at] + REDACTED + m.group()[at + len(value) :]
 
     text = memory_filter._PASSWORD_VALUE.sub(said, text)
+    for pattern in (_URL_CODE, _SAID_TOKEN):
+        text = pattern.sub(lambda m: m.group(1) + REDACTED, text)
     text, _ = memory_filter._without_apart(text, apart)
     text, _ = memory_filter._without_pairs(text, pairs)
     return secret_layouts.without(text, layouts, REDACTED)
