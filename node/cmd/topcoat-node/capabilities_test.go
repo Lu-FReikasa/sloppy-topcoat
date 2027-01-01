@@ -51,6 +51,7 @@ func everyCapability(t *testing.T) []string {
 		Docker:  anyDocker{}, DockerWrite: anyDockerW{}, RestartContainers: []string{"x"}, RestartUnits: []string{"x"},
 		DocsRoots: []string{t.TempDir()}, ReadRoots: []string{t.TempDir()}, ComposeRoots: []string{t.TempDir()},
 		Shell: anyShell{}, Windows: anyPowerShell{}, Desktop: anyDesktop{}, Registry: anyRegistry{}, Media: tools.FFprobe{Path: "ffprobe"},
+		SortAreas: []tools.SortArea{{Name: "films", Path: "/srv/films"}}, Mkv: tools.MKVToolNix{Mkvmerge: "mkvmerge", Mkvpropedit: "mkvpropedit"},
 		MediaSQL: tools.SQLite3{Path: "sqlite3"}, MediaDatabases: map[string]string{"plex": "/srv/plex.db"},
 		UnraidEmhttp: "/host/emhttp", SpeedTest: "cloudflare",
 		Web:    tools.WebOptions{SearxngURL: "http://search.example.lan", Fetch: true},

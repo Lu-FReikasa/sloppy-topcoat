@@ -76,6 +76,9 @@ NAMED_ONLY_PREFIXES = (
     "repo.",
     "files.",
     "media.",
+    # sort.* and tracks.* (D160) read and change the folders a person named: never by "*"
+    "sort.",
+    "tracks.",
     "desktop.",
     "github.",
     # reads the released folders like files.* (D133); a prefix of one capability
