@@ -606,6 +606,17 @@
           "uniqueItems": true,
           "description": "the only directories files.list and files.read look into (HOST-01, D89); empty or missing releases none and the capabilities are not offered (default deny). Not a filesystem root, no UNC or device path. Files whose names mark them as secrets are refused even inside a root"
         },
+        "scan_roots": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "maxLength": 512,
+            "pattern": "^(/|[A-Za-z]:[\\\\/])"
+          },
+          "uniqueItems": true,
+          "description": "the folders storage.scan reads names, sizes and times of, never content (D161); a whole drive or / is allowed. Empty or missing releases none and the capability is not offered. Releases nothing to files.*"
+        },
         "temp_read_roots": {
           "type": "array",
           "maxItems": 20,

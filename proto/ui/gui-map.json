@@ -2404,6 +2404,8 @@
       "admin": true,
       "link": "#/v/machine-files",
       "controls": [
+        {"key":"storage.tab.files","kind":"tab","en":"Files","de":"Dateien"},
+        {"key":"storage.tab.usage","kind":"tab","en":"Disk usage","de":"Speicherplatz"},
         {"key":"machineFiles.title","kind":"section","en":"Files on nodes","de":"Dateien auf Nodes"},
         {"key":"machineFiles.node","kind":"choice","en":"Machine","de":"Rechner","section":"machineFiles.title"},
         {"key":"settingsApp.section.approvals","kind":"button","en":"Approvals","de":"Freigaben","section":"machineFiles.title"},
@@ -2418,7 +2420,15 @@
         {"key":"machineFiles.suggestionNew","kind":"section","en":"Suggested lines","de":"Vorgeschlagene Zeilen"},
         {"key":"machineFiles.suggestionCopy","kind":"button","en":"Copy the suggested lines","de":"Vorgeschlagene Zeilen kopieren","section":"machineFiles.suggestionNew"},
         {"key":"machineFiles.suggestionClose","kind":"button","en":"Hide the suggestion","de":"Vorschlag ausblenden","section":"machineFiles.suggestionNew"},
-        {"key":"machineFiles.readOn","kind":"button","en":"Read on","de":"Weiterlesen","section":"machineFiles.title"}
+        {"key":"machineFiles.readOn","kind":"button","en":"Read on","de":"Weiterlesen","section":"machineFiles.title"},
+        {"key":"storage.choose","kind":"button","en":"Folders to analyse","de":"Ordner zum Auswerten"},
+        {"key":"storage.remove","kind":"button","en":"Remove","de":"Entfernen"},
+        {"key":"storage.addLabel","kind":"field","en":"Folder or drive","de":"Ordner oder Laufwerk"},
+        {"key":"storage.add","kind":"button","en":"Add","de":"Hinzufügen"},
+        {"key":"storage.stopWaiting","kind":"button","en":"Stop waiting","de":"Nicht weiter warten"},
+        {"key":"storage.up","kind":"button","en":"Up","de":"Hoch"},
+        {"key":"storage.rescan","kind":"button","en":"Scan again","de":"Neu zählen"},
+        {"key":"storage.largest","kind":"section","en":"Largest files below","de":"Größte Dateien darunter"}
       ]
     },
     {

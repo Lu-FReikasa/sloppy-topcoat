@@ -82,10 +82,17 @@ NAMED_ONLY_PREFIXES = (
     "logs.digest",
 )
 
+# the person's own view (D161): never an assistant, an API key or a script, and no grant opens it
+PERSON_ONLY_PREFIXES = ("storage.",)
+
 
 def granted(caller: "Caller", grants: set[str], capability: str) -> bool:
     """May this caller run this capability on a node, by grants alone? An admin on the GUI may run
-    everything the node enables; ``*`` covers every read-only capability except the shell."""
+    everything the node enables; ``*`` covers every read-only capability except the shell. A
+    capability of the person's own view (D161) is for a signed-in admin on the route of that view
+    only, whatever is granted."""
+    if capability.startswith(PERSON_ONLY_PREFIXES):
+        return caller.person_view and caller.admin and caller.via == "gui"
     if caller.admin or capability in grants:
         return True
     return ALL in grants and not capability.startswith(NAMED_ONLY_PREFIXES)
@@ -147,6 +154,9 @@ class Caller:
     allowed_capabilities: frozenset[str] | None = None
     # the chat's scope of the run (nodes / groups): Topcoat's own state reports what is outside it
     scope: dict[str, Any] | None = None
+    # the person's own request on the tool routes of the GUI, the only way to the capabilities of
+    # their own view (D161). Default off: several hub paths act "as the person" for a model.
+    person_view: bool = False
     # a run started from a project's page: the one project its writes may touch (D83 scope, the
     # person's click on the start card); None = no such limit
     project_scope: uuid.UUID | None = None
@@ -886,6 +896,8 @@ class ToolService:
                 lambda st: screen_reads.worktree_after(st, capability, tool_input, output, offline),
             )
         size, excerpt = self._excerpt(output)
+        if capability.startswith(PERSON_ONLY_PREFIXES):
+            excerpt = None  # file names of the person's view: the audit does not keep them (D161)
         if private is not None:
             excerpt = None
         call_id = (
@@ -1065,6 +1077,8 @@ class ToolService:
         body = result.get("result") or {}
         output = body.get("output")
         size, excerpt = self._excerpt(output)
+        if capability.startswith(PERSON_ONLY_PREFIXES):
+            excerpt = None  # file names of the person's view: the audit does not keep them (D161)
         call_id = await self._audit(
             row(
                 ok=True,
