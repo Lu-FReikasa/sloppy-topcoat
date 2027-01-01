@@ -23,7 +23,7 @@ serde_json = "1"
 # the self-update (update.rs): verifying the signed release
 ed25519-dalek = "3"
 sha2 = "0.10"
-base64 = "0.22"
+base64 = "0.23"
 url = "2"
 
 # the window manager (wm_win.rs, #320); the same windows crate Tauri already builds on
