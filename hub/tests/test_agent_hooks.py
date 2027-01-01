@@ -118,3 +118,9 @@ def test_a_run_without_hooks_keeps_the_default_of_three_repeats(
     done = run_with(client, None)
     assert done["stop_reason"] == "repeated_calls"
     assert len(model.calls) == 5  # the call, three repeats, the question to wrap up
+
+
+def test_a_hook_widens_the_prompt_and_never_narrows_it() -> None:
+    assert agent_hooks.apply(Limits(), {"context_chars": 60_000}).context_chars == 60_000
+    wide = Limits(context_chars=90_000)
+    assert agent_hooks.apply(wide, {"context_chars": 60_000}).context_chars == 90_000
