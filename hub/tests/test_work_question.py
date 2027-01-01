@@ -52,3 +52,11 @@ def test_the_answer_lists_what_runs_there_and_nothing_else() -> None:
 def test_filler_words_do_not_match_an_old_report() -> None:
     old = research_recall.Candidate("1", "Genauer Vergleich", "Was konkret kann das Plugin?", NOW)
     assert research_recall.best("Weißt du was genaueres und konkretes dazu?", [old]) is None
+
+
+def test_a_whole_name_wins_over_the_end_of_another() -> None:
+    nodes = ["dev-nvidia", "nvidia", "hub"]
+    assert work_question.asks("Woran arbeitet nvidia?", nodes) == "nvidia"
+    assert work_question.asks("Woran arbeitet dev-nvidia?", nodes) == "dev-nvidia"
+    # two machines end alike and neither is meant by its whole name: the model may ask back
+    assert work_question.asks("Woran arbeitet nvidia?", ["dev-nvidia", "lab-nvidia"]) is None

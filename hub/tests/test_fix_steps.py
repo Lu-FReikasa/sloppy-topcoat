@@ -1216,3 +1216,20 @@ def test_a_step_is_given_the_lines_about_its_file_that_the_cut_left_out() -> Non
     got = fs.cut_quotes(question, fs.task_text(question), "hub/src/x.py")
     assert "x.py:12 returns None" in got and "xx.py" not in got
     assert fs.cut_quotes("short x.py:1", "short x.py:1", "hub/src/x.py") == ""
+
+
+def test_a_whole_file_step_shows_the_file_form_only_and_takes_the_file_named_as_symbol() -> None:
+    """Live 2026-12-31: offered both forms, the model sent the file as REPLACE SYMBOL <path>."""
+    prompt = FIX_STEP["stack"][0]["prompt"]
+    assert prompt.endswith("{{form}}") and "OLD" not in prompt
+    answer = "<<<<<<< REPLACE SYMBOL hub/x.py\nb = 2\n>>>>>>> END"
+    (_, after), bad = fs.check_step_answer(answer, "hub/x.py", {"hub/x.py": "a = 1\n"}, 1, True)
+    assert bad == [] and after["hub/x.py"] == "b = 2\n"
+
+
+def test_a_given_plan_keeps_its_test_file_step_beside_its_own_test() -> None:
+    step = {"path": "web/src/a.test.ts", "where": "file", "do": "replace the whole file"}
+    code = {"path": "web/src/a.ts", "symbol": "a", "do": "change it"}
+    doc = {"steps": [step, code], "test": {"path": "web/src/b.test.ts", "do": "t"}}
+    assert len(fs.tests_out_of_steps({**doc, "given": True})["steps"]) == 2
+    assert len(fs.tests_out_of_steps(doc)["steps"]) == 1

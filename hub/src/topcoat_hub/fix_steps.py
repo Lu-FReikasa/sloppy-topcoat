@@ -37,7 +37,7 @@ from topcoat_hub import (
     module_cards,
 )
 from topcoat_hub.blocks import prompt_budget
-from topcoat_hub.blocks.builtin import MAX_FIX_STEPS
+from topcoat_hub.blocks.builtin import MAX_FIX_STEPS, STEP_FORM_EDITS, STEP_FORM_WHOLE
 from topcoat_hub.doubled_definitions import doubled_definitions
 from topcoat_hub.issue_fixes import (
     MAX_EDITS,
@@ -200,12 +200,18 @@ def tests_out_of_steps(doc: dict[str, Any]) -> dict[str, Any]:
     doc = steps_in_order(doc)
     raw = doc.get("steps") if isinstance(doc.get("steps"), list) else []
     needed = {int(a) for s in raw if isinstance(s, dict) for a in _needs(s) if str(a).isdigit()}
+    test: dict[str, Any] = doc["test"] if isinstance(doc.get("test"), dict) else {}
+    test_path = str(test.get("path") or "").strip()
+    # a person's plan ("given") with a test of its own means its test-file steps as they stand:
+    # moved, what they say was gone without a word (live 2026-12-31)
+    own = test_path if doc.get("given") is True else ""
     moved = [
         (n, s)
         for n, s in enumerate(raw, 1)
         if isinstance(s, dict)
         and _is_test_file(str(s.get("path") or "").strip())
         and n not in needed
+        and (not own or str(s.get("path") or "").strip() == own)
     ]
     if not moved:
         return doc
@@ -222,8 +228,6 @@ def tests_out_of_steps(doc: dict[str, Any]) -> dict[str, Any]:
             s["needs"] = [
                 renumber[int(a)] for a in _needs(s) if str(a).isdigit() and int(a) in renumber
             ]
-    test: dict[str, Any] = doc["test"] if isinstance(doc.get("test"), dict) else {}
-    test_path = str(test.get("path") or "").strip()
     code_paths = [str(s.get("path") or "") for s in kept if isinstance(s, dict)]
     gui_only = bool(code_paths) and all(p.startswith("web/") for p in code_paths)
     first_path = str(moved[0][1].get("path")).strip()
@@ -1345,6 +1349,8 @@ def check_step_answer(
     """A step's answer read as edits of ``path`` and fitted onto ``now`` (the files as the steps
     before left them): ``((fitted edits, files after), [])`` or ``(…, problems)``."""
     edits, new_files, bad = read_answer(answer, path)
+    if whole and [e.get("symbol") for e in edits] == [path]:  # the file named as a symbol
+        new_files, edits, bad = [{"path": path, "content": edits[0]["new"]}], [], []
     if whole and now.get(path) and not edits and [f["path"] for f in new_files] == [path]:
         edits = [{"path": path, "old": now[path], "new": new_files[0]["content"]}]
         new_files = []  # the step writes this file anew: its FILE block replaces all of it
@@ -1611,6 +1617,7 @@ async def _one_step(
 ) -> tuple[Any, list[str], str, int]:
     """A step's run, and once more with the reason when its answer is refused:
     ``(result, problems, model, attempts)``."""
+    inputs = {"form": STEP_FORM_EDITS, **inputs}
     answer, model = await ask("fix_step", inputs)
     result, problems = await check(answer)
     if not problems:
@@ -1618,7 +1625,11 @@ async def _one_step(
     hint = (
         "\nYOUR LAST ANSWER FOR THIS STEP WAS REFUSED: "
         + "; ".join(problems)[:3000]
-        + "\nWrite it again; copy old texts verbatim from the code above."
+        + (
+            "\nWrite it again as one FILE block with the whole file."
+            if inputs["form"] == STEP_FORM_WHOLE
+            else "\nWrite it again; copy old texts verbatim from the code above."
+        )
     )
     answer, model = await ask("fix_step", {**inputs, "hint": hint})
     result, problems = await check(answer)
@@ -1961,6 +1972,8 @@ async def run_steps(
             "done": done_text(),
             "hint": "",
         }
+        if step.whole:
+            inputs["form"] = STEP_FORM_WHOLE
         first = len(out.edits) + 1
         now = state
 

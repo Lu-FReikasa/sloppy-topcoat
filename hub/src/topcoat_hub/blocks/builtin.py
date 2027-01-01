@@ -1198,6 +1198,30 @@ ISSUE_STEPS: dict[str, Any] = {
     ],
 }
 
+# how a fix step answers: edits, or for a file it writes anew one FILE block and nothing else (live
+# 2026-12-31: told both, the model named the whole file in a REPLACE SYMBOL block, twice)
+STEP_FORM_EDITS = (
+    "Answer with one or more edit blocks and nothing else, plain text, no JSON, no "
+    "code fences:\n"
+    "<<<<<<< OLD\n<whole lines copied verbatim from the code above>\n=======\n"
+    "<the lines that replace them>\n>>>>>>> NEW\n"
+    "To ADD code (a new function or method), copy two or three existing lines next "
+    "to the place into OLD and repeat them in NEW together with the added code. "
+    "When the code above already does what your step asks (a draft before did it), "
+    "answer with the single word NOTHING.\n"
+    "To rewrite a SMALL function or method whole (at most 80 lines), you may instead "
+    "give its whole new definition; the hub finds the old one by its name:\n"
+    "<<<<<<< REPLACE SYMBOL <its name, e.g. Class.method>\n<the whole new "
+    "definition>\n>>>>>>> END\n"
+    "When your step is a NEW file, answer with its whole content instead:\n"
+    "<<<<<<< FILE\n<the content>\n>>>>>>> END"
+)
+STEP_FORM_WHOLE = (
+    "Your step writes its file anew. Answer with one FILE block and nothing else, plain text, "
+    "no JSON, no code fences, no edit blocks:\n"
+    "<<<<<<< FILE\n<the complete new content of the file>\n>>>>>>> END"
+)
+
 FIX_STEP: dict[str, Any] = {
     "name": "fix_step",
     "title": "Write one step of a planned fix as exact edits at one place",
@@ -1208,6 +1232,7 @@ FIX_STEP: dict[str, Any] = {
         "code": "text",
         "done": "text",
         "hint": "text",
+        "form": "text",
     },
     "stack": [
         {
@@ -1227,20 +1252,7 @@ FIX_STEP: dict[str, Any] = {
                 "What the steps before yours changed (already done):\n<<<\n{{done}}\n>>>\n\n"
                 "YOUR STEP:\n{{step}}\n\nThe code at that place, as it is now (with the steps "
                 "before already applied):\n<<<\n{{code}}\n>>>\n{{hint}}\n\n"
-                "Answer with one or more edit blocks and nothing else, plain text, no JSON, no "
-                "code fences:\n"
-                "<<<<<<< OLD\n<whole lines copied verbatim from the code above>\n=======\n"
-                "<the lines that replace them>\n>>>>>>> NEW\n"
-                "To ADD code (a new function or method), copy two or three existing lines next "
-                "to the place into OLD and repeat them in NEW together with the added code. "
-                "When the code above already does what your step asks (a draft before did it), "
-                "answer with the single word NOTHING.\n"
-                "To rewrite a SMALL function or method whole (at most 80 lines), you may instead "
-                "give its whole new definition; the hub finds the old one by its name:\n"
-                "<<<<<<< REPLACE SYMBOL <its name, e.g. Class.method>\n<the whole new "
-                "definition>\n>>>>>>> END\n"
-                "When your step is a NEW file, answer with its whole content instead:\n"
-                "<<<<<<< FILE\n<the content>\n>>>>>>> END"
+                "{{form}}"
             ),
             "out": "draft",
         },

@@ -32,13 +32,19 @@ def asks(text: str, node_names: Iterable[str]) -> str | None:
     low = " ".join(text.casefold().split())
     if not 0 < len(low) <= QUESTION_MAX_CHARS:
         return None
-    for name in sorted(node_names, key=len, reverse=True):
-        if not chat_tools.names_a_node(low, [name]):
-            continue
-        for said in (name.casefold(), name.casefold().rsplit("-", 1)[-1]):
-            if said in low and _ASKS.fullmatch(low.replace(said, "§", 1)):
-                return name
-    return None
+    names = sorted(node_names, key=len, reverse=True)
+    for name in names:  # a whole name first: "geonosis" is not "dev-geonosis"
+        if _asked(low, name.casefold()):
+            return name
+    tails = [n for n in names if chat_tools.names_a_node(low, [n])]
+    found = [n for n in tails if _asked(low, n.casefold().rsplit("-", 1)[-1])]
+    return found[0] if len(found) == 1 else None
+
+
+def _asked(low: str, said: str) -> bool:
+    """Is the message the question, with ``said`` as the machine's name (not a part of one)?"""
+    at = re.search(rf"(?<![\w-]){re.escape(said)}(?![\w-])", low)
+    return at is not None and bool(_ASKS.fullmatch(low[: at.start()] + "§" + low[at.end() :]))
 
 
 def text(entries: Sequence[Running], node: str, language: str, now: datetime) -> str:
