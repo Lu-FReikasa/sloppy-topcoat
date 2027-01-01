@@ -196,6 +196,9 @@ class Settings(BaseSettings):
     search_retry_waits: str = "30,60,120,240"
     # the engines whose outage makes a search "degraded" (asked again after a wait)
     search_main_engines: str = "google cse"
+    # a report says that it is incomplete when a search of its run ran without one of these
+    # engines (comma separated); unlike the main engines this makes no search wait
+    search_mark_engines: str = "braveapi"
     tool_audit_output_bytes: int = 16 * 1024
     # Old rows leave the tables that only grow (retention.py): what the nodes reported, and the
     # audit log of capability calls. 0 days = keep for ever; the tick is how often the hub looks

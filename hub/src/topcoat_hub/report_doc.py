@@ -45,6 +45,8 @@ LABELS: dict[str, dict[str, str]] = {
         "limits_not_in_source": "Nicht in der zitierten Quelle",
         "limits_stopped": "Der Lauf endete vorzeitig",
         "limits_uncovered": "Nicht abgedeckt",
+        "limit_search_gap": "{n} Websuchen liefen ohne {engines}",
+        "banner_search": "**Diese Recherche ist unvollständig.** {gap}; Treffer können fehlen.",
         "stop_no_progress": "weil über mehrere Schritte keine neue Quelle und kein neuer Beleg dazukam",
         "stop_other": "Grund",
         "incomplete": "unvollständig",
@@ -125,6 +127,8 @@ LABELS: dict[str, dict[str, str]] = {
         "limits_not_in_source": "Not in the cited source",
         "limits_stopped": "The run ended early",
         "limits_uncovered": "Not covered",
+        "limit_search_gap": "{n} web searches ran without {engines}",
+        "banner_search": "**This research is incomplete.** {gap}; hits may be missing.",
         "stop_no_progress": "because several steps in a row brought no new source and no new evidence",
         "stop_other": "reason",
         "incomplete": "incomplete",
@@ -251,6 +255,9 @@ class ReportInput:
     calls: Sequence[Mapping[str, Any]] = ()
     build: str = ""
     extra_limits: list[str] = field(default_factory=list)
+    # searches that ran without an engine the hub counts on: (how many, which engines)
+    search_gaps: int = 0
+    gap_engines: str = ""
 
 
 def _jstr(value: Any) -> str:
@@ -516,8 +523,10 @@ def build_document(data: ReportInput) -> tuple[str, dict[str, Any]]:
         (title, _checked(_without_source_list(text), excerpts, not_in_source, t))
         for title, text in chapters
     ]
-    incomplete = bool(data.stop_reason) or not (chapters or summary or data.claims)
-    why = _why(data, t) if incomplete else ""
+    stopped = bool(data.stop_reason) or not (chapters or summary or data.claims)
+    incomplete = stopped or data.search_gaps > 0
+    why = _why(data, t) if stopped else ""
+    gap = t["limit_search_gap"].format(n=data.search_gaps, engines=data.gap_engines)
     if not chapters:
         body = "\n".join(
             f"- {c.get('claim', '')} {' '.join(f'[{r}]' for r in c.get('evidence') or [])}".rstrip()
@@ -577,6 +586,8 @@ def build_document(data: ReportInput) -> tuple[str, dict[str, Any]]:
         limits.append(f"{t['limits_stopped']} – {why}")
     for ref in cites.unknown:
         limits.append(f"{t['unknown_mark']}: {ref}")
+    if data.search_gaps:
+        limits.append(gap)
     limits.extend(data.extra_limits)
 
     # sources, in the order of the citations
@@ -642,7 +653,8 @@ def build_document(data: ReportInput) -> tuple[str, dict[str, Any]]:
         f"| {t['created']} | {_iso(data.created_at).replace('T', ' ')} |",
         f"| {t['frame']} | {data.depth} |",
         "",
-        *([t["banner"].format(why=why), ""] if incomplete else []),
+        *([t["banner"].format(why=why), ""] if stopped else []),
+        *([t["banner_search"].format(gap=gap), ""] if incomplete and not stopped else []),
         f"## {t['contents']}",
         "",
         f"- [{t['foreword']}](#{slug(t['foreword'])})",

@@ -88,7 +88,12 @@ def take_waited(task_id: Any) -> float:
 def cache_key(node_id: Any, tool_input: dict[str, Any]) -> str:
     norm = dict(tool_input)
     if isinstance(norm.get("query"), str):
-        norm["query"] = " ".join(norm["query"].lower().split())
+        words = norm["query"].lower().split()
+        # the same words in another order are the same question; a phrase or an operator
+        # (quotes, -word, site:) keeps the order as written
+        if not any('"' in w or ":" in w or w.startswith("-") for w in words):
+            words = sorted(words)
+        norm["query"] = " ".join(words)
     return f"{node_id}|{json.dumps(norm, sort_keys=True, ensure_ascii=False)}"
 
 

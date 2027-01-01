@@ -1085,7 +1085,11 @@ class AgentLoop:
             self._announce(task)
         if files_report:  # a thorough research ends as a report in the Ablage (D102)
             await report_service.try_file_for_task(
-                self.sessionmaker, user_id, task_id, self.report_titler(user_id, task_id)
+                self.sessionmaker,
+                user_id,
+                task_id,
+                self.report_titler(user_id, task_id),
+                getattr(self.settings, "search_mark_engines", ""),
             )
             from topcoat_hub import secretary
 
@@ -2539,6 +2543,13 @@ class AgentLoop:
             if id_notes:
                 notes += id_notes
                 info = {**info, "input": a.input}
+        if (
+            s.research_depth is not None
+            and a.capability == web_access.SEARCH
+            and isinstance(a.input, dict)
+        ):
+            a.input = {**a.input, "limit": research_profile.SEARCH_HITS}
+            info = {**info, "input": a.input}
         resolved = s.hits.resolve(a.capability, a.input)
         if resolved is not None:  # the read means a hit of the run's own search (agent_hits.py)
             a.input, hit_note = resolved
