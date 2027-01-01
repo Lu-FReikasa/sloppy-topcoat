@@ -1694,7 +1694,7 @@ class FixService:
             if files.get(path) is not None and _is_test_file(path):
                 # a test file that exists gets a free name, no refusal (1.15, live 2026-11-23:
                 # three drafts were refused for it); the draft's file list is renamed in place
-                free, note = await free_test_path(path, read)
+                free, note = await free_test_path(path, read, extend=False)
                 if note:
                     f["path"] = free
                     files[path] = None

@@ -76,7 +76,8 @@ def test_a_plan_is_read_and_its_places_held_against_the_code() -> None:
     # a symbol that is not there, a test file that exists
     bad, _ = fs.parse_plan(plan(steps=[{"path": PATH, "symbol": "parze", "do": "x"}]))
     assert bad is not None
-    problems = fs.plan_problems(bad, {**LIVE, "hub/tests/test_x_empty.py": "old"})
+    large = "x" * (fs.WHOLE_FILE_CHARS + 1)  # too large to take the new test in
+    problems = fs.plan_problems(bad, {**LIVE, "hub/tests/test_x_empty.py": large})
     assert "no symbol 'parze'" in problems[0] and "parse" in problems[0].split("names:")[1]
     assert any("exists already" in m for m in problems)
     # gpt-oss, live 2026-11-19: a step that names itself is no error
@@ -663,12 +664,17 @@ async def test_a_symbol_step_runs_with_replace_symbol() -> None:
     assert "inside `parse`" in step["step"] and "def parse(text):" in step["code"]
 
 
-# --- a test file that exists gets a free name (plan step 1.15) ------------------------------------
+# --- a test file that exists takes the new test in; a large one gets a free name (1.15) -----------
 
 
 @pytest.mark.asyncio
-async def test_a_test_file_that_exists_gets_the_next_free_name() -> None:
-    live = {"hub/tests/test_x.py": "old", "hub/tests/test_x_2.py": "old too"}
+async def test_a_test_file_that_exists_is_extended_and_a_large_one_gets_the_next_name() -> None:
+    large = "x" * (fs.WHOLE_FILE_CHARS + 1)
+    live = {
+        "hub/tests/test_x.py": large,
+        "hub/tests/test_x_2.py": "old",
+        "hub/tests/test_s.py": "s",
+    }
 
     async def read_live(paths: list[str]) -> dict[str, str | None]:
         return {p: live.get(p) for p in paths}
@@ -677,17 +683,57 @@ async def test_a_test_file_that_exists_gets_the_next_free_name() -> None:
         "hub/tests/test_new.py",
         "",
     )
+    small, note = await fs.free_test_path("hub/tests/test_s.py", read_live)
+    assert small == "hub/tests/test_s.py" and "ergänzt" in note
     path, note = await fs.free_test_path("hub/tests/test_x.py", read_live)
     assert path == "hub/tests/test_x_3.py" and "test_x.py gibt es schon" in note
-    web, _ = await fs.free_test_path("web/src/a/Panel.test.tsx", read_live)
-    assert web == "web/src/a/Panel.test.tsx"
     assert fs._numbered("web/src/a/Panel.test.tsx", 2) == "web/src/a/Panel2.test.tsx"
-    # in a plan: no refusal, and the JSON names the free file
-    raw = json.loads(plan(test={"path": "hub/tests/test_x.py", "do": "t"}))
-    p, _ = fs.parse_plan(json.dumps(raw))
-    assert p is not None and await fs.settle_test(p, raw, read_live)
-    assert p.test_path == raw["test"]["path"] == "hub/tests/test_x_3.py"
-    assert fs.plan_problems(p, {**LIVE, **(await read_live([p.test_path]))}) == []
+    # in a plan: no refusal either way
+    for named, taken in (("test_x.py", "test_x_3.py"), ("test_s.py", "test_s.py")):
+        raw = json.loads(plan(test={"path": f"hub/tests/{named}", "do": "t"}))
+        p, _ = fs.parse_plan(json.dumps(raw))
+        assert p is not None
+        await fs.settle_test(p, raw, read_live)
+        assert p.test_path == raw["test"]["path"] == f"hub/tests/{taken}"
+        assert fs.plan_problems(p, {**LIVE, **(await read_live([p.test_path]))}) == []
+
+
+@pytest.mark.asyncio
+async def test_the_new_test_goes_into_the_existing_file_which_keeps_its_tests() -> None:
+    old = "def test_old() -> None:\n    assert True\n"
+    test_path = "hub/tests/test_old.py"
+    only_new = "<<<<<<< FILE\ndef test_new() -> None:\n    assert 1\n>>>>>>> END"
+    both = f"<<<<<<< FILE\n{old}\n\ndef test_new() -> None:\n    assert 1\n>>>>>>> END"
+    answers = ["NOTHING", "NOTHING", only_new, both]
+    seen: list[dict[str, str]] = []
+
+    async def ask(name: str, inputs: dict[str, Any]) -> tuple[str, str]:
+        seen.append(inputs)
+        return answers.pop(0), "m"
+
+    async def read(paths: list[str]) -> dict[str, str | None]:
+        return {p: {**LIVE, test_path: old}.get(p) for p in paths}
+
+    out = await fs.run_steps(ask, read, "q", plan(test={"path": test_path, "do": "t"}), "p")
+    assert out.failed == "" and out.files == []
+    [edit] = [e for e in out.edits if e["path"] == test_path]
+    assert edit["old"] == old and "def test_old" in edit["new"] and "def test_new" in edit["new"]
+    assert "EXISTING test file" in seen[-1]["step"] and old in seen[-1]["code"]
+    assert "loses tests it has (test_old)" in seen[-1]["hint"]
+
+
+def test_the_test_step_sees_what_uses_the_changed_function() -> None:
+    """Live 2027-01-01, issue 2.88: the changed function was not exported."""
+    text = (
+        "function smoke(x: number) {\n  return x;\n}\n\n"
+        "function plume() {\n  return smoke(1);\n}\n\n"
+        "export function draw() {\n  return plume();\n}\n\n"
+        "export function other() {\n  return 0;\n}\n"
+    )
+    path = "web/src/a.ts"
+    step = fs.Step(n=1, path=path, symbol="smoke", anchor="", do="d", where="in")
+    [shown] = fs.related_sections(fs.Plan("s", [step], "web/src/a.test.ts", "t"), {path: text})
+    assert "function plume" in shown and "function draw" in shown and "function other" not in shown
 
 
 @pytest.mark.asyncio
