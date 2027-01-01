@@ -23,6 +23,7 @@ from topcoat_hub.project_errors import Invalid as Invalid
 from topcoat_hub.project_errors import NotFound as NotFound
 from topcoat_hub.project_errors import ProjectError as ProjectError
 from topcoat_hub.project_events import SYSTEM, Actor, EventLog
+from topcoat_hub.project_ident import suggest
 
 APPLICATION = "project"
 # closed (D138): read-only until reopened; set only by close/reopen, which ask for a reason
@@ -311,3 +312,15 @@ def bump(row: Any) -> None:
 
 def as_str(value: uuid.UUID | str | None) -> str | None:
     return None if value is None else str(value)
+
+
+async def give_short_name(db: AsyncSession, project: Project) -> None:
+    """A short name for a new Akte that has none; the inbox is called by its translated name."""
+    if project.identifier is not None or project.title in INBOX_TITLES.values():
+        return
+    taken = await db.scalars(
+        select(Project.identifier).where(
+            owned(Project, project.user_id), Project.identifier.is_not(None)
+        )
+    )
+    project.identifier = suggest(project.title, {n for n in taken.all() if n})

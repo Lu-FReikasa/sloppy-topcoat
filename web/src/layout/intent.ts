@@ -31,3 +31,7 @@ export function requestOpen(intent: OpenIntent): void {
   pending = intent;
   window.dispatchEvent(new Event(INTENT_EVENT));
 }
+
+/** Fired when the navigation's entry of the view that already shows is clicked: the view goes back
+ *  to its start (an opened entry closes). */
+export const RESELECT_EVENT = "topcoat:reselect";

@@ -28,6 +28,7 @@ from topcoat_hub.project_base import (
     StoreBase,
     flush,
     get_project,
+    give_short_name,
     lock_projects,
     owned,
 )
@@ -94,6 +95,7 @@ class LinkMixin(StoreBase):
                     revision=1,
                     favorite=False,
                 )
+                await give_short_name(db, project)
                 db.add(project)
                 await flush(db, "a project with this title exists")
                 await EventLog.record(

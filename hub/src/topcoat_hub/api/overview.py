@@ -74,6 +74,8 @@ async def _card(request: Request, user: CurrentUser, entry: overview.Waiting) ->
             return {"change_set": await change_set_view(request, user.uuid, row)}
         case "release" | "question":
             return {"node": node_view(row, entry.akte["title"] if entry.akte else "")}
+        case "review":
+            return {}  # nothing to decide here, only the way to the task
         case "fix":
             issue = {
                 "id": str(row.issue.id),

@@ -15,7 +15,7 @@ import { allThemes, resolveTheme, safeCss } from "../desktop/theme";
 import { DEFAULT_HUE, themeTuning } from "../desktop/tune";
 import type { Language } from "../i18n";
 import { PersonaPrompt } from "../instructions/PersonaPrompt";
-import { INTENT_EVENT, takeIntent } from "../layout/intent";
+import { INTENT_EVENT, RESELECT_EVENT, takeIntent } from "../layout/intent";
 import { ModuleView } from "../layout/modules/ModuleView";
 import type { ModuleCtx } from "../layout/modules/render";
 import { useNarrow } from "../layout/useNarrow";
@@ -260,7 +260,10 @@ export function WebShell({ api, ctx, routeKey, uiTick, status, onSaveLanguage, o
           type="button"
           className={here ? "ws-nav-program active" : "ws-nav-program"}
           aria-current={here && sub.length <= 1 ? "page" : undefined}
-          onClick={() => open(p.key, p === start && first ? { module: first, props: {} } : undefined)}
+          onClick={() => {
+            if (here) window.dispatchEvent(new Event(RESELECT_EVENT));
+            open(p.key, p === start && first ? { module: first, props: {} } : undefined);
+          }}
         >
           <span className="ws-nav-icon" aria-hidden="true">
             {p.icon}
@@ -275,7 +278,10 @@ export function WebShell({ api, ctx, routeKey, uiTick, status, onSaveLanguage, o
                   type="button"
                   className={view?.module === m ? "active" : undefined}
                   aria-current={view?.module === m ? "page" : undefined}
-                  onClick={() => open(p.key, { module: m, props: {} })}
+                  onClick={() => {
+                    if (view?.module === m) window.dispatchEvent(new Event(RESELECT_EVENT));
+                    open(p.key, { module: m, props: {} });
+                  }}
                 >
                   {viewTitle(m, t)}
                 </button>

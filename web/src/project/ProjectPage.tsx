@@ -1,3 +1,4 @@
+import { RESELECT_EVENT } from "../layout/intent";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, type ApiClient } from "../api/client";
@@ -340,6 +341,19 @@ export function ProjectPage({
     setNodeId(null);
   };
 
+  // a click on "Akten" in the navigation while an entry is open goes back to the list
+  const reselect = useRef(() => {});
+  useEffect(() => {
+    reselect.current = () => {
+      if (nodeId) void leave(closeSide);
+    };
+  });
+  useEffect(() => {
+    const on = () => reselect.current();
+    window.addEventListener(RESELECT_EVENT, on);
+    return () => window.removeEventListener(RESELECT_EVENT, on);
+  }, []);
+
   // A task's run (project_runs.py): start it, approve a batch of the open tasks; the tree keeps
   // the page current while a run is in progress.
   const runNode = async (node: ProjectNode) => {
@@ -462,6 +476,7 @@ export function ProjectPage({
                   <span className="project-name" title={projectName(p, t)}>
                     {projectName(p, t)}
                   </span>
+                  {p.identifier && <span className="project-muted small">{p.identifier}</span>}
                   {tooDeep && (
                     <span
                       className="project-too-deep"
@@ -650,6 +665,9 @@ export function ProjectPage({
             node={sideNode}
             nodes={nodes}
             akte={projectName(current!, t)}
+            trail={[projects?.find((x) => x.id === current!.parent_id), current!]
+              .filter((x) => x !== undefined)
+              .map((x) => projectName(x, t))}
             place={place}
             order={order}
             onBack={() => void leave(closeSide)}

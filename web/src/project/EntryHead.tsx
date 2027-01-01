@@ -7,6 +7,7 @@ export function EntryHead({
   node,
   nodes,
   akte,
+  trail,
   place,
   order,
   onBack,
@@ -15,6 +16,8 @@ export function EntryHead({
   node: ProjectNode;
   nodes: ProjectNode[];
   akte: string;
+  /** Ablage and Akte, outermost first: the way to where the entry stands. */
+  trail: string[];
   /** The entry of `order` this one belongs to: itself, or the task whose question it is. */
   place: string;
   /** The ids of the list the entry was opened from, in its order. */
@@ -41,7 +44,7 @@ export function EntryHead({
         {t("project.side.back", { name: akte })}
       </button>
       <span className="project-muted project-side-path">
-        {[...path.map((n) => `${n.number} ${n.title}`), node.number].join(" / ")}
+        {[...trail, ...path.map((n) => `${n.number} ${n.title}`), node.number].join(" › ")}
       </span>
       <button
         type="button"

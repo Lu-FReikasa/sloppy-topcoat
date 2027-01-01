@@ -110,28 +110,127 @@ export function IssuePanel({
   const asks = !!live && !live.rollout?.answer && task.status !== "dropped";
   const history = fixHistory(shown);
 
+  const fixRow = (row: (typeof history)[number]) => (
+    <FixHistoryRow
+    key={row.fix.id}
+    row={row}
+    isAdmin={isAdmin}
+    busy={busy}
+    onApply={(id) => void act(() => api.applyFix(id))}
+    onRollout={(id, digest) => void act(() => api.rolloutFix(id, digest))}
+    onDiscard={(id) => void act(() => api.discardFix(id))}
+    onWithdraw={(id) => void act(() => api.withdrawFix(id))}
+    loadFilm={loadFilm}
+  />
+  );
+
   return (
     <section className="project-issue" aria-label={t("issues.panel")}>
       <h4>{t("issues.panel")}</h4>
       {isAdmin ? (
+        <div className="project-actions">
+          <button
+            type="button"
+            className="primary"
+            disabled={busy || running}
+            onClick={() =>
+              void act(async () => {
+                await api.iterateProjectNode(task.id, { feedback: hint.trim(), keep: false, program: "issue_investigate" });
+                setHint("");
+              })
+            }
+          >
+            {t("issues.draftFix")}
+          </button>
+        </div>
+      ) : (
+        <p className="project-muted small">{t("issues.adminOnly")}</p>
+      )}
+      {running && <p className="project-muted small">{t("issues.running")}</p>}
+      {plan && !running && (
+        <div ref={showDirections} className="project-form" data-testid="issue-plan">
+          <p>
+            <strong>{t("issues.plan")}</strong> {plan.summary}
+          </p>
+          <ol className="small">
+            {plan.steps.map((s, i) => (
+              <li key={i}>
+                <code>{s.path}</code>
+                {s.symbol ? (
+                  <>
+                    {" "}
+                    <code>{s.symbol}</code>
+                  </>
+                ) : null}
+                : {s.do}
+              </li>
+            ))}
+            <li>
+              <code>{plan.test.path}</code> ({t(plan.test.covered ? "issues.coveredTest" : "issues.newFile")}): {plan.test.do}
+            </li>
+          </ol>
+          {isAdmin && (
+            <div className="project-actions">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void act(() => api.iterateProjectNode(task.id, { feedback: "", keep: false, program: "issue_plan" }))}
+              >
+                {t("issues.runPlan")}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {history.length > 1 && (
+        <details className="project-fold">
+          <summary>{t("issues.earlierAttempts", { count: history.length - 1 })}</summary>
+          <ol className="project-fixes">{history.slice(0, -1).map(fixRow)}</ol>
+        </details>
+      )}
+      {history.length > 0 && <ol className="project-fixes">{history.slice(-1).map(fixRow)}</ol>}
+
+      {asks && (
         <div className="project-form">
+          <p>{t("issues.confirmQuestion")}</p>
+          <div className="project-actions">
+            <button type="button" disabled={busy} onClick={() => void act(() => api.confirmIssue(task.id, { works: true }))}>
+              {t("issues.works")}
+            </button>
+          </div>
+          {isAdmin && (
+            <>
+              <label>
+                {t("issues.stillFails")}
+                <textarea rows={2} value={notWorking} maxLength={4000} onChange={(e) => setNotWorking(e.target.value)} />
+              </label>
+              <button
+                type="button"
+                disabled={busy || running}
+                onClick={() =>
+                  void act(async () => {
+                    await api.confirmIssue(task.id, { works: false, feedback: notWorking.trim() });
+                    setNotWorking(""); // the next roll-out asks anew
+                  })
+                }
+              >
+                {t("issues.notWorks")}
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
+      {isAdmin && (
+        <details className="project-fold" open={!!probes || !!selfTest?.mandate || ownPlan !== null || undefined}>
+          <summary>{t("issues.moreTools")}</summary>
+          <div className="project-form">
           <label>
             {t("issues.hint")}
             <textarea rows={2} value={hint} maxLength={4000} onChange={(e) => setHint(e.target.value)} />
           </label>
           <div className="project-actions">
-            <button
-              type="button"
-              disabled={busy || running}
-              onClick={() =>
-                void act(async () => {
-                  await api.iterateProjectNode(task.id, { feedback: hint.trim(), keep: false, program: "issue_investigate" });
-                  setHint("");
-                })
-              }
-            >
-              {t("issues.draftFix")}
-            </button>
             <button
               type="button"
               disabled={busy || running}
@@ -143,10 +242,7 @@ export function IssuePanel({
               {t("issues.ownPlan")}
             </button>
           </div>
-        </div>
-      ) : (
-        <p className="project-muted small">{t("issues.adminOnly")}</p>
-      )}
+          </div>
       {isAdmin && ownPlan !== null && (
         <div className="project-form" data-testid="issue-own-plan">
           <label>
@@ -191,7 +287,6 @@ export function IssuePanel({
           )}
         </div>
       )}
-      {running && <p className="project-muted small">{t("issues.running")}</p>}
       {isAdmin && <BriefPanel api={api} task={task} busy={busy} act={act} onError={onError} />}
 
       {isAdmin && (
@@ -199,42 +294,6 @@ export function IssuePanel({
       )}
       {isAdmin && selfTest && (
         <SelfTestScopeCard api={api} issueId={task.id} selfTest={selfTest} busy={busy} act={act} />
-      )}
-
-      {plan && !running && (
-        <div ref={showDirections} className="project-form" data-testid="issue-plan">
-          <p>
-            <strong>{t("issues.plan")}</strong> {plan.summary}
-          </p>
-          <ol className="small">
-            {plan.steps.map((s, i) => (
-              <li key={i}>
-                <code>{s.path}</code>
-                {s.symbol ? (
-                  <>
-                    {" "}
-                    <code>{s.symbol}</code>
-                  </>
-                ) : null}
-                : {s.do}
-              </li>
-            ))}
-            <li>
-              <code>{plan.test.path}</code> ({t(plan.test.covered ? "issues.coveredTest" : "issues.newFile")}): {plan.test.do}
-            </li>
-          </ol>
-          {isAdmin && (
-            <div className="project-actions">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void act(() => api.iterateProjectNode(task.id, { feedback: "", keep: false, program: "issue_plan" }))}
-              >
-                {t("issues.runPlan")}
-              </button>
-            </div>
-          )}
-        </div>
       )}
 
       {isAdmin && shown.some((f) => f.diff) && (
@@ -253,53 +312,7 @@ export function IssuePanel({
         </div>
       )}
 
-      {shown.length > 0 && (
-        <ol className="project-fixes">
-          {history.map((row) => (
-            <FixHistoryRow
-              key={row.fix.id}
-              row={row}
-              isAdmin={isAdmin}
-              busy={busy}
-              onApply={(id) => void act(() => api.applyFix(id))}
-              onRollout={(id, digest) => void act(() => api.rolloutFix(id, digest))}
-              onDiscard={(id) => void act(() => api.discardFix(id))}
-              onWithdraw={(id) => void act(() => api.withdrawFix(id))}
-              loadFilm={loadFilm}
-            />
-          ))}
-        </ol>
-      )}
-
-      {asks && (
-        <div className="project-form">
-          <p>{t("issues.confirmQuestion")}</p>
-          <div className="project-actions">
-            <button type="button" disabled={busy} onClick={() => void act(() => api.confirmIssue(task.id, { works: true }))}>
-              {t("issues.works")}
-            </button>
-          </div>
-          {isAdmin && (
-            <>
-              <label>
-                {t("issues.stillFails")}
-                <textarea rows={2} value={notWorking} maxLength={4000} onChange={(e) => setNotWorking(e.target.value)} />
-              </label>
-              <button
-                type="button"
-                disabled={busy || running}
-                onClick={() =>
-                  void act(async () => {
-                    await api.confirmIssue(task.id, { works: false, feedback: notWorking.trim() });
-                    setNotWorking(""); // the next roll-out asks anew
-                  })
-                }
-              >
-                {t("issues.notWorks")}
-              </button>
-            </>
-          )}
-        </div>
+        </details>
       )}
     </section>
   );

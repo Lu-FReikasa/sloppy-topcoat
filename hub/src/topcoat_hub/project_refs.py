@@ -5,10 +5,11 @@ A person says "Aufgabe 2.1 im Projekt Topcoat-Hub Wiki-Abgleich", and the model 
 characters of an id. The tools want ids. Before the input is checked, a reference that is not
 an id is resolved, when exactly one project or node fits:
 
-- a project: its id's beginning (6 hex digits or more), its title (case does not count), or a
-  unique part of its title;
-- a node: its number in the project ("2.1"), its id's beginning, or its exact title; within the
-  call's project, or across all projects when only one node fits.
+- a project: its id's beginning (6 hex digits or more), its short name, its title (case does
+  not count), or a unique part of its title;
+- a node: its short name and number ("TC 2.1"), its number in the project ("2.1"), its id's
+  beginning, or its exact title; within the call's project, or across all projects when only
+  one node fits.
 
 Nothing is guessed: a reference that fits nothing or several things stays as it was, and the
 tool's own check names the problem.
@@ -25,6 +26,7 @@ NODE_KEYS = ("node_id", "parent_id", "node", "parent", "target_id")
 LIST_KEYS = ("depends_on", "node_ids", "blocked_by")
 _HEX = re.compile(r"^[0-9a-f]{6,}$")
 _NUMBER = re.compile(r"^\d+(?:\.\d+)*$")
+_NAMED = re.compile(r"^([A-Za-z0-9]{1,10}) (\d+(?:\.\d+)*)$")
 
 
 def needs_lookup(tool_input: dict[str, Any]) -> bool:
@@ -58,6 +60,7 @@ def pick_project(ref: str, projects: list[Any]) -> str | None:
     if not low:
         return None
     hits = [p for p in projects if _HEX.match(low) and str(p.id).startswith(low)]
+    hits = hits or [p for p in projects if (getattr(p, "identifier", None) or "").casefold() == low]
     hits = hits or [p for p in projects if p.title.casefold() == low]
     hits = hits or [p for p in projects if low in p.title.casefold()]
     return str(hits[0].id) if len(hits) == 1 else None
@@ -100,6 +103,16 @@ async def resolve(tool_input: dict[str, Any], projects: list[Any], nodes_of: Any
     async def fix(value: Any) -> Any:
         if not isinstance(value, str) or not value or is_uuid(value):
             return value
+        # "TC 1.1": the short name says which Akte, whatever the call's own project is
+        named = _NAMED.match(value.strip())
+        if named:
+            akte = [
+                p
+                for p in projects
+                if (getattr(p, "identifier", None) or "").casefold() == named[1].casefold()
+            ]
+            if len(akte) == 1:
+                return pick_node(named[2], await nodes_of(str(akte[0].id))) or value
         return pick_node(value, await candidates()) or value
 
     async def fix_obj(obj: dict[str, Any]) -> dict[str, Any]:

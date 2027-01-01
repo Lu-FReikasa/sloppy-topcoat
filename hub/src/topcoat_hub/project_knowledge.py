@@ -33,6 +33,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from topcoat_hub.knowledge import KnowledgeError, KnowledgeService
 from topcoat_hub.models import KnowledgeFile, KnowledgeSource, Project, ProjectNode
 from topcoat_hub.project_base import owned
+from topcoat_hub.project_ident import akte_name
 from topcoat_hub.project_programs import DOC_PROGRAMS
 from topcoat_hub.task_run import run_of
 
@@ -63,7 +64,7 @@ def report_file(project: Project, node: ProjectNode) -> tuple[str, str]:
     """The file name and the text of a report. The header says where it comes from and how old it
     is, so that an answer can quote it with its date and source."""
     name = f"project-{str(project.id)[:8]}-{node.number}-{slug(node.title)}.md"
-    meta = [f"project: {project.title}", f"reference: {project.title} {node.number}"]
+    meta = [f"project: {project.title}", f"reference: {akte_name(project)} {node.number}"]
     meta.append(f"kind: {node.report_kind}")
     if node.as_of is not None:
         meta.append(f"as of: {node.as_of.isoformat()}")

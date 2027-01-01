@@ -36,6 +36,7 @@ from topcoat_hub.models import (
     ProjectNode,
 )
 from topcoat_hub.project_errors import Closed
+from topcoat_hub.project_ident import akte_name
 
 log = logging.getLogger(__name__)
 
@@ -365,7 +366,7 @@ class EventLog:
             project_id=project.id,
             node_id=None if node is None else node.id,
             project_title=project.title,
-            node_ref=None if node is None else f"{project.title} {node.number}",
+            node_ref=None if node is None else f"{akte_name(project)} {node.number}",
             node_title=None if node is None else node.title,
             actor_kind=actor.kind,
             actor_app=actor.app,

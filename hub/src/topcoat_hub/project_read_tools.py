@@ -15,6 +15,7 @@ from topcoat_hub import project_filter
 from topcoat_hub.project_events import KINDS
 from topcoat_hub.project_events import view as event_view
 from topcoat_hub.project_filter import FilterError
+from topcoat_hub.project_ident import akte_name
 from topcoat_hub.project_progress import progress
 from topcoat_hub.project_shapes import (
     label_view,
@@ -210,7 +211,9 @@ async def _search(
     except (FilterError, SortError) as exc:
         raise Invalid(str(exc)) from exc
     return {
-        "nodes": [compact_row(n, title, done, labels) for n, title, done, labels in found.rows],
+        "nodes": [
+            compact_row(n, found.names[n.id], done, labels) for n, _, done, labels in found.rows
+        ],
         "total": found.total,
         "next_after": found.next_after,
     }
@@ -249,15 +252,15 @@ async def run_read(
         project = await store.get_project(user_id, node.project_id)
         labels = await store.labels_of(user_id, node.id)
         relations = []
-        titles = {project.id: project.title}
+        titles = {project.id: akte_name(project)}
         for relation, far in await store.relations_of(user_id, node.id):
             if far.project_id not in titles:
-                titles[far.project_id] = (await store.get_project(user_id, far.project_id)).title
+                titles[far.project_id] = akte_name(await store.get_project(user_id, far.project_id))
             relations.append(relation_view(relation, far, titles[far.project_id], node.id))
         siblings = await store.tree(user_id, node.project_id)
         done = progress(siblings).get(node.id)
         out: dict[str, Any] = {
-            "node": node_view(node, project.title, progress=done, labels=labels),
+            "node": node_view(node, akte_name(project), progress=done, labels=labels),
             "relations": relations,
             "reminders": [reminder_view(r) for r in await store.reminders_of(user_id, node.id)],
         }
@@ -348,7 +351,7 @@ async def run_read(
         projects, nodes = await store.list_trash(user_id)
         return {
             "projects": [project_view(p) | {"scope": None} for p in projects],
-            "nodes": [compact_row(n, p.title, None, []) for n, p in nodes],
+            "nodes": [compact_row(n, akte_name(p), None, []) for n, p in nodes],
         }
     raise KeyError(capability)
 

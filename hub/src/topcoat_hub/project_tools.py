@@ -36,6 +36,7 @@ from topcoat_hub.project_changesets import (
     plan_checked,
 )
 from topcoat_hub.project_events import Actor
+from topcoat_hub.project_ident import akte_name
 from topcoat_hub.project_mandates import ScopeRefused, clean_reason
 from topcoat_hub.project_plan import (
     PLAN_DESCRIPTION,
@@ -1022,7 +1023,7 @@ class ProjectTools:
                 problems.append(f"{node.number} {node.title!r} is {node.status}, not open")
             elif project_programs.admin_only(run_of(node).program) and role != "admin":
                 problems.append(f"{node.number} {node.title!r} runs only for an administrator")
-            titles.append(f"{node_view(node, project.title)['ref']} {node.title}")
+            titles.append(f"{node_view(node, akte_name(project))['ref']} {node.title}")
             # the card names what the task waits for, before the click, in the person's language
             task_waits.append([w["number"] for w in waits[str(nid)]])
             apps.append({"application": run_of(node).application, "mode": run_of(node).mode})
@@ -1121,11 +1122,11 @@ async def _preview(
             fields = {
                 "parent": "(top level)"
                 if parent is None
-                else node_view(await store.get_node(user_id, uuid.UUID(parent)), project.title)[
-                    "ref"
-                ]
+                else node_view(
+                    await store.get_node(user_id, uuid.UUID(parent)), akte_name(project)
+                )["ref"]
             }
-        return {"target": node_view(node, project.title)["ref"], "fields": fields}
+        return {"target": node_view(node, akte_name(project))["ref"], "fields": fields}
     project = await store.get_project(user_id, uuid.UUID(args["project_id"]))
     return {"target": project.title, "fields": fields}
 
@@ -1200,7 +1201,8 @@ async def _dispatch(
             "project": project_view(project),
             "nodes_total": len(nodes),
             "nodes": [
-                {k: v for k, v in node_view(n, project.title).items() if k in keep} for n in page
+                {k: v for k, v in node_view(n, akte_name(project)).items() if k in keep}
+                for n in page
             ],
             "next_from": start + size if start + size < len(nodes) else None,
         }
@@ -1313,7 +1315,7 @@ async def _dispatch(
 
 async def _node_out(store: ProjectStore, user_id: uuid.UUID, node: Any) -> dict[str, Any]:
     project = await store.get_project(user_id, node.project_id)
-    return node_view(node, project.title)
+    return node_view(node, akte_name(project))
 
 
 def _uuid_or_none(value: str | None) -> uuid.UUID | None:

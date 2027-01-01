@@ -267,6 +267,61 @@ async def _change_sets(db: AsyncSession, user_id: uuid.UUID, lang: str) -> list[
     ]
 
 
+async def _reviews(
+    db: AsyncSession, user_id: uuid.UUID, lang: str, found: Sequence[Waiting]
+) -> list[Waiting]:
+    """Tasks whose work is done and waits for the person's look (``in_review``): the board's
+    "Your turn" counts them, so this list does too. Not a task that already has a card here
+    (its fix, a release or a question under it), nor one a machine works on."""
+    carded = {uuid.UUID(e.ref_id) for e in found if e.kind in ("release", "question")}
+    taken: set[uuid.UUID] = set()
+    if carded:
+        rows = await db.execute(
+            select(ProjectNode.parent_id, ProjectNode.in_reply_to).where(
+                owned(ProjectNode, user_id), ProjectNode.id.in_(carded)
+            )
+        )
+        taken = {i for pair in rows.all() for i in pair if i is not None}
+    fix_cards = [uuid.UUID(e.ref_id) for e in found if e.kind == "fix"]
+    busy = select(IssueFix.issue_id).where(
+        IssueFix.user_id == user_id,
+        or_(
+            IssueFix.state.in_(("applying", "testing", "queued", "waiting")),
+            IssueFix.id.in_(fix_cards),
+        ),
+    )
+    found_rows = await db.execute(
+        select(ProjectNode, Project)
+        .join(Project, and_(Project.id == ProjectNode.project_id, owned(Project, user_id)))
+        .where(
+            owned(ProjectNode, user_id),
+            ProjectNode.kind == "task",
+            ProjectNode.status == "in_review",
+            ProjectNode.trashed_at.is_(None),
+            ProjectNode.next_iteration.is_(None),
+            ProjectNode.id.not_in(busy),
+            Project.trashed_at.is_(None),
+            Project.status == "active",
+        )
+    )
+    return [
+        _in_akte(
+            Waiting(
+                "review",
+                str(node.id),
+                f"{node.number} {node.title}",
+                application="project",
+                created_at=node.updated_at,
+                open=_place(project, node),
+            ),
+            project,
+            lang,
+        )
+        for node, project in found_rows.all()
+        if node.id not in taken
+    ]
+
+
 async def _messages(db: AsyncSession, user_id: uuid.UUID, lang: str) -> list[Waiting]:
     """Messages that need the person's release, and open questions an employee asked. A question
     the person noted down themselves is a note of theirs, not something that waits for them."""
@@ -483,6 +538,7 @@ async def open_things(
         *await _fixes(db, fixes, user_id, lang),
         *await _memory(db, user_id, lang),
     ]
+    found += await _reviews(db, user_id, lang, found)
     items = [i for i in kept if i.kind in NOTICES]
     told = await _asked_back(
         db, user_id, {i.source_ref for i in items if i.kind == "order_waiting" and i.source_ref}

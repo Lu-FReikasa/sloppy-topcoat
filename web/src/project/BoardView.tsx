@@ -9,7 +9,7 @@ import type { ProjectNode } from "./types";
 const TOO_SOON_MS = 900;
 
 /** The board: by whose turn it is, not by status (lu, 2026-12-28). A card of the person's column
- *  says what is asked and has one button. "Close" finishes a task; every other button opens what
+ *  and of "Stuck" says what is asked and has one button. "Close" finishes a task; every other button opens what
  *  asks: the question, the message or the task, or "Waiting for you" for a proposal. */
 export function BoardView({
   tasks,
@@ -102,7 +102,7 @@ export function BoardView({
                       {task.title}
                     </button>
                     <div className="project-cardmeta">
-                      {column === "you" && (
+                      {(column === "you" || column === "stuck") && (
                         <span className={`project-turn is-${turn}`}>
                           {t(`project.board.tags.${turn}`)}
                         </span>
@@ -115,7 +115,7 @@ export function BoardView({
                       <PriorityMark priority={task.priority} />
                       <DueText node={task} now={now} zone={zone} />
                       <LabelChips labels={task.labels} />
-                      {column === "you" && (
+                      {(column === "you" || column === "stuck") && (
                         <button
                           type="button"
                           className="project-turn-action"

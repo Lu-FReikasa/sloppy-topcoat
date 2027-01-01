@@ -19,7 +19,7 @@ import zipfile
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import clock
@@ -34,6 +34,7 @@ from topcoat_hub.models import (
 from topcoat_hub.project_base import by_number, get_nodes, get_project, owned
 from topcoat_hub.project_events import KINDS, EventLog, verify
 from topcoat_hub.project_events import view as event_view
+from topcoat_hub.project_ident import akte_name
 from topcoat_hub.project_progress import progress
 from topcoat_hub.project_shapes import node_view, project_view, reminder_view
 
@@ -74,7 +75,7 @@ async def build(
             for lb in sorted(used.values(), key=lambda lb: lb.title)
         ],
         "nodes": [
-            node_view(n, project.title, progress=done.get(n.id), labels=labels.get(n.id, []))
+            node_view(n, akte_name(project), progress=done.get(n.id), labels=labels.get(n.id, []))
             | {"reminders": [reminder_view(r) for r in reminders.get(n.id, [])]}
             for n in nodes
         ],
@@ -142,7 +143,7 @@ async def _relations(
         n.id: (n, t)
         for n, t in (
             await db.execute(
-                select(ProjectNode, Project.title)
+                select(ProjectNode, func.coalesce(Project.identifier, Project.title))
                 .join(Project, Project.id == ProjectNode.project_id)
                 .where(owned(ProjectNode, user_id), ProjectNode.id.in_(wanted))
             )

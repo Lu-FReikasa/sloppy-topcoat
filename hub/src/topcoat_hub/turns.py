@@ -102,7 +102,8 @@ async def turns(
     asks: dict[uuid.UUID, tuple[str, str | None]] = {}
     elsewhere = 0
     for entry in waiting:
-        if (entry.akte or {}).get("id") != str(project_id):
+        # "review" is the task's own status, which decides below
+        if entry.kind == "review" or (entry.akte or {}).get("id") != str(project_id):
             continue
         node_id = _entry_node(entry, by_run)
         task = _task_of(nodes, node_id)

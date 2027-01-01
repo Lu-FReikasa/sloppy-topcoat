@@ -27,6 +27,7 @@ from topcoat_hub.project_base import (
     lock_projects,
     owned,
 )
+from topcoat_hub.project_ident import akte_name
 from topcoat_hub.project_tree import TreeError, check_blocking
 
 MAX_OPEN_PER_NODE = 200
@@ -35,7 +36,7 @@ _REPORT_KINDS = ("supersedes",)
 
 
 def _ref(project: Project, node: ProjectNode) -> str:
-    return f"{project.title} {node.number}"
+    return f"{akte_name(project)} {node.number}"
 
 
 def _check_pair(kind: str, node: ProjectNode, other: ProjectNode) -> None:

@@ -81,6 +81,7 @@ from topcoat_hub.project_digest import project_digest
 from topcoat_hub.project_events import KINDS, PERSON
 from topcoat_hub.project_events import view as event_view
 from topcoat_hub.project_filter import FilterError, help_text
+from topcoat_hub.project_ident import akte_name
 from topcoat_hub.project_iterations import IterationStore, iteration_view, results_of
 from topcoat_hub.project_progress import progress
 from topcoat_hub.project_runs import ProgramsBusy, RunError, batch_view
@@ -303,7 +304,7 @@ async def read_project(
     return {
         "project": {**project_view(project), "too_deep": project.id in deep},
         "nodes": [
-            node_view(n, project.title, progress=done.get(n.id), labels=labels.get(n.id, []))
+            node_view(n, akte_name(project), progress=done.get(n.id), labels=labels.get(n.id, []))
             for n in nodes
         ],
     }
@@ -491,7 +492,7 @@ async def create_node(
         project = await store.get_project(user.uuid, project_id)
     except ProjectError as exc:
         raise _refused(exc) from exc
-    return node_view(node, project.title)
+    return node_view(node, akte_name(project))
 
 
 @router.patch("/nodes/{node_id}", response_model=NodeOut, response_model_exclude_unset=True)
@@ -516,7 +517,7 @@ async def update_node(
         project = await store.get_project(user.uuid, node.project_id)
     except ProjectError as exc:
         raise _refused(exc) from exc
-    return node_view(node, project.title)
+    return node_view(node, akte_name(project))
 
 
 class CompleteBody(BaseModel):
@@ -541,7 +542,7 @@ async def complete_node(
         project = await store.get_project(user.uuid, node.project_id)
     except ProjectError as exc:
         raise _refused(exc) from exc
-    return {**node_view(node, project.title), "reopened": node.status != "done"}
+    return {**node_view(node, akte_name(project)), "reopened": node.status != "done"}
 
 
 class BatchBody(BaseModel):
@@ -628,7 +629,7 @@ async def put_requirements(
         project = await _store(request).get_project(user.uuid, node.project_id)
     except ProjectError as exc:
         raise _refused(exc) from exc
-    return node_view(node, project.title)
+    return node_view(node, akte_name(project))
 
 
 class IterateBody(BaseModel):
@@ -900,7 +901,7 @@ async def file_issue(
     except ProjectError as exc:
         raise _refused(exc) from exc
     return {
-        "task": node_view(task, project.title),
+        "task": node_view(task, akte_name(project)),
         "similar": [{"id": str(n.id), "number": n.number, "title": n.title} for n in alike],
     }
 
@@ -1014,7 +1015,7 @@ async def move_node(
         project = await store.get_project(user.uuid, node.project_id)
     except ProjectError as exc:
         raise _refused(exc) from exc
-    return node_view(node, project.title)
+    return node_view(node, akte_name(project))
 
 
 @router.post("/nodes/{node_id}/answer", response_model=NodeOut, response_model_exclude_unset=True)
@@ -1030,7 +1031,7 @@ async def answer_question(
         project = await store.get_project(user.uuid, node.project_id)
     except ProjectError as exc:
         raise _refused(exc) from exc
-    return node_view(node, project.title)
+    return node_view(node, akte_name(project))
 
 
 @router.post("/nodes/{node_id}/decide", response_model=NodeOut, response_model_exclude_unset=True)
@@ -1050,7 +1051,7 @@ async def decide_request(
         project = await store.get_project(user.uuid, node.project_id)
     except ProjectError as exc:
         raise _refused(exc) from exc
-    return node_view(node, project.title)
+    return node_view(node, akte_name(project))
 
 
 class RunScope(BaseModel):
@@ -1105,7 +1106,7 @@ async def _readable(request: Request, user_id: uuid.UUID, view: dict[str, Any]) 
         project = await store.get_project(user_id, node.project_id)
     except (ValueError, ProjectError):
         return view
-    shown = node_view(node, project.title)
+    shown = node_view(node, akte_name(project))
     return {
         **view,
         "preview": {**preview, "parent": {"ref": shown["ref"], "title": node.title}},
@@ -1213,7 +1214,7 @@ async def revert_node(
         project = await store.get_project(user.uuid, node.project_id)
     except ProjectError as exc:
         raise _refused(exc) from exc
-    return node_view(node, project.title)
+    return node_view(node, akte_name(project))
 
 
 @router.get("/nodes/{node_id}/diff", response_model=NodeDiff)
@@ -1598,7 +1599,7 @@ async def supersede_report(
         project = await store.get_project(user.uuid, new.project_id)
     except ProjectError as exc:
         raise _refused(exc) from exc
-    return node_view(new, project.title)
+    return node_view(new, akte_name(project))
 
 
 # --- the trash: by hand, never by the agent
@@ -1628,7 +1629,7 @@ async def read_trash(request: Request, user: CurrentUser = Depends(api_user)) ->
     projects, nodes = await _store(request).list_trash(user.uuid)
     return {
         "projects": [project_view(p) for p in projects],
-        "nodes": [node_view(n, p.title) | {"project_title": p.title} for n, p in nodes],
+        "nodes": [node_view(n, akte_name(p)) | {"project_title": p.title} for n, p in nodes],
     }
 
 
@@ -1679,7 +1680,7 @@ async def trash_node(
         project = await store.get_project(user.uuid, node.project_id)
     except ProjectError as exc:
         raise _refused(exc) from exc
-    return node_view(node, project.title)
+    return node_view(node, akte_name(project))
 
 
 @router.post("/nodes/{node_id}/restore", response_model=NodeOut, response_model_exclude_unset=True)
@@ -1692,7 +1693,7 @@ async def restore_node(
         project = await store.get_project(user.uuid, node.project_id)
     except ProjectError as exc:
         raise _refused(exc) from exc
-    return node_view(node, project.title)
+    return node_view(node, akte_name(project))
 
 
 @router.post("/nodes/{node_id}/purge", status_code=204)
@@ -1751,7 +1752,7 @@ async def search_nodes(
         raise _refused(exc) from exc
     return {
         "nodes": [
-            node_view(n, title, progress=done, labels=labels) | {"project_title": title}
+            node_view(n, found.names[n.id], progress=done, labels=labels) | {"project_title": title}
             for n, title, done, labels in found.rows
         ],
         "total": found.total,
@@ -2176,7 +2177,7 @@ async def confirm_issue(
                 node = done
             await services(request).fixes.answered(user.uuid, node_id, True)
             project = await store.get_project(user.uuid, node.project_id)
-            return {"task": node_view(node, project.title), "run": None}
+            return {"task": node_view(node, akte_name(project)), "run": None}
         program = await services(request).fixes.last_program(user.uuid, node_id)
         if program == "issue_plan":  # a settled plan that does not work: investigate again
             program = "issue_investigate"
@@ -2199,4 +2200,4 @@ async def confirm_issue(
         raise _refused(exc) from exc
     project = await store.get_project(user.uuid, node.project_id)
     node = await store.get_node(user.uuid, node_id)
-    return {"task": node_view(node, project.title), "run": str(task.id)}
+    return {"task": node_view(node, akte_name(project)), "run": str(task.id)}

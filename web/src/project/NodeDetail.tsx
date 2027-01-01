@@ -109,7 +109,7 @@ export function NodeDetail({
   const { draft, set, clashes, markSaved, takeStored } = useNodeDraft(node, zone);
   const saveButton = useRef<HTMLButtonElement>(null);
   // a result (a report) is read, not edited: it opens as it looks, a theme in it as a card to try
-  const [preview, setPreview] = useState(node.kind === "report");
+  const [preview, setPreview] = useState(node.kind === "report" || (isIssue(node) && node.body.trim() !== ""));
   const [answer, setAnswer] = useState("");
   // an answer the hub took leaves the field
   const [answered, setAnswered] = useState(node.answer);
@@ -179,6 +179,58 @@ export function NodeDetail({
     <MessageBlock api={api} node={node} onChanged={onChanged} onError={onError} />
   );
 
+  const titleField = (
+    <label>
+      {t("project.nodeTitle")}
+      <input
+        value={draft.title}
+        onChange={(e) => set("title", e.target.value)}
+        maxLength={200}
+      />
+    </label>
+  );
+  const bodyField = (
+    <div className="project-bodyfield">
+      <div className="project-bar">
+        <span id={`body-${node.id}`}>{t("project.body")}</span>
+        <button
+          type="button"
+          aria-pressed={preview}
+          onClick={() => setPreview((v) => !v)}
+        >
+          {preview ? t("project.edit") : t("project.preview")}
+        </button>
+      </div>
+      {preview ? (
+        <div className="project-preview" aria-labelledby={`body-${node.id}`}>
+          <ThemeCardContext.Provider value={api}>
+            {/* the marker that makes it an issue is for the machine, not for reading */}
+            <Markdown text={draft.body.replace(/^Art: issue\n+/m, "")} />
+          </ThemeCardContext.Provider>
+        </div>
+      ) : (
+        <textarea
+          aria-labelledby={`body-${node.id}`}
+          value={draft.body}
+          onChange={(e) => set("body", e.target.value)}
+          rows={5}
+        />
+      )}
+    </div>
+  );
+  // whose turn it is, said at the top: the person's, a machine's, or nobody's
+  const next = asks
+    ? "answer"
+    : node.status === "in_review"
+      ? "look"
+      : node.status === "blocked"
+        ? "stuck"
+        : node.status === "in_progress"
+          ? "running"
+          : node.status === "todo"
+            ? "todo"
+            : "done";
+
   return (
     <div className="project-detail" aria-label={t("project.detail")}>
       <div className="project-detail-main">
@@ -187,69 +239,47 @@ export function NodeDetail({
         <AppBadge application={node.application} mode={node.mode} />
       </h3>
       <p className="project-muted">{nodeRef(node, projects, t)}</p>
+      {isTask && node.status && (
+        <p className={`project-next is-${next}`}>
+          <span className="project-badge">{t(`project.taskStatuses.${node.status}`)}</span>{" "}
+          {t(`project.next.${next}`)}
+        </p>
+      )}
       {asks && question}
       {asks && message}
-      {/* A5 (2026-12-18d): first the action that is due now, then the text, then planning and
-          execution folded away */}
+      {/* first what it is about, then what can be done; planning and execution folded away */}
       {isIssue(node) ? (
-        <IssuePanel
-          api={api}
-          task={node}
-          isAdmin={isAdmin}
-          onChanged={onChanged}
-          onError={onError}
-        />
-      ) : (
-        (canRun || canComplete) && (
-          <div className="project-actions project-due">
-            {canRun && (
-              <button type="button" onClick={() => onRun?.(node)}>
-                {t("project.runNode")}
-              </button>
-            )}
-            {canComplete && (
-              <button type="button" onClick={() => onComplete(node)}>
-                {t("project.complete")}
-              </button>
-            )}
-          </div>
-        )
-      )}
-      <label>
-        {t("project.nodeTitle")}
-        <input
-          value={draft.title}
-          onChange={(e) => set("title", e.target.value)}
-          maxLength={200}
-        />
-      </label>
-      <div className="project-bodyfield">
-        <div className="project-bar">
-          <span id={`body-${node.id}`}>{t("project.body")}</span>
-          <button
-            type="button"
-            aria-pressed={preview}
-            onClick={() => setPreview((v) => !v)}
-          >
-            {preview ? t("project.edit") : t("project.preview")}
-          </button>
-        </div>
-        {preview ? (
-          <div className="project-preview" aria-labelledby={`body-${node.id}`}>
-            <ThemeCardContext.Provider value={api}>
-              <Markdown text={draft.body} />
-            </ThemeCardContext.Provider>
-          </div>
-        ) : (
-          <textarea
-            aria-labelledby={`body-${node.id}`}
-            value={draft.body}
-            onChange={(e) => set("body", e.target.value)}
-            rows={5}
+        <>
+          {bodyField}
+          <IssuePanel
+            api={api}
+            task={node}
+            isAdmin={isAdmin}
+            onChanged={onChanged}
+            onError={onError}
           />
-        )}
-      </div>
-
+          {titleField}
+        </>
+      ) : (
+        <>
+          {(canRun || canComplete) && (
+            <div className="project-actions project-due">
+              {canRun && (
+                <button type="button" onClick={() => onRun?.(node)}>
+                  {t("project.runNode")}
+                </button>
+              )}
+              {canComplete && (
+                <button type="button" onClick={() => onComplete(node)}>
+                  {t("project.complete")}
+                </button>
+              )}
+            </div>
+          )}
+          {titleField}
+          {bodyField}
+        </>
+      )}
       {isTask && node.status && (
         <>
           <label className="project-bar">

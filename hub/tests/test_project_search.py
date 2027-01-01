@@ -463,18 +463,18 @@ async def test_the_reading_tools_answer_compactly(store: ProjectStore, tools: Pr
             caller(), "project.node.search", {"filter": "priority >= 3", "sort": "priority:desc"}
         )
     )["output"]
-    assert [n["ref"] for n in out["nodes"]] == ["Web 1", "Ops 1"]
+    assert [n["ref"] for n in out["nodes"]] == ["WEB 1", "OPS 1"]
     assert set(out["nodes"][0]) == {
         "id", "ref", "kind", "title", "status", "due_at", "priority", "progress", "milestone",
         "labels",
     }  # fmt: skip
     assert out["nodes"][0]["labels"] == ["urgent"] and "body" not in out["nodes"][0]
     agenda = (await run(caller(), "project.agenda", {"days": 7}))["output"]
-    assert [n["ref"] for n in agenda["overdue"]["nodes"]] == ["Web 1"]
-    assert "Web 2" in [n["ref"] for n in agenda["today"]["nodes"]]
-    assert "Web 3" in [n["ref"] for n in agenda["upcoming"]["nodes"]]
+    assert [n["ref"] for n in agenda["overdue"]["nodes"]] == ["WEB 1"]
+    assert "WEB 2" in [n["ref"] for n in agenda["today"]["nodes"]]
+    assert "WEB 3" in [n["ref"] for n in agenda["upcoming"]["nodes"]]
     full = (await run(caller(), "project.node.get", {"node_id": str(t["css"].id)}))["output"]
-    assert full["node"]["ref"] == "Web 2" and full["node"]["labels"] == []
+    assert full["node"]["ref"] == "WEB 2" and full["node"]["labels"] == []
     assert "entries_under_it" not in full
     # a topic with no text of its own is not empty: what hangs under it is said first
     topic = await store.create_node(DEV_ADMIN_ID, web.id, kind="topic", title="Issues")
@@ -484,7 +484,7 @@ async def test_the_reading_tools_answer_compactly(store: ProjectStore, tools: Pr
     assert next(iter(got)) == "entries_under_it" and got["node"]["body"] in ("", None)
     assert got["entries_under_it"]["total"] == 2
     assert [e["title"] for e in got["entries_under_it"]["entries"]] == ["Button dead", "List jumps"]
-    assert [(r["kind"], r["other"]["ref"]) for r in full["relations"]] == [("blocked_by", "Ops 1")]
+    assert [(r["kind"], r["other"]["ref"]) for r in full["relations"]] == [("blocked_by", "OPS 1")]
     summary = (await run(caller(), "project.summary", {"project_id": str(web.id)}))["output"]
     assert summary["summary"].startswith("# Web")
     tl = (

@@ -814,7 +814,8 @@ label + .project-actions {
 }
 
 /* what is asked of the person, and the one button for it */
-.project-column.is-you {
+.project-column.is-you,
+.project-column.is-stuck {
   border-top: 3px solid var(--warn, currentColor);
 }
 
@@ -1442,4 +1443,18 @@ label + .project-actions {
 
 .project-clash p {
   margin: 0 0 0.4rem;
+}
+
+/* whose turn an entry is, under its title */
+.project-next.is-answer,
+.project-next.is-look,
+.project-next.is-stuck {
+  border-left: 3px solid var(--warn, currentColor);
+  padding-left: 0.5rem;
+}
+
+/* one attempt stands alone: its number would restart at 1 */
+.project-fixes {
+  list-style: none;
+  padding-left: 0;
 }

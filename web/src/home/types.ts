@@ -27,6 +27,7 @@ export interface WaitingItem {
     | "change_set"
     | "fix"
     | "question"
+    | "review"
     | "memory_question"
     | "memory_proposal"
     | "notice";

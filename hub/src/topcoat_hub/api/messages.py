@@ -24,6 +24,7 @@ from topcoat_hub.api.project import _refused, _store
 from topcoat_hub.api.project_answers import NodeOut
 from topcoat_hub.auth import CurrentUser, api_user
 from topcoat_hub.message_service import MessageService
+from topcoat_hub.project_ident import akte_name
 from topcoat_hub.project_messages import chain_view
 from topcoat_hub.project_shapes import node_view
 from topcoat_hub.project_store import ProjectError
@@ -78,7 +79,7 @@ async def read_messages(
         )
     except ProjectError as exc:
         raise _refused(exc) from exc
-    return {"messages": [node_view(n, project.title) for n in rows]}
+    return {"messages": [node_view(n, akte_name(project)) for n in rows]}
 
 
 @router.get("/projects/{project_id}/chains", response_model=ChainList)
@@ -106,7 +107,10 @@ async def read_chain(
         rows = await store.messages_of(user.uuid, chain.project_id, chain_id=chain.id)
     except ProjectError as exc:
         raise _refused(exc) from exc
-    return {"chain": chain_view(chain), "messages": [node_view(n, project.title) for n in rows]}
+    return {
+        "chain": chain_view(chain),
+        "messages": [node_view(n, akte_name(project)) for n in rows],
+    }
 
 
 @router.post("/chains/{chain_id}/stop", response_model=ChainStopped)
@@ -154,4 +158,4 @@ async def decide_proposal(
         project = await store.get_project(user.uuid, node.project_id)
     except ProjectError as exc:
         raise _refused(exc) from exc
-    return node_view(node, project.title)
+    return node_view(node, akte_name(project))

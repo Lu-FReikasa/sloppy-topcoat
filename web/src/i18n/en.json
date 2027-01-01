@@ -3094,6 +3094,7 @@
     "board": {
       "columns": {
         "you": "Your turn",
+        "stuck": "Stuck",
         "running": "Running",
         "resting": "Resting",
         "done": "Done"
@@ -3494,7 +3495,15 @@
     "addNew": "+ New",
     "viewMenu": "View ▾",
     "planningFold": "Planning",
-    "executionFold": "Execution"
+    "executionFold": "Execution",
+    "next": {
+      "answer": "Your turn: answer or approve below.",
+      "look": "Your turn: look at the result.",
+      "stuck": "Stuck: the last attempt failed. See below why.",
+      "running": "An agent is working on it. Nothing to do.",
+      "todo": "Not started. You can start it below.",
+      "done": "Closed. Nothing to do."
+    }
   },
   "incognito": {
     "title": "Incognito",
@@ -4700,6 +4709,7 @@
     "markFailed": "Not everything could be marked. What is left is still listed.",
     "showAll": "Show all {{count}}",
     "show": "Show",
+    "review": "Finished work, waiting for your look.",
     "showAkte": "Open the case",
     "decided": "Decided.",
     "answered": "Your answer is saved.",
@@ -4949,7 +4959,9 @@
       "pause": "Pause",
       "speed": "Speed",
       "frame": "Picture"
-    }
+    },
+    "moreTools": "More tools: hint, own plan, brief, permissions",
+    "earlierAttempts": "Earlier attempts: {{count}}"
   },
   "sheets": {
     "title": "Sheets",
