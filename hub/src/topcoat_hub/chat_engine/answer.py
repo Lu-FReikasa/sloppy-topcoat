@@ -2731,6 +2731,10 @@ async def _secretary_route(
     # two short questions side by side: what to do with the message, and where it belongs (D138)
     decision, place = await asyncio.gather(secretary.route(*said), akten_place.ask(*said, desk))
     decision = _settled_route(turn, decision)
+    if decision is not None:
+        decision = await secretary.back_to_reporter(
+            state.sessionmaker, user.uuid, turn.conversation_id, turn.last_user_text, decision
+        )
     turn.looks = decision is not None and decision.looks
     if place is not None and turn.message_id is not None:
         await _file_turn(request, user, turn, decision, place, desk)

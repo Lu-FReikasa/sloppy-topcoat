@@ -1696,6 +1696,10 @@
             },
             "maxItems": 3
           },
+          "earlier": {
+            "type": "string",
+            "maxLength": 4000
+          },
           "report_when_done": {
             "type": "boolean"
           },

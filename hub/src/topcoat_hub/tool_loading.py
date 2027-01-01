@@ -127,7 +127,11 @@ def load(group: Any, tools: list[dict[str, Any]], loaded: set[str]) -> tuple[boo
     caps = sorted(c for c in _capabilities(tools) if group_key(c) == key)
     if not caps:
         known = ", ".join(k for k, _, _ in _profile(tools, loaded)) or "none"
-        return False, f"there is no tool group {key!r} in this run; groups you can load: {known}"
+        return False, (
+            f"there is no tool group {key!r} in this run; groups you can load: {known}. If the "
+            "task needs those tools, do not search for a replacement: answer now and say which "
+            "tools are missing."
+        )
     if key in loaded:
         return False, f"the group {key} is loaded already: {', '.join(caps)}"
     loaded.add(key)

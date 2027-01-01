@@ -32,7 +32,7 @@ import json
 import logging
 import re
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -44,6 +44,7 @@ from topcoat_hub import (
     agent_contract,
     answer_conflicts,
     folder_releases,
+    follow_up,
     kb_proposals,
     order_steps,
     place_proposals,
@@ -594,6 +595,7 @@ async def hand_on(
         payload["said"] = said
     if brief:  # what the chat settled before it handed on (D149)
         payload["brief"] = brief
+    await _take_earlier(service, user_id, conversation_id, decision, payload, from_person)
     messages.validate(type_, APPLICATION, decision.to, payload)  # MessageError is a ValueError
     # D138 step 5: into the Akte the turn was filed into, else the Secretary project as before
     akte = project_id
@@ -646,6 +648,24 @@ async def hand_on(
         await db.commit()
         await db.refresh(order)
     return HandedOn(order, node, reason)
+
+
+async def _take_earlier(
+    service: Any,
+    user_id: uuid.UUID,
+    conversation_id: uuid.UUID | None,
+    decision: Route,
+    payload: dict[str, Any],
+    from_person: bool,
+) -> None:
+    """A person's follow-up takes what was found along (``earlier``). Never to Research, which
+    goes to the internet with what it reads."""
+    if not from_person or conversation_id is None or decision.to == "research":
+        return
+    named = "\n".join([decision.topic, *payload.get("said", [])[-1:]])
+    found = await earlier_finding(service.store._sessionmaker, user_id, conversation_id, named)
+    if found is not None:
+        payload["earlier"] = found[1]
 
 
 SAID_CHARS = 1500  # of each of the person's messages that go along (assistant.request ``said``)
@@ -1195,6 +1215,66 @@ async def results_block(
         + "\n\n".join(parts)
         + "\n\n"
     )
+
+
+EARLIER_CHARS = 4000  # of the finding a follow-up takes along (assistant.request ``earlier``)
+
+
+async def earlier_finding(
+    sessionmaker: async_sessionmaker[AsyncSession],
+    user_id: uuid.UUID,
+    conversation_id: uuid.UUID,
+    said: str,
+) -> tuple[str, str] | None:
+    """``(employee, finding)``: the newest finished order of this conversation whose task or
+    result names something ``said`` names. The same orders are left out as in
+    :func:`results_block` (a confidential Akte, a screen read the conversation does not carry)."""
+    from topcoat_hub import screen_reads
+
+    async with sessionmaker() as db:
+        store = OrderStore(db, user_id)
+        orders = await store.listed(conversation_id, limit=CARDS, checks=False)
+        orders = [o for o in orders if o.status == "done"]
+        if not orders:
+            return None
+        closed = await _confidential(db, user_id, orders)
+        marked = await screen_reads.conversation_marked(db, user_id, conversation_id)
+        for o in orders[:RESULTS]:
+            result = await store.result_of(o) if o.id not in closed else None
+            if result is None or (not marked and await _order_marked(db, user_id, o)):
+                continue
+            found = result_forms.details_of(
+                result.message_type or "", _payload(result, False, "en"), EARLIER_CHARS - 400
+            )
+            if follow_up.about(said, f"{o.topic}\n{found}"):
+                head = f"{_title(o.target, 'en')}, task {json.dumps(o.topic, ensure_ascii=False)}:"
+                return o.target, f"{head}\n{found}"[:EARLIER_CHARS]
+    return None
+
+
+async def back_to_reporter(
+    sessionmaker: async_sessionmaker[AsyncSession],
+    user_id: uuid.UUID,
+    conversation_id: uuid.UUID | None,
+    text: str,
+    decision: Route,
+) -> Route:
+    """A follow-up about what Administration found stays there: Development reads code and has no
+    tool for a machine. Only a message that asks about code itself goes to it."""
+    if (
+        conversation_id is None
+        or not decision.hands_on
+        or decision.to != "dev"
+        or MACHINES not in targets()
+        or follow_up.asks_for_code(text)
+    ):
+        return decision
+    found = await earlier_finding(
+        sessionmaker, user_id, conversation_id, f"{text}\n{decision.topic}"
+    )
+    if found is None or found[0] != MACHINES:
+        return decision
+    return replace(decision, to=MACHINES)
 
 
 # --- work cards and "talk to … directly" (issue #37) ---------------------------------------------
