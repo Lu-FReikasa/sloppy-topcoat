@@ -112,7 +112,10 @@ async def test_a_taken_go_test_name_gives_one_go_runs(taken: str, free: str) -> 
     async def read(paths: list[str]) -> dict[str, str | None]:
         return {p: "package a\n" if p == taken else None for p in paths}
 
-    assert (await fix_steps.free_test_path(taken, read))[0] == free
+    # a file a draft gives as new, or one too large to show whole, gets a name beside it
+    assert (await fix_steps.free_test_path(taken, read, extend=False))[0] == free
+    # a small one takes the new test in
+    assert (await fix_steps.free_test_path(taken, read))[0] == taken
 
 
 @pytest.mark.asyncio
