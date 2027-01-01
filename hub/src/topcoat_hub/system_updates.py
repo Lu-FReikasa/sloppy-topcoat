@@ -138,6 +138,7 @@ class SystemUpdateService:
         self.sessions = sessions
         self.settings = settings
         self.publish = publish
+        self._task: asyncio.Task[None] | None = None
 
     async def collect(self, node_id: uuid.UUID) -> None:
         """Read one node now. A failed attempt keeps what the last good one brought."""
@@ -191,8 +192,18 @@ class SystemUpdateService:
                 log.exception("system updates: reading node %s failed", node_id)
         return len(due)
 
-    async def scheduler(self) -> None:
-        while True:
+    def start(self) -> None:
+        """Read on a timer, unless the interval is 0 (only on demand)."""
+        if self.settings.system_updates_interval_seconds > 0:
+            self._task = asyncio.create_task(self._scheduler())
+
+    async def stop(self) -> None:
+        if self._task is not None:
+            self._task.cancel()
+            await asyncio.gather(self._task, return_exceptions=True)
+
+    async def _scheduler(self) -> None:
+        while True:  # until stop() cancels it
             try:
                 await self.collect_due()
             except Exception:
