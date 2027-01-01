@@ -1100,6 +1100,7 @@
     "grantsSave": "Save",
     "grantsSaved": "Saved",
     "cap": {
+      "storage": {"scan": "Shows what takes up the space in chosen folders: names and sizes, for you only."},
       "unraid": {
         "array": "State of the Unraid array: parity check or rebuild with its progress, mover, and each disk with temperature, errors and fill level."
       },
@@ -5778,6 +5779,37 @@
     "suggestionCopy": "Copy the suggested lines",
     "suggestionClose": "Hide the suggestion",
     "placeMoved": "The lines to change (before: {{where}}) are not in the file any more: it changed since the suggestion was made."
+  },
+  "storage": {
+    "tab": {
+      "files": "Files",
+      "usage": "Disk usage"
+    },
+    "choose": "Folders to analyse",
+    "readOnly": "names and sizes only",
+    "noNodes": "No machine is paired yet.",
+    "rootsIntro": "The folders or whole drives of this machine whose names and sizes you want to see here. No file content is read, and the assistant cannot use this view. The node reads as its own service account: what it may not open is counted, not shown.",
+    "addLabel": "Folder or drive",
+    "add": "Add",
+    "remove": "Remove",
+    "removeRoot": "Remove {{path}}",
+    "problem": {
+      "empty": "Name a folder or a drive.",
+      "notAbsolute": "Give the full path, such as D:\\ or /srv/data.",
+      "unc": "Network paths are not possible here.",
+      "dots": "The path must not contain . or .. parts.",
+      "stream": "The path must not contain a colon after the drive.",
+      "tooLong": "The path is too long."
+    },
+    "walking": "Counting, {{files}} files so far …",
+    "stopWaiting": "Stop waiting",
+    "up": "Up",
+    "files": "{{n}} files",
+    "rescan": "Scan again",
+    "leftOut": "Left out of the whole chosen drive or folder: {{unreadable}} folders the node may not open, {{other}} other file systems.",
+    "more": "{{n}} smaller entries, {{size}} together",
+    "largest": "Largest files below",
+    "noLargest": "No file of 10 MiB or more."
   },
   "openPlace": {
     "suggestion": "The change it suggests: you make it yourself",
