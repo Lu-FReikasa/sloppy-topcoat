@@ -780,7 +780,7 @@ class ChatDigester:
         stored; ``"busy"`` if the try failed because the node could not take it now (offline,
         busy, restarting: worth trying again later); ``None`` if it could not be written."""
         tries: list[tuple[str, str | None]] = []
-        chosen = await self.memory._model()
+        chosen = await self.memory._model(summary=True)
         log.info("pick: chat summary by %s (source=background role)", chosen)
         model, sep, node = chosen.rpartition("@")
         tries.append((model, node) if sep else (chosen, None))
