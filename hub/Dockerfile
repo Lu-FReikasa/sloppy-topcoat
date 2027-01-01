@@ -1,6 +1,6 @@
 # Hub image (API + built web GUI). Build context is the repository root:
 #   docker build -f hub/Dockerfile .
-FROM node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS web
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS web
 WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
