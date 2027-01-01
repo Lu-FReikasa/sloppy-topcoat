@@ -290,7 +290,7 @@ async def _reviews(
             IssueFix.id.in_(fix_cards),
         ),
     )
-    rows = await db.execute(
+    found_rows = await db.execute(
         select(ProjectNode, Project)
         .join(Project, and_(Project.id == ProjectNode.project_id, owned(Project, user_id)))
         .where(
@@ -317,7 +317,7 @@ async def _reviews(
             project,
             lang,
         )
-        for node, project in rows.all()
+        for node, project in found_rows.all()
         if node.id not in taken
     ]
 
