@@ -77,6 +77,9 @@ services:
       TOPCOAT_KNOWLEDGE_EXCLUDE: ${TOPCOAT_KNOWLEDGE_EXCLUDE:-}
       TOPCOAT_KNOWLEDGE_REINDEX_SECONDS: ${TOPCOAT_KNOWLEDGE_REINDEX_SECONDS:-21600}
       TOPCOAT_REDACT_DOMAINS: ${TOPCOAT_REDACT_DOMAINS:-}
+      # engines whose outage makes the hub wait and ask a web search again (search_gate.py).
+      # No colon in the default: an empty value in hub.env stays empty (wait for no engine).
+      TOPCOAT_SEARCH_MAIN_ENGINES: ${TOPCOAT_SEARCH_MAIN_ENGINES-google cse}
     ports:
       - "8443:8443"
     volumes:
