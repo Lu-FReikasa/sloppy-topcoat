@@ -329,7 +329,7 @@ async def test_a_whole_file_never_costs_the_step_its_order_or_its_place() -> Non
     assert "the rest of this part left out" in small
     for kept in (given["step"], given["code"].partition("## Your place in it")[2]):
         assert kept and kept in small
-    assert small.endswith(block["prompt"].rpartition("{{hint}}")[2])
+    assert small.endswith(given["form"])
     # however much is missing: a shortened section one character too long let the blind cut through
     total = prompt_budget.message_chars(messages)
     for missing in range(1, 300):
