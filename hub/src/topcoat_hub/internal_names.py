@@ -32,7 +32,7 @@ from urllib.parse import unquote
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from topcoat_hub import machines
+from topcoat_hub import machines, tool_groups
 from topcoat_hub.chat_store import get_hub_setting
 from topcoat_hub.models import InventoryItem, Message, Node, Order, ProjectNode
 from topcoat_hub.redaction import PRIVATE_TLDS
@@ -80,6 +80,7 @@ _LOOSE_PLACES = (
         rf"[\"'`„“”*]*({_LABEL})(?![\w\-]|\.\w)"
     ),
 )
+_EVIDENCE = re.compile(r"#E\d")
 _VERSION = re.compile(r"(?i)^v?\d+(?:[a-z]\d*)?$")
 _SEPARATORS = re.compile(r"[-_.\s]+")
 # an address of the own network written with other separators ("10-0-0-12"): the redaction layer
@@ -111,6 +112,18 @@ def _distinct(name: str) -> bool:
     return "-" in name or any(c.isdigit() for c in name)
 
 
+def _own_citation(text: str, m: re.Match[str]) -> bool:
+    """``knowledge.read@knowledge#E3``: how the hub writes the source of one of its own views
+    (message_result), not a user at a machine. A server's citation keeps naming the server."""
+    if not _EVIDENCE.match(text, m.end(1)):
+        return False
+    capability, _, view = m.group().partition("@")
+    view = view.lower()
+    if "." not in capability:
+        return False
+    return view in tool_groups.HUB_VIEWS or capability.split(".")[0].lower() == view
+
+
 def hosts_in(text: str, domains: Iterable[str] = ()) -> set[str]:
     """The host names ``text`` writes in a place where only a host stands, in lower case."""
     zones = [*PRIVATE_TLDS, *(d.strip().lower().strip(".") for d in domains if d.strip())]
@@ -118,7 +131,7 @@ def hosts_in(text: str, domains: Iterable[str] = ()) -> set[str]:
     own = re.compile(rf"(?i)(?<![\w.\-])((?:{_LABEL}\.)+)(?:{ends})(?![\w\-]|\.\w)")
     found = {label for m in own.finditer(text) for label in m.group(1).split(".") if label}
     for place in _HOST_PLACES:
-        found |= {m.group(1) for m in place.finditer(text)}
+        found |= {m.group(1) for m in place.finditer(text) if not _own_citation(text, m)}
     for place in _LOOSE_PLACES:
         found |= {
             m.group(1)

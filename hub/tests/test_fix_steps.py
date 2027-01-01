@@ -1303,3 +1303,28 @@ def test_a_given_plan_keeps_its_test_file_step_beside_its_own_test() -> None:
     doc = {"steps": [step, code], "test": {"path": "web/src/b.test.ts", "do": "t"}}
     assert len(fs.tests_out_of_steps({**doc, "given": True})["steps"]) == 2
     assert len(fs.tests_out_of_steps(doc)["steps"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_component_without_a_test_is_shown_the_test_that_renders_it() -> None:
+    """Live 2027-01-01, issue 2.57: ProgramWindow has no test; Desktop's tests render it."""
+    component = "web/src/desktop/ProgramWindow.tsx"
+    live = {
+        "web/src/desktop/Desktop.test.tsx": 'import { Desktop } from "./Desktop";\n// dashboard',
+        "web/src/desktop/Desktop.single.test.tsx": (
+            'import { Desktop } from "./Desktop";\nfunction showSingle() {} // Chat start'
+        ),
+    }
+    uses = {"ProgramWindow": ["web/src/desktop/Desktop.tsx"], "Desktop": list(live)}
+
+    async def read(paths: list[str]) -> dict[str, str | None]:
+        return {p: live.get(p) for p in paths}
+
+    async def search(pattern: str, path: str) -> list[str]:
+        return next(v for k, v in uses.items() if f"/{k}[" in pattern)
+
+    step = fs.Step(1, component, "ProgramWindow", "", "a click on Chat goes to the start", "in")
+    plan = fs.Plan("s", [step], "web/src/desktop/ProgramWindow.test.tsx", "click Chat in single")
+    shown = await fs.test_context(plan, {component: "x"}, read, search)
+    assert "Desktop.single.test.tsx, which renders " + component in shown
+    assert "showSingle" in shown
