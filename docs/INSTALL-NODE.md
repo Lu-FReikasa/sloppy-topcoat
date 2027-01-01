@@ -1117,7 +1117,9 @@ uninstall". Check afterwards: the node page shows the card *Update* without a hi
 
 **Every later update:** node page → *Update* → **Auf x.y.z aktualisieren**. The node fetches and
 verifies the build, the updater replaces the program, restarts the node and waits up to two minutes
-for the new version to report back; otherwise it restores the old program. Result and reason show in
+for the new version to report back; otherwise it restores the old program. Before that it tries to start the new build's updater
+and refuses the build if that fails. If you replace the program file by hand, an updater from such a release
+restarts itself; with an older one restart `topcoat-node-updater` too. Result and reason show in
 the node's events. For an existing node the action must be allowed first (the card has a button;
 it adds `node.update` to `allowed_actions`). The channel is `config.update.channel` (`stable` or `test`).
 

@@ -24,11 +24,21 @@ type Host interface {
 	// RestoreProgram puts the file kept by the last ReplaceProgram back; it does nothing when
 	// ReplaceProgram did not keep one (ReplaceProgram first removes a leftover of an older update).
 	RestoreProgram(ctx context.Context) error
+	// CheckProgram starts the updater inside data (`updater --selftest`) without installing it and
+	// reports why it does not run. The node's confirmation after the swap proves only the node part.
+	CheckProgram(ctx context.Context, data []byte) error
+	// ProgramReplaced reports that the program file was replaced from outside (an install by hand)
+	// and that the updater in the new file runs, so this process should hand over to it.
+	ProgramReplaced(ctx context.Context) bool
 }
 
 // ErrApplied is returned by Run after a successful update: the updater itself still runs the old
 // code, so the caller ends the process and the service manager starts the new one.
 var ErrApplied = errors.New("update applied; the updater restarts to run the new program")
+
+// ErrReplaced is returned by Run when the program file was replaced by hand: like after an update,
+// the caller ends the process and the service manager starts the new program.
+var ErrReplaced = errors.New("the program file was replaced; the updater restarts to run it")
 
 // Outcome is what one Apply call did.
 type Outcome int
@@ -98,7 +108,8 @@ func (u *Updater) poll() time.Duration {
 }
 
 // Run is the updater service: it writes its heartbeat, recovers an interrupted update and applies
-// staged builds until ctx ends. It returns ErrApplied after a successful update.
+// staged builds until ctx ends. It returns ErrApplied after a successful update and ErrReplaced
+// when the program was replaced by hand.
 func (u *Updater) Run(ctx context.Context) error {
 	if err := u.Layout.EnsureDir(); err != nil {
 		return err
@@ -115,6 +126,9 @@ func (u *Updater) Run(ctx context.Context) error {
 		}
 		if out == Applied {
 			return ErrApplied
+		}
+		if out == NothingToDo && err == nil && u.Host.ProgramReplaced(ctx) {
+			return ErrReplaced
 		}
 		if err := u.sleep(ctx, u.poll()); err != nil {
 			return err
@@ -166,6 +180,14 @@ func (u *Updater) Apply(ctx context.Context) (Outcome, error) {
 	m, err := Check(u.Keys, manifest, sigLine, binary, u.Plat, u.Installed)
 	if err != nil {
 		return u.reject(ready.Version, "staged build refused: "+err.Error())
+	}
+	// An updater that cannot start would leave the node running and every later update stuck:
+	// nothing rolls that back, so it is tried before anything changes.
+	if err := u.Host.CheckProgram(ctx, binary); err != nil {
+		if ctx.Err() != nil { // the updater is stopping: the request stays for its next start
+			return NothingToDo, ctx.Err()
+		}
+		return u.reject(m.Version, "the updater of the new build does not start: "+err.Error())
 	}
 	// The request is consumed before anything changes: a crash must not apply it twice.
 	removeIfExists(u.Layout.ready())

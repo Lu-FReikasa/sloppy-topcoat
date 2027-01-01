@@ -340,8 +340,17 @@ type fakeHost struct {
 	starts   int
 	// onStart is called when the node starts with the current program, like the real node writing
 	// its confirmation.
-	onStart func(program []byte)
+	onStart  func(program []byte)
+	checkErr error
+	swapped  bool // the program file was replaced from outside
 }
+
+func (h *fakeHost) CheckProgram(context.Context, []byte) error {
+	h.log = append(h.log, "check")
+	return h.checkErr
+}
+
+func (h *fakeHost) ProgramReplaced(context.Context) bool { return h.swapped }
 
 func (h *fakeHost) StopNode(context.Context) error {
 	h.log = append(h.log, "stop")
@@ -458,7 +467,7 @@ func TestApplySuccess(t *testing.T) {
 	if string(h.program) != "NODE 0.2.0" || !h.running {
 		t.Fatalf("program=%q running=%v", h.program, h.running)
 	}
-	if got := strings.Join(h.log, ","); got != "stop,replace,start" {
+	if got := strings.Join(h.log, ","); got != "check,stop,replace,start" {
 		t.Fatalf("host calls = %s", got)
 	}
 	if r := result(t, u); !r.OK || r.Version != "0.2.0" {
@@ -557,7 +566,7 @@ func TestApplyRollsBackWhenTheNewNodeDoesNotConfirm(t *testing.T) {
 	if string(h.program) != "old program" || !h.running {
 		t.Fatalf("program=%q running=%v", h.program, h.running)
 	}
-	if got := strings.Join(h.log, ","); got != "stop,replace,start,stop,restore,start" {
+	if got := strings.Join(h.log, ","); got != "check,stop,replace,start,stop,restore,start" {
 		t.Fatalf("host calls = %s", got)
 	}
 	if r := result(t, u); r.OK || !strings.Contains(r.Reason, "did not report back") {
@@ -824,5 +833,52 @@ func TestTheUpdaterRefusesDirectoriesThatAreLinks(t *testing.T) {
 	entries, _ := os.ReadDir(elsewhere)
 	if len(entries) != 0 {
 		t.Fatalf("something was written through the link: %v", entries)
+	}
+}
+
+func TestApplyRefusesAProgramWhoseUpdaterDoesNotStart(t *testing.T) {
+	k := newKeys(t)
+	u, h := newUpdater(t, k)
+	h.checkErr = errors.New("exit status 2")
+	stage(t, u, k, nil, nil)
+
+	out, err := u.Apply(context.Background())
+	if out != Failed || err == nil {
+		t.Fatalf("outcome %v, err %v", out, err)
+	}
+	if strings.Join(h.log, " ") != "check" || string(h.program) != "old program" || !h.running {
+		t.Fatalf("the node was touched: %v, program %q", h.log, h.program)
+	}
+	if r := u.Layout.TakeResult(); r == nil || r.OK || !strings.Contains(r.Reason, "updater") {
+		t.Fatalf("result = %+v", r)
+	}
+}
+
+func TestRunEndsWhenTheProgramFileWasReplacedFromOutside(t *testing.T) {
+	u, h := newUpdater(t, newKeys(t))
+	h.swapped = true
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := u.Run(ctx); !errors.Is(err, ErrReplaced) {
+		t.Fatalf("Run = %v, want ErrReplaced", err)
+	}
+}
+
+func TestApplyKeepsTheBuildWhenTheUpdaterStopsDuringTheCheck(t *testing.T) {
+	k := newKeys(t)
+	u, h := newUpdater(t, k)
+	stage(t, u, k, nil, nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	h.checkErr = context.Canceled
+
+	if out, _ := u.Apply(ctx); out != NothingToDo {
+		t.Fatalf("outcome %v", out)
+	}
+	if r := u.Layout.TakeResult(); r != nil {
+		t.Fatalf("a shutdown was reported as a failed update: %+v", r)
+	}
+	if _, err := os.Stat(u.Layout.ready()); err != nil {
+		t.Fatal("the request is gone, the update would never be applied")
 	}
 }

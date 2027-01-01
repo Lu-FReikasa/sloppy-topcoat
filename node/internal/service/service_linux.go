@@ -323,11 +323,9 @@ func RunWindowsService(string, func(stop <-chan struct{}) int) int { return 1 }
 func NewHost() update.Host { return newLinuxHost(realSys()) }
 
 func newLinuxHost(s linuxSys) update.Host {
-	return &fileHost{
-		program: s.binPath,
-		stop:    func(context.Context) error { return s.run("systemctl", "stop", Name) },
-		start:   func(context.Context) error { return s.run("systemctl", "start", Name) },
-	}
+	return newFileHost(s.binPath,
+		func(context.Context) error { return s.run("systemctl", "stop", Name) },
+		func(context.Context) error { return s.run("systemctl", "start", Name) })
 }
 
 // stateFlag is the command line part that hands the updater's directory to node and updater.

@@ -4,7 +4,10 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
+	"time"
 )
 
 // UpdaterName is the service / unit name of the privileged updater (E2-06, D50): the same program
@@ -22,6 +25,17 @@ type fileHost struct {
 	program string // the installed program file
 	stop    func(ctx context.Context) error
 	start   func(ctx context.Context) error
+
+	seen os.FileInfo // the program file this process knows: its own, or one already tried
+}
+
+// selftestTimeout bounds one start of a new updater.
+const selftestTimeout = 30 * time.Second
+
+func newFileHost(program string, stop, start func(ctx context.Context) error) *fileHost {
+	h := &fileHost{program: program, stop: stop, start: start}
+	h.seen, _ = os.Stat(program)
+	return h
 }
 
 func (h *fileHost) StopNode(ctx context.Context) error  { return h.stop(ctx) }
@@ -57,4 +71,47 @@ func (h *fileHost) RestoreProgram(context.Context) error {
 		return nil
 	}
 	return os.Rename(prev, h.program)
+}
+
+// CheckProgram writes data next to the program file (a directory only the updater's account may
+// write, so the node account cannot swap what is run) and starts its updater.
+func (h *fileHost) CheckProgram(ctx context.Context, data []byte) error {
+	// The extension stays last: Windows runs only files that end in .exe.
+	path := h.program + ".check" + filepath.Ext(h.program)
+	_ = os.Remove(path)
+	if err := os.WriteFile(path, data, 0o755); err != nil { //nolint:gosec // an executable
+		return err
+	}
+	defer os.Remove(path) //nolint:errcheck // best effort, removed again before the next check
+	return selftest(ctx, path)
+}
+
+// ProgramReplaced compares the program file with the one seen before. A file whose updater does
+// not start is remembered and not tried again until it changes: this process keeps working.
+func (h *fileHost) ProgramReplaced(ctx context.Context) bool {
+	now, err := os.Stat(h.program)
+	if err != nil || h.seen == nil {
+		return false
+	}
+	if os.SameFile(h.seen, now) && h.seen.Size() == now.Size() && h.seen.ModTime().Equal(now.ModTime()) {
+		return false
+	}
+	h.seen = now
+	return selftest(ctx, h.program) == nil
+}
+
+func selftest(ctx context.Context, program string) error {
+	ctx, cancel := context.WithTimeout(ctx, selftestTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, program, "updater", "--selftest") //nolint:gosec // the verified new build or the installed program
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		const keep = 300
+		msg := strings.TrimSpace(string(out))
+		if len(msg) > keep {
+			msg = msg[len(msg)-keep:]
+		}
+		return fmt.Errorf("%w: %s", err, msg)
+	}
+	return nil
 }

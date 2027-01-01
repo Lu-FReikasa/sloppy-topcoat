@@ -118,7 +118,7 @@ Usage:
       (model nodes on a stack host, #845) the model-runner part: starts llama-server from the
       runtime volume with allow-listed options and relays the gateway's inference paths to it;
       it listens on a Unix socket only
-  topcoat-node updater [--data-dir DIR] [--update-state-dir DIR] [--log-level LEVEL] [--log-file FILE]
+  topcoat-node updater [--data-dir DIR] [--update-state-dir DIR] [--log-level LEVEL] [--log-file FILE] [--selftest]
       the privileged updater service that install registers: applies updates that the node staged,
       after verifying them against the keys built into this program; not for manual use
   topcoat-node run [--data-dir DIR] [--update-state-dir DIR] [--fake] [--fake-profile FILE] [--fake-control FILE] [--log-level LEVEL] [--log-file FILE]
@@ -597,8 +597,16 @@ func cmdUpdater(ctx context.Context, args []string, stderr io.Writer) int {
 	level := fs.String("log-level", "info", "log level: debug, info, warn, error")
 	logFile := fs.String("log-file", "", "also write the log to this file (rotated at 10 MB)")
 	stateDir := fs.String("update-state-dir", "", "the updater's own directory (heartbeat, result); default: inside the data dir")
+	selftest := fs.Bool("selftest", false, "check that this build can run as the updater, then exit (writes nothing)")
 	if err := fs.Parse(args); err != nil {
 		return 2
+	}
+	if *selftest {
+		if keys, err := update.ParseKeys(version.UpdateKeys); err != nil || len(keys) == 0 {
+			fmt.Fprintln(stderr, "updater: this build has no usable update key")
+			return 1
+		}
+		return 0
 	}
 	lvl, err := parseLevel(*level)
 	if err != nil {
@@ -646,7 +654,7 @@ func cmdUpdater(ctx context.Context, args []string, stderr io.Writer) int {
 		logger.Warn("the service manager may not restart the updater after an update", "err", err)
 	}
 	switch err := u.Run(ctx); {
-	case errors.Is(err, update.ErrApplied):
+	case errors.Is(err, update.ErrApplied), errors.Is(err, update.ErrReplaced):
 		return exitUpdated
 	case err == nil || errors.Is(err, context.Canceled):
 		return 0

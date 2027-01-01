@@ -34,6 +34,8 @@ func NewHost() update.Host { return unsupportedHost{} }
 
 type unsupportedHost struct{}
 
+func (unsupportedHost) CheckProgram(context.Context, []byte) error   { return errUnsupported }
+func (unsupportedHost) ProgramReplaced(context.Context) bool         { return false }
 func (unsupportedHost) StopNode(context.Context) error               { return errUnsupported }
 func (unsupportedHost) StartNode(context.Context) error              { return errUnsupported }
 func (unsupportedHost) ReplaceProgram(context.Context, []byte) error { return errUnsupported }
