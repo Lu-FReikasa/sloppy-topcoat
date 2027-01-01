@@ -568,6 +568,7 @@ class RunService:
         # what a run of issue_steps was asked, by task: its steps get the same task (fix_steps.py)
         self._step_questions: dict[uuid.UUID, str] = {}
         self._watchers: set[asyncio.Future[None]] = set()
+        self._watching: dict[uuid.UUID, asyncio.Future[None]] = {}  # the same, by task id
         # program runs whose start_node has not finished yet, by task id: the watcher judges the
         # end only after the node is marked in progress (#759)
         self._starting: dict[uuid.UUID, asyncio.Event] = {}
@@ -1063,8 +1064,14 @@ class RunService:
         self._starting[task.id] = asyncio.Event()  # set by start_node once the node is marked
         watcher = asyncio.ensure_future(self._watch_program(user.uuid, task.id, name, run))
         self._watchers.add(watcher)
+        self._watching[task.id] = watcher
         watcher.add_done_callback(self._watchers.discard)
+        watcher.add_done_callback(lambda _: self._forget_run(task.id))
         return task
+
+    def _forget_run(self, task_id: uuid.UUID) -> None:
+        self._watching.pop(task_id, None)
+        self._programs.pop(task_id, None)
 
     async def _theme_context(self, user_id: uuid.UUID, node: ProjectNode) -> str:
         """What a theme is written from besides its task: the results of the earlier tasks of the
@@ -1107,9 +1114,12 @@ class RunService:
         self, user_id: uuid.UUID, task_id: uuid.UUID, name: str, run: Any
     ) -> None:
         try:
-            await run.task
-        except asyncio.CancelledError:  # the hub goes down: after the start it is requeued
-            if not getattr(run, "stopped", False):
+            await _await_run(run)
+        except asyncio.CancelledError:
+            # the watcher itself was cancelled (the person canceled the task, on_task_event), or
+            # the hub goes down: after the start the task is requeued
+            me = asyncio.current_task()
+            if (me is not None and me.cancelling()) or not getattr(run, "stopped", False):
                 return
         except Exception:  # the block service keeps a crash on the result already
             log.exception("project program %s crashed", task_id)
@@ -1484,7 +1494,7 @@ class RunService:
                 await self._user(user_id), "", program, inputs, None, screen_read=marked
             )
             _works_for(run, getattr(node, "task_id", None))  # its row lands in the task's result
-            await run.task
+            await _await_run(run)
         except Exception as exc:  # no place, a refused program: the item keeps its refusal
             log.info("item of %s did not run again: %s", node.number, exc)
             return None
@@ -1712,7 +1722,7 @@ class RunService:
                 # not asked: a probe's round sees it as such and asks again (A2-03), not as text
                 return (NO_PLACE if name in PROBES.values() else ""), ""
             try:
-                await run.task
+                await _await_run(run)
             except Exception:  # the block service keeps the crash on the result
                 log.info("program run %s crashed", name, exc_info=True)
             res = run.result
@@ -2699,6 +2709,8 @@ class RunService:
             task = await db.get(AgentTask, task_id)
             if task is None or task.user_id != user_id:
                 return
+            if task.status == "canceled" and status != "canceled":
+                return  # a cancel wins over a late result
             for s in sources or []:
                 db.add(
                     AgentEvidence(
@@ -2894,6 +2906,9 @@ class RunService:
     @for_person
     async def on_task_event(self, user_id: uuid.UUID, task_id: uuid.UUID, event: str) -> None:
         """Called when an agent task ends. A task on no node is none of our business."""
+        watcher = self._watching.get(task_id)
+        if event == "canceled" and watcher is not None and watcher is not asyncio.current_task():
+            watcher.cancel()  # a program's task: what it still runs stops with it
         batch_id = await self._settle_end(user_id, task_id, event)
         if batch_id is not None:
             await self.dispatch(user_id, batch_id)
@@ -3505,6 +3520,18 @@ __all__ = [
     "batch_view",
     "run_prompt",
 ]
+
+
+async def _await_run(run: Any) -> None:
+    """Wait for a program run. A caller that is cancelled stops the run with it: awaiting its
+    task would hand the cancel to a run that ends quietly, and the caller would go on."""
+    try:
+        await asyncio.wait({run.task})
+    except asyncio.CancelledError:
+        run.stopped = True
+        run.task.cancel()
+        raise
+    await run.task
 
 
 def _works_for(run: Any, task_id: uuid.UUID | None) -> None:

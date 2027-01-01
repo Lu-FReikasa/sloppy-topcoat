@@ -656,6 +656,75 @@ async def test_a_program_the_person_stops_ends_its_task_and_frees_its_node(
     assert now.status == "blocked" and task.id not in runs.program_runs()
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("where", ["the program", "the hub's work after it"])
+async def test_a_program_whose_task_the_person_cancels_stops_working(
+    client: TestClient, where: str
+) -> None:
+    """Live 2027-01-01, issue 2.88: the cancel route marked the task, the investigation asked the
+    model on for nine more minutes and then overwrote "canceled" with "done"."""
+    runs = client.app.state.project_runs
+    runs.second_look = FakeLook()
+    working = asyncio.Event()
+    stopped: list[bool] = []
+
+    async def works() -> None:
+        working.set()
+        try:
+            await asyncio.sleep(60)
+        except asyncio.CancelledError:
+            stopped.append(True)
+            raise
+
+    result = RunResult(status="ok")
+    fake = FakeBlocks(result)
+    start = fake.start
+
+    def started(*args: Any) -> FakeRun:
+        run = start(*args)
+
+        async def drive() -> None:
+            # like BlockService: a cancelled run ends quietly, its result says "stopped"
+            try:
+                await works()
+            except asyncio.CancelledError:
+                result.status = "stopped"
+
+        if where == "the program":
+            run.task = asyncio.ensure_future(drive())
+        return run
+
+    async def finish(*args: Any) -> None:
+        await works()
+
+    fake.start = started  # type: ignore[method-assign]
+    runs.blocks = fake
+    if where != "the program":
+        runs._finish_program = finish
+
+    async def page(user_id: uuid.UUID, path: str) -> str:
+        return "text"
+
+    runs._page_text = page
+    store = ProjectStore(client.app.state.sessionmaker)
+    project = await store.create_project(USER, title=f"Wiki {uuid.uuid4().hex[:8]}")
+    node = await store.create_node(
+        USER, project.id, kind="task", title="Seite", body=BODY, fields={"run": RUN}
+    )
+    await runs.create_batch(USER, project.id, [node.id], max_runs=2)
+    await asyncio.wait_for(working.wait(), 5)
+    async with client.app.state.sessionmaker() as db:
+        task_id = (await db.scalar(select(ProjectNode).where(ProjectNode.id == node.id))).task_id
+    await client.app.state.agents.cancel(USER, task_id)
+    await _settle(runs)
+    async with client.app.state.sessionmaker() as db:
+        now = await db.scalar(select(ProjectNode).where(ProjectNode.id == node.id))
+        task = await db.get(AgentTask, task_id)
+    assert stopped == [True]
+    assert task.status == "canceled" and now.status != "in_progress"
+    assert task_id not in runs.program_runs()
+
+
 def test_the_second_look_reads_a_long_page_in_portions_that_fit() -> None:
     from topcoat_hub.project_runs import LOOK_ROWS, look_portions
 
