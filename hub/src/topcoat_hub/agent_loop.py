@@ -39,6 +39,7 @@ from topcoat_hub import (
     agent_stages,
     agent_tests,
     agent_workshop,
+    answer_conflicts,
     app_catalogue,
     causes,
     context_fill,
@@ -1088,9 +1089,14 @@ class AgentLoop:
             )
             from topcoat_hub import secretary
 
-            await secretary.report_filed(self.sessionmaker, user_id, task_id)
+            await secretary.report_filed(
+                self.sessionmaker, user_id, task_id, self._ask_about_sources
+            )
         if status in ("done", "failed", "canceled"):
             await self.tell(user_id, task_id, status)
+
+    async def _ask_about_sources(self, messages: list[dict[str, str]], model: str) -> str:
+        return (await self.model.complete(messages, model, answer_conflicts.MAX_TOKENS)).text
 
     def report_titler(self, user_id: uuid.UUID, task_id: uuid.UUID) -> report_service.Titler:
         """A report's title from one short call to the model that ran the research."""

@@ -42,6 +42,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import (
     agent_contract,
+    answer_conflicts,
     folder_releases,
     kb_proposals,
     order_steps,
@@ -859,11 +860,15 @@ async def _after_answer(
 
 
 async def report_filed(
-    sessionmaker: async_sessionmaker[AsyncSession], user_id: uuid.UUID, task_id: uuid.UUID
+    sessionmaker: async_sessionmaker[AsyncSession],
+    user_id: uuid.UUID,
+    task_id: uuid.UUID,
+    ask: answer_conflicts.Ask | None = None,
 ) -> None:
     """The report of a run is filed. A run may send its result while it still works, so the chat
     was told before there was a report: then the note on removed sentences follows on its own.
-    An order not reported yet gets it with its report (:func:`answered`)."""
+    An order not reported yet gets it with its report (:func:`answered`). With ``ask`` the
+    told result is also held against what the run read (answer_conflicts.py)."""
     from topcoat_hub.chat_store import ChatStore
 
     try:
@@ -885,10 +890,21 @@ async def report_filed(
                 return
             user = await db.get(User, user_id)
             language = (user.language if user else None) or "en"
+            marked = await _order_marked(db, user_id, order)
+            conversation = order.conversation_id
             if note := await _removed_note(db, user_id, order, task_id, language):
-                marked = await _order_marked(db, user_id, order)
                 await ChatStore(db, user_id).add_message(
-                    order.conversation_id, "assistant", note, screen_read=marked
+                    conversation, "assistant", note, screen_read=marked
+                )
+                await db.commit()
+        if ask is not None and (
+            said := await answer_conflicts.note_of_task(
+                sessionmaker, ask, user_id, task_id, language
+            )
+        ):
+            async with sessionmaker() as db:
+                await ChatStore(db, user_id).add_message(
+                    conversation, "assistant", said.strip(), screen_read=marked
                 )
                 await db.commit()
     except Exception:  # the research is done: a note that fails must not turn it into a failure

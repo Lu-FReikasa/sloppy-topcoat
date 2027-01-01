@@ -13,7 +13,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 from urllib.parse import urlsplit
 
-from topcoat_hub import stop_reasons
+from topcoat_hub import citation_check, stop_reasons
 from topcoat_hub.handover_file import best_quote
 
 QUOTE_CHARS = 2000
@@ -23,10 +23,43 @@ DROPPED = "a proposal was dropped"  # how a note of ProposalService.create_from_
 
 
 # why a task that ended badly did, for ``<app>.failure``
+# a page's consent banner is no evidence (live 2026-12-31: one was quoted for a claim, and the
+# report counted it as backed)
+_CONSENT = re.compile(
+    r"(?i)cookies?\b|cookie-|\bconsent\b|(?:akzeptier|zustimm|einwillig)\w*[^.!?]{0,80}"
+    r"(?:datenschutz|verarbeit|dienste|web(?:site|seite))"
+    r"|(?:datenschutz|verarbeit|dienste|web(?:site|seite))\w*[^.!?]{0,80}(?:akzeptier|zustimm|einwillig)"
+)
+
+
+def _without_consent(claim: str, excerpt: str) -> str:
+    """``excerpt`` without the sentences of a consent banner, each rest a literal piece of it; a
+    claim that is about cookies or consent keeps them."""
+    if _CONSENT.search(claim):
+        return excerpt
+    pieces: list[str] = []
+    for line in re.split(r"[\r\n]+|\\n", excerpt):  # a tool's JSON writes its line ends as \n
+        run = ""
+        for sentence in citation_check.sentences(line):
+            if _CONSENT.search(sentence):
+                pieces.append(run)
+                run = ""
+            else:
+                run += sentence
+        pieces.append(run)
+    return "\n".join(p.strip() for p in pieces if p.strip())
+
+
+# a page's navigation is no evidence either: one word, or two before a colon ("DirektZu:")
+_LABEL = re.compile(r"\s*(?:\S+|\S+\s+\S+:)\s*")
+
+
 def _literal(claim: str, excerpt: str) -> str:
     """A passage of the excerpt for the claim, never shortened with an ellipsis (a quote that is
     cut stays a literal start of the line, so the check can find it again)."""
-    found = best_quote(claim, excerpt, QUOTE_CHARS + 1)
+    lines = _without_consent(claim, excerpt).split("\n")
+    said = "\n".join(x for x in lines if not _LABEL.fullmatch(x))
+    found = best_quote(claim, said, QUOTE_CHARS + 1)
     return found.removesuffix("…").strip()[:QUOTE_CHARS]
 
 
@@ -44,13 +77,36 @@ def _source(row: Any) -> dict[str, Any]:
     return out
 
 
+def squash(text: str) -> str:
+    """For comparing a quote with a stored excerpt, which may be a tool's JSON."""
+    return " ".join(text.replace("\\n", " ").replace('\\"', '"').split()).lower()
+
+
+def _quoted(claim: str, own: str, backing: Sequence[Any]) -> tuple[str, Any]:
+    """``(quote, row)``: the run's own quote where a cited source holds it, else the passage of the
+    cited sources that shares the most words with the claim; ``("", None)`` without one."""
+    own = " ".join(own.split())[:QUOTE_CHARS]
+    if own and (_CONSENT.search(claim) or not _CONSENT.search(own)):
+        for row in backing:
+            if squash(own) in squash(row.excerpt):
+                return own, row
+    words = set(re.findall(r"\w{4,}", claim.lower()))
+    found = [(_literal(claim, row.excerpt), row) for row in backing]
+    held = [(q, row) for q, row in found if q]
+    if not held:
+        return "", None
+    # the first of the best: a tie stays with the source the claim names first
+    quote, row = max(held, key=lambda f: len(words & set(re.findall(r"\w{4,}", f[0].lower()))))
+    return quote, row
+
+
 def findings_of(
     claims: Sequence[Mapping[str, Any]], evidence: Sequence[Any]
 ) -> tuple[list[dict[str, Any]], list[str]]:
     """The findings for the claims, and the claims that could not be backed (as open points).
 
-    ``claims`` are ``{"claim": str, "evidence": ["E1", ...]}``; the first mark that names a row of
-    the task with an excerpt carries the claim."""
+    ``claims`` are ``{"claim": str, "evidence": ["E1", ...]}``, optionally with the run's own
+    ``quote`` and its ``tag``: what it calls an assumption gets no quote."""
     rows = {r.ref: r for r in evidence}
     findings: list[dict[str, Any]] = []
     open_points: list[str] = []
@@ -58,19 +114,15 @@ def findings_of(
         claim = str(item.get("claim") or "").strip()[:CLAIM_CHARS]
         if not claim:
             continue
-        backing = next(
-            (
-                rows[ref]
-                for ref in item.get("evidence") or []
-                if ref in rows and (rows[ref].excerpt or "").strip()
-            ),
-            None,
-        )
-        quote = _literal(claim, backing.excerpt) if backing is not None else ""
-        if backing is None or not quote:
+        cited = [rows[ref] for ref in item.get("evidence") or [] if ref in rows]
+        backing = [r for r in cited if (r.excerpt or "").strip()]
+        if item.get("tag") == "assumption":
+            backing = []
+        quote, row = _quoted(claim, str(item.get("quote") or ""), backing)
+        if not quote:
             open_points.append(f"Not backed by evidence: {claim}")
             continue
-        findings.append({"claim": claim, "quote": quote, **_source(backing)})
+        findings.append({"claim": claim, "quote": quote, **_source(row)})
     return findings, open_points
 
 

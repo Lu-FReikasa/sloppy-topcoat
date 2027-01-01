@@ -1,19 +1,22 @@
 """A report loses the sentences whose literal parts are not in the cited source, and the chat says
 so (chat review, 2026-12-29: the check only named them in the limits box)."""
 
+import json
 import uuid
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
 from tests.conftest import TEST_DB_URL
 from tests.test_report_doc import data
-from tests.test_secretary import _answer, _hand_on, _messages
+from tests.test_secretary import FINDINGS_SUMMARY, _answer, _hand_on, _messages
 from tests.users import make_user
-from topcoat_hub import secretary
+from topcoat_hub import report_service, secretary
 from topcoat_hub.citation_check import sentences, unbacked
-from topcoat_hub.models import DEV_ADMIN_ID, User
-from topcoat_hub.report_doc import build_document
+from topcoat_hub.models import DEV_ADMIN_ID, AgentEvidence, User
+from topcoat_hub.report_doc import build_document, without_unbacked
 from topcoat_hub.report_store import ReportStore
 
 
@@ -150,3 +153,52 @@ async def test_no_note_without_a_loss_of_the_own_report_or_an_order_to_tell(
         client.app.state.sessionmaker, DEV_ADMIN_ID, handed.message.task_id
     )
     assert len(await _said(client, conv)) == told
+
+
+def _model(claim: str, quote: str) -> Any:
+    """Answers the one question after a result: which statements a source contradicts."""
+    said = {"conflicts": [{"claim": claim, "source": "S1", "quote": quote}]}
+
+    async def ask(*_: Any) -> str:
+        return json.dumps(said)
+
+    return ask
+
+
+async def test_a_result_the_chat_was_told_is_held_against_what_the_run_read(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    handed, fake, conv = await _hand_on(client)
+    await _answer(client, handed, fake)
+    claim = FINDINGS_SUMMARY.split(".")[0]
+    quote = f"Das Gegenteil von {claim} steht auf dieser Seite."
+    task_id = handed.message.task_id
+    await _report(client, task_id, 0)
+    async with client.app.state.sessionmaker() as db:
+        db.add(
+            AgentEvidence(
+                task_id=task_id,
+                user_id=DEV_ADMIN_ID,
+                ref="E1",
+                tag="live",
+                source={"capability": "web.fetch", "input": {"url": "https://example.org/a"}},
+                excerpt=quote,
+            )
+        )
+        await db.commit()
+
+    async def models(*_: Any) -> list[dict[str, Any]]:
+        return [{"model": "m"}]
+
+    monkeypatch.setattr(report_service, "_models", models)
+    await secretary.report_filed(
+        client.app.state.sessionmaker, DEV_ADMIN_ID, task_id, _model(claim, quote)
+    )
+    said = await _said(client, conv)
+    assert len(said) == 2 and quote in said[1] and "https://example.org/a" in said[1]
+
+
+def test_the_chat_loses_the_sentences_the_report_loses() -> None:
+    rows = [SimpleNamespace(ref="E1", excerpt="Es begann 2010.")]
+    said = "Es begann 2014 [E1]. Er kam 2010 [E1]."
+    assert without_unbacked(said, rows) == "Er kam 2010 [E1]."

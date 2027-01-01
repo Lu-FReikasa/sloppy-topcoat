@@ -79,6 +79,43 @@ def _digits(text: str) -> str:
     return re.sub(r"[.,]", "", text)
 
 
+_MONTHS = (
+    ("januar", "january"),
+    ("februar", "february"),
+    ("märz", "march"),
+    ("april", "april"),
+    ("mai", "may"),
+    ("juni", "june"),
+    ("juli", "july"),
+    ("august", "august"),
+    ("september", "september"),
+    ("oktober", "october"),
+    ("november", "november"),
+    ("dezember", "december"),
+)
+_MONTH_NO = {name: n for n, names in enumerate(_MONTHS, 1) for name in names}
+_MONTH = "|".join(_MONTH_NO)
+_DATES = (  # (pattern, the groups of year, month, day)
+    (re.compile(r"(?<![\d.])(\d{1,2})\.(\d{1,2})\.(\d{4})(?!\d)"), (3, 2, 1)),
+    (re.compile(r"(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)"), (1, 2, 3)),
+    (re.compile(rf"(?<!\d)(\d{{1,2}})\.?\s+({_MONTH})\s+(\d{{4}})"), (3, 2, 1)),
+    (re.compile(rf"\b({_MONTH})\s+(\d{{1,2}}),?\s+(\d{{4}})"), (3, 1, 2)),
+)
+# "Kreise/Städte" is two words, not a path (live 2026-12-31: the sentence was taken out)
+_WORD_PAIR = re.compile(r"[^\W\d_]+/[^\W\d_]+\.?")
+
+
+def _dates(text: str) -> set[tuple[int, int, int]]:
+    """The dates a text names, however it writes them."""
+    low = text.lower()
+    out: set[tuple[int, int, int]] = set()
+    for pattern, order in _DATES:
+        for match in pattern.finditer(low):
+            year, month, day = (match.group(i) for i in order)
+            out.add((int(year), _MONTH_NO.get(month) or int(month), int(day)))
+    return out
+
+
 def cited(sentence: str) -> list[str]:
     """The results a sentence cites, in order (``E1``, ``E3``, a range spelled out)."""
     refs: list[str] = []
@@ -98,13 +135,15 @@ def literals(sentence: str) -> list[str]:
     out: list[str] = []
     for a, b in _QUOTED.findall(text):
         out.append((a or b).strip())
-    out += _PATH.findall(text)
+    out += [p for p in _PATH.findall(text) if not _WORD_PAIR.fullmatch(p)]
     out += [n for n in _NUMBER.findall(text) if len(_digits(n)) >= 2]
     return list(dict.fromkeys(x for x in out if x))
 
 
 def _found(item: str, shown: str, digits: str) -> bool:
     if _NUMBER.fullmatch(item):
+        if (dates := _dates(item)) and dates <= _dates(shown):
+            return True
         return _digits(item) in digits
     return _squash(item) in shown
 

@@ -2002,8 +2002,9 @@ class RunService:
             return None, ["a run of the issue is in progress"]
         if self.fixes is None:
             return None, ["the workshop is not set up"]
-        plan_raw = tests_out_of_steps({k: raw.get(k) for k in ("summary", "steps", "test")})
-        plan_raw["given"] = True  # the person's plan: finer steps allowed (fix_steps.parse_plan)
+        # "given": the person's plan, finer steps allowed and its test-file steps stay
+        given = {k: raw.get(k) for k in ("summary", "steps", "test")} | {"given": True}
+        plan_raw = tests_out_of_steps(given)
         plan, problems = parse_plan(json.dumps(plan_raw))
         if plan is None:
             return None, problems
