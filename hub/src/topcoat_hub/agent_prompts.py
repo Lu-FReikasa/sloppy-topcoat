@@ -16,11 +16,12 @@ import html
 import json
 import re
 import secrets
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from topcoat_hub import node_rename, recent_change, tool_groups
+from topcoat_hub import node_rename, recent_change, tool_groups, web_access
 from topcoat_hub.chat import qualify_claim
 from topcoat_hub.json_repair import as_list_of_objects, repair_json_object
 from topcoat_hub.memory import parse_json_object
@@ -918,6 +919,12 @@ def _refs_in(text: str, evidence: dict[str, str]) -> list[str]:
     return [r for r in _REF.findall(text) if r in evidence]
 
 
+def _cited(text: str, evidence: dict[str, str], pages: Mapping[str, str]) -> list[str]:
+    """:func:`_refs_in`, and the reference of each read page whose address ``text`` writes."""
+    by_address = [pages[u] for u in sorted(web_access.urls_in(text)) if u in pages]
+    return _refs_in(text, evidence) + [r for r in by_address if r in evidence]
+
+
 def _strings(value: Any) -> list[str]:
     """Every text in a value a model wrote (nested objects and lists included)."""
     if isinstance(value, str):
@@ -959,10 +966,14 @@ def _refs_by_values(
 
 
 def check_findings(
-    finish: Finish, evidence: dict[str, str], texts: dict[str, str] | None = None
+    finish: Finish,
+    evidence: dict[str, str],
+    texts: dict[str, str] | None = None,
+    pages: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """The diagnosis stored for the task. ``evidence`` maps ref -> tag of what the agent has seen,
-    ``texts`` ref -> what the result said (for the quotes; ``None``: quotes are not checked).
+    ``texts`` ref -> what the result said (for the quotes; ``None``: quotes are not checked),
+    ``pages`` address -> ref of the web pages the run read (:func:`web_access.opened_pages`).
 
     The tags are enforced here, not trusted: a finding that says ``live`` (or ``doc``) keeps the
     tag only with at least one cited reference of that kind that exists; otherwise it becomes an
@@ -982,9 +993,10 @@ def check_findings(
         # a model copies the whole line of a result ("[E2] live · topcoat.state on ...") or leaves
         # the list empty and cites in the claim ("... [E2]."): the references in it count (live
         # 2026-11-15: three right claims about node-cpu's RAM became assumptions that way)
-        named = [ref for r in refs_in if isinstance(r, str) for ref in _refs_in(r, evidence)]
+        read = pages or {}
+        named = [ref for r in refs_in if isinstance(r, str) for ref in _cited(r, evidence, read)]
         if not named:
-            named = _refs_in(claim, evidence)
+            named = _cited(claim, evidence, read)
         inferred = False
         if not named and texts is not None:
             # no reference at all, but the values it rests on (live 2026-11-15: evidence written
@@ -993,7 +1005,7 @@ def check_findings(
             named = _refs_by_values([claim, *_strings(refs_in)], evidence, texts)
             inferred = bool(named)
         refs = list(dict.fromkeys(named))
-        dropped = [r for r in refs_in if isinstance(r, str) and not _refs_in(r, evidence)]
+        dropped = [r for r in refs_in if isinstance(r, str) and not _cited(r, evidence, read)]
         finding: dict[str, Any] = {
             "claim": claim,
             "tag": tag,

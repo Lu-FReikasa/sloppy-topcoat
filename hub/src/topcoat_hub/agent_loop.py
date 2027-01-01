@@ -3216,6 +3216,12 @@ class AgentLoop:
 
     # --- the end ---------------------------------------------------------------------------
 
+    async def _opened_pages(self, s: "_Run") -> dict[str, str]:
+        """The web pages this run read, also before it was continued: address -> evidence."""
+        async with self._store(s.user_id) as store:
+            seen = [(e.ref, e.source) for e in await store.evidence(s.task_id)]
+        return web_access.opened_pages(seen)
+
     async def _conclude(self, s: "_Run", f: prompts.Finish, stop_reason: str | None) -> None:
         if s.stages is not None and s.task_prompt:
             s.prompt = s.task_prompt  # the checks below read the task, not the last step's text
@@ -3227,7 +3233,7 @@ class AgentLoop:
             else text
             for ref, text in s.texts.items()
         }
-        diagnosis = prompts.check_findings(f, s.tags, quotable)
+        diagnosis = prompts.check_findings(f, s.tags, quotable, await self._opened_pages(s))
         task_text = s.task_prompt or s.prompt
         if (
             causes.applies(s.caller.application)
