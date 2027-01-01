@@ -5,6 +5,7 @@ import json
 import pytest
 
 from topcoat_hub import agent_prompts as p
+from topcoat_hub import web_access
 
 
 def test_signature_and_system_prompt_show_what_a_node_can_be_asked() -> None:
@@ -536,3 +537,37 @@ def test_a_search_with_alternatives_is_read_as_a_regex() -> None:
         assert p.search_input(cap, inp) == (inp, "")
     sent, _ = p.search_input("files.search", {"pattern": "ERR|WRN", "path": "/log"})
     assert sent["regex"] is True
+
+
+def test_a_page_opened_in_this_run_counts_as_evidence_when_cited_by_its_address() -> None:
+    # live 2027-01-01: a research run wrote page addresses instead of E-numbers, and right claims
+    # about an update became assumptions
+    opened = "https://forum.example.org/threads/fix.1/"
+    pages = web_access.opened_pages(
+        [
+            ("E1", {"capability": "web.search", "input": {"query": "fix"}}),
+            ("E2", {"capability": "web.fetch", "input": {"url": opened}, "url": opened + "page"}),
+        ]
+    )
+    f = p.Finish(
+        "summary",
+        [
+            {"claim": "fixed in 2", "tag": "web", "evidence": [opened], "quote": "fixed in 2.0.1"},
+            {"claim": "after redirect", "tag": "web", "evidence": [f"see {opened}page."]},
+            {"claim": f"named in the claim ({opened})", "tag": "web"},
+            {
+                "claim": "a search hit only",
+                "tag": "web",
+                "evidence": ["https://other.example.org/"],
+            },
+        ],
+        "",
+    )
+    texts = {"E1": "hit https://other.example.org/", "E2": "The problem is fixed in 2.0.1 now."}
+    d = p.check_findings(f, {"E1": "web", "E2": "web"}, texts, pages)
+    cited, redirected, named, unopened = d["findings"]
+    assert cited["tag"] == "web" and cited["evidence"] == ["E2"] and cited["quote"]
+    assert redirected["tag"] == "web" and redirected["evidence"] == ["E2"]
+    assert named["tag"] == "web" and named["evidence"] == ["E2"]
+    assert unopened["tag"] == "assumption" and unopened["evidence"] == []
+    assert [n for n in d["notes"] if "unknown evidence" in n] == []

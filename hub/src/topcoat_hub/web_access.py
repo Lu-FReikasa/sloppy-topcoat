@@ -6,7 +6,7 @@ The node enforces the other half (no private addresses, only http/https, size li
 
 import re
 import uuid
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
@@ -413,6 +413,20 @@ def _host(url: str) -> str:
         return (urlsplit(url).hostname or "").lower().removeprefix("www.")
     except ValueError:
         return ""
+
+
+def opened_pages(evidence: Iterable[tuple[str, Mapping[str, Any]]]) -> dict[str, str]:
+    """``url_key`` -> reference of each page a run really read (asked and final address): what
+    an address written as a finding's evidence may stand for. A search hit is not a read page."""
+    pages: dict[str, str] = {}
+    for ref, source in evidence:
+        if source.get("capability") != FETCH:
+            continue
+        for url in (source.get("url"), _url_of(source.get("input"))):
+            key = url_key(url) if isinstance(url, str) else ""
+            if key:
+                pages.setdefault(key, ref)
+    return pages
 
 
 def source_url(capability: str, output: Any) -> str | None:
