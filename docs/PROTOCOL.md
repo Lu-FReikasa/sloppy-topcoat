@@ -1238,6 +1238,11 @@ A server can be a node without models: `topcoat-node install --role tools`. The 
 - **`config.tools.desktop_deny`** (D131; additive, protocol version unchanged): at most 50 program file names
   (`notes.exe`, no path) whose windows `desktop.*` never reads, on top of the fixed list of
   `proto/desktop/deny.json`. It can only lengthen that list.
+- **`config.tools.sort_areas`** (D162; additive, protocol version unchanged): at most 20 `{name, path, kind, admins_only?}` with
+  `kind` `downloads` or `library`. `sort.scan`, `sort.list`, `sort.jobs` and `tracks.list` read; `sort.place`,
+  `sort.quarantine`, `tracks.edit` and `tracks.remux` change files and run only through `capability.execute`.
+  Inputs name an area and a relative path; the hub refuses an area with `admins_only` for anyone else. `tracks.*` need MKVToolNix on the node. The hub's schema must know the
+  section before a node config uses it: update the hub first.
 - **`config.tools.temp_read_roots`** (D137; additive, protocol version unchanged; Windows nodes first): at most 20
   one-off folder releases, each `{id, path, account?, task, expires_at, max_reads (1–200), max_bytes (1–20 MiB)}`,
   created only by the person's click on the hub's card for one agent task. `files.list`, `files.read` and

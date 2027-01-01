@@ -1275,6 +1275,18 @@
       },
       "github": {
         "read": "GitHub: pull requests, issues, files, commits and branches of a configured repository, read-only (the GitHub plug-in)."
+      },
+      "sort": {
+        "scan": "What waits in a downloads folder and whether the library already holds it.",
+        "list": "The names in one folder of a sort area, to follow its naming.",
+        "jobs": "Progress of copy, checksum and track jobs.",
+        "place": "Copies a downloaded file into the library under a new name; never overwrites, the original stays.",
+        "quarantine": "Moves a download into quarantine once a full checksum shows the library holds the same file."
+      },
+      "tracks": {
+        "list": "The audio and subtitle tracks of an MKV file.",
+        "edit": "Changes name, language, default and forced marks of tracks, in seconds.",
+        "remux": "Removes or reorders tracks by writing a new file; the original goes to quarantine."
       }
     },
     "colOn": "On",

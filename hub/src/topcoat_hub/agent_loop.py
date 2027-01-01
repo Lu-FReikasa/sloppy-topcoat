@@ -58,6 +58,7 @@ from topcoat_hub import (
     search_gate,
     sheet_proposals,
     sheet_scope,
+    sort_tools,
     step_check,
     tool_groups,
     tool_hints,
@@ -2011,6 +2012,7 @@ class AgentLoop:
                 t
                 for t in found
                 if t.get("capability") in agent_workshop.CHANGES
+                or sort_tools.handles(str(t.get("capability") or ""))  # D162: sort, tracks
                 or t.get("kind")
                 in (
                     node_actions.NODE_ACTION,

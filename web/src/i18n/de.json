@@ -1275,6 +1275,18 @@
       },
       "github": {
         "read": "GitHub: Pull Requests, Issues, Dateien, Commits und Branches eines eingerichteten Repositorys, nur lesend (das GitHub-Plug-in)."
+      },
+      "sort": {
+        "scan": "Was im Download-Ordner liegt und ob die Sammlung es schon hat.",
+        "list": "Die Namen in einem Ordner eines Sortierbereichs, um seine Benennung zu übernehmen.",
+        "jobs": "Fortschritt der Kopier-, Prüfsummen- und Spur-Aufträge.",
+        "place": "Kopiert eine heruntergeladene Datei unter neuem Namen in die Sammlung; überschreibt nie, das Original bleibt.",
+        "quarantine": "Schiebt einen Download in die Quarantäne, sobald eine volle Prüfsumme zeigt, dass die Sammlung dieselbe Datei hat."
+      },
+      "tracks": {
+        "list": "Die Ton- und Untertitelspuren einer MKV-Datei.",
+        "edit": "Ändert Name, Sprache, Standard- und Erzwungen-Markierung von Spuren, in Sekunden.",
+        "remux": "Entfernt oder ordnet Spuren, indem die Datei neu geschrieben wird; das Original kommt in die Quarantäne."
       }
     },
     "colOn": "An",

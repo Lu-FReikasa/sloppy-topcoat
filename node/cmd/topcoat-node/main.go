@@ -840,6 +840,19 @@ func realCapabilities(logger *slog.Logger, dataDir string, gpus gpu.GPUProvider,
 					o.MediaDatabases, o.MediaSQL = c.MediaDatabases, tools.SQLite3{Path: p}
 				}
 			}
+			for _, a := range c.SortAreas {
+				// an entry the config check would refuse is left out, never widened
+				if protocol.ValidReadRoot(a.Path) == nil && (a.Kind == "downloads" || a.Kind == "library") {
+					o.SortAreas = append(o.SortAreas, tools.SortArea{Name: a.Name, Path: a.Path, Downloads: a.Kind == "downloads"})
+				}
+			}
+			if len(o.SortAreas) > 0 {
+				merge, err1 := exec.LookPath("mkvmerge")
+				edit, err2 := exec.LookPath("mkvpropedit")
+				if err1 == nil && err2 == nil {
+					o.Mkv = tools.MKVToolNix{Mkvmerge: merge, Mkvpropedit: edit}
+				}
+			}
 			o.DesktopDeny = c.DesktopDeny
 			o.ReleaseDeny = c.ReleaseDeny
 			for _, s := range c.LogSources {

@@ -535,6 +535,10 @@ type ToolsConfig struct {
 	// list and, for the file kinds, globs inside a read root. Missing = docker and the journal, as
 	// logs.search reads them. The caller never names a path, a unit or a format.
 	LogSources []LogSource `json:"log_sources,omitempty"`
+	// SortAreas are the folders sort.* and tracks.* may work in (D162): downloads folders and
+	// libraries, each under a name. The caller names an area and a path below it, never an
+	// absolute path. Empty = the capabilities are not offered. Each path is checked like a read root.
+	SortAreas []SortArea `json:"sort_areas,omitempty"`
 	// DesktopDeny names programs (image names such as notes.exe) whose windows desktop.* never
 	// reads, beyond the fixed list of proto/desktop/deny.json (D131). It only lengthens that list.
 	DesktopDeny []string `json:"desktop_deny,omitempty"`
@@ -1597,4 +1601,14 @@ func ValidProjector(f string) bool {
 		return true
 	}
 	return f != "" && !strings.ContainsAny(f, "/\\") && f != ".gguf" && strings.EqualFold(path.Ext(f), ".gguf")
+}
+
+// SortArea is one folder of tools.sort_areas.
+type SortArea struct {
+	Name string `json:"name"`
+	Path string `json:"path"`
+	// Kind is "downloads" (finished downloads wait here) or "library".
+	Kind string `json:"kind"`
+	// AdminsOnly is enforced by the hub (D162): only an administrator may name this area.
+	AdminsOnly bool `json:"admins_only,omitempty"`
 }

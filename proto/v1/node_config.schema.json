@@ -606,6 +606,22 @@
           "uniqueItems": true,
           "description": "the only directories files.list and files.read look into (HOST-01, D89); empty or missing releases none and the capabilities are not offered (default deny). Not a filesystem root, no UNC or device path. Files whose names mark them as secrets are refused even inside a root"
         },
+        "sort_areas": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "path", "kind"],
+            "properties": {
+              "name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"},
+              "path": {"type": "string", "maxLength": 512, "pattern": "^(/|[A-Za-z]:[\\\\/]).+"},
+              "kind": {"enum": ["downloads", "library"]},
+              "admins_only": {"type": "boolean", "description": "enforced by the hub: only an administrator may name this area"}
+            }
+          },
+          "description": "the folders sort.* and tracks.* work in (D162): finished downloads and media libraries. The caller names an area and a path below it, never an absolute path. Empty or missing = not offered (default deny). The node needs write access to exactly these folders"
+        },
         "scan_roots": {
           "type": "array",
           "maxItems": 20,
