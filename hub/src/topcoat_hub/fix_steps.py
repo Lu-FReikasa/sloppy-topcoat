@@ -709,13 +709,19 @@ def _numbered(path: str, n: int) -> str:
     return f"{path}.{n}"
 
 
-async def free_test_path(path: str, read: "Read") -> tuple[str, str]:
+async def free_test_path(path: str, read: "Read", extend: bool = True) -> tuple[str, str]:
     """A test file that exists is no refusal (plan step 1.15, live 2026-11-23: three plans were
-    refused for it): the hub gives the next free name. Returns ``(path, note)``; the note is ""
-    when the file is new, and the path stays when no free name is found (the check says so)."""
+    refused for it). One small enough to be shown whole takes the new test in (live 2027-01-01,
+    issue 2.88: a second file beside it, twice, with none of its helpers); a larger one gets the
+    next free name, and so does every file a draft gives as new (``extend`` False). Returns
+    ``(path, note)``; the note is "" when the file is new, and the path
+    stays when no free name is found (the check says so)."""
     found = await read([path])
-    if found.get(path) is None:
+    text = found.get(path)
+    if text is None:
         return path, ""
+    if extend and len(text) <= WHOLE_FILE_CHARS:
+        return path, f"{path} gibt es schon: der Test wird darin ergänzt"
     names = [_numbered(path, n) for n in range(2, MAX_FREE_NAMES + 1)]
     taken = await read(names)
     for name in names:
@@ -913,7 +919,7 @@ def plan_problems(plan: Plan, files: dict[str, str | None]) -> list[str]:
         )
     elif exists and (uncovered := _uncovered(plan, files.get(plan.test_path) or "")):
         problems.append(uncovered)
-    elif exists and not plan.test_covered:
+    elif len(files.get(plan.test_path) or "") > WHOLE_FILE_CHARS and not plan.test_covered:
         problems.append(f"the test file {plan.test_path} exists already; name a new one")
     return problems
 
@@ -1274,9 +1280,11 @@ async def test_context(
                 outlined.append((step.path, cls))
                 parts.append(f"### Outline of {cls} in {step.path} (as the steps left it)\n{got}")
     # a test file the issue names comes first: its setup is the one the issue means (2.77)
+    existing_test = state.get(plan.test_path)
+    parts += related_sections(plan, state)
     near = [c for p in changed for c in nearest_tests(p)]
     cands = [c for c in dict.fromkeys([*named_tests(question), *near]) if c != plan.test_path]
-    if cands:
+    if cands and existing_test is None:
         found = await read(cands)
         for cand in cands:
             existing = found.get(cand)
@@ -1318,8 +1326,59 @@ STEP_THE_SAME_ONE = (
 )
 
 
-def test_step_text(plan: Plan, total: int) -> str:
-    """What the last step, the new test file, is told to do."""
+RELATED_CHARS = 5000  # of the code around the changed symbols, for the test step
+RELATED_DEPTH = 2  # users of the changed symbol, and their users
+
+
+def related_sections(plan: "Plan", state: dict[str, str | None]) -> list[str]:
+    """The changed symbols with the code of their file that uses them, and the test file the new
+    test goes into, whole. A test can often only
+    reach a change through those (live 2027-01-01, issue 2.88: the changed function was not
+    exported, and the test looked for its smoke in the wrong drawing)."""
+    out: list[str] = []
+    room = RELATED_CHARS
+    for path in dict.fromkeys(s.path for s in plan.steps):
+        text = state.get(path) or ""
+        lines = text.splitlines()
+        symbols = [x for x in code_symbols.symbols(path, text) if x.kind != code_symbols.IMPORTS]
+        wanted = {s.symbol for s in plan.steps if s.path == path and s.symbol}
+        chosen = [x for x in symbols if x.name in wanted]
+        layer = list(chosen)
+        for _ in range(RELATED_DEPTH):
+            names = [re.escape(x.name.rsplit(".", 1)[-1]) for x in layer]
+            if not names:
+                break
+            used = re.compile(rf"\b(?:{'|'.join(names)})\b")
+            layer = [
+                x
+                for x in symbols
+                if x not in chosen
+                and x.kind != "class"
+                and used.search("\n".join(lines[x.start : x.end]))
+            ]
+            chosen += layer
+        shown: list[str] = []
+        for x in chosen:
+            body = "\n".join(lines[x.start : x.end])
+            if len(body) <= room:
+                shown.append(body)
+                room -= len(body)
+        if shown:
+            out.append(
+                f"### The changed code in {path} and what uses it (a test imports only what is "
+                "exported: reach the change through that)\n" + "\n\n".join(shown)
+            )
+    existing = state.get(plan.test_path)
+    if existing is not None:
+        out.append(
+            f"### The test file {plan.test_path} as it is: answer with this WHOLE file, every test "
+            f"in it kept as it is, yours added\n{existing}"
+        )
+    return out
+
+
+def test_step_text(plan: Plan, total: int, extends: bool = False) -> str:
+    """What the last step, the test file, is told to do."""
     if plan.test_path.endswith(".go"):
         how = (
             "A Go test file of the node: the package clause of the folder's other files, plain "
@@ -1328,7 +1387,7 @@ def test_step_text(plan: Plan, total: int) -> str:
             "does not have yet. No network, no real device or service: use t.TempDir(), httptest "
             "and the package's fakes; test what the steps changed."
         )
-        return f"Step {total} of {total}: the NEW test file {plan.test_path}\n{plan.test_do}\n{how}"
+        return f"{_test_head(plan, total, extends)}\n{plan.test_do}\n{how}"
     how = (
         'A vitest file of the GUI: import { describe, expect, it } from "vitest", '
         "render with @testing-library/react, import the changed module by its relative "
@@ -1340,7 +1399,29 @@ def test_step_text(plan: Plan, total: int) -> str:
         else "Import from topcoat_hub, plain pytest functions; test what the steps changed."
     )
     how += f" {STEP_THE_SAME_ONE} {SAY_WHAT_WAS_SEEN}"
-    return f"Step {total} of {total}: the NEW test file {plan.test_path}\n{plan.test_do}\n{how}"
+    return f"{_test_head(plan, total, extends)}\n{plan.test_do}\n{how}"
+
+
+def _test_head(plan: Plan, total: int, extends: bool) -> str:
+    what = "ADD your tests to the EXISTING test file" if extends else "the NEW test file"
+    return f"Step {total} of {total}: {what} {plan.test_path}"
+
+
+# the name of a test: ``def test_x`` / ``func TestX`` / ``it("x"`` / ``test("x"``
+_TEST_NAME = re.compile(
+    r"""^\s*(?:async\s+)?def\s+(test_\w+)|^func\s+(Test\w+)|\b(?:it|test)(?:\.\w+)?\(\s*(["'`].*?["'`])""",
+    re.M,
+)
+
+
+def lost_tests(old: str, new: str) -> list[str]:
+    """The tests of ``old`` that ``new`` no longer has."""
+
+    def names(text: str) -> list[str]:
+        return [next(g for g in m.groups() if g) for m in _TEST_NAME.finditer(text)]
+
+    kept = set(names(new))
+    return [n for n in dict.fromkeys(names(old)) if n not in kept]
 
 
 def check_step_answer(
@@ -1684,13 +1765,21 @@ async def clean_base_files(
 def _test_step_check(
     out: Outcome, test_path: str, state: dict[str, str | None], read: Read
 ) -> "Callable[[str], Awaitable[tuple[Any, list[str]]]]":
-    """The check of the test step's answer: one new file that reads well without running it."""
+    """The check of the test step's answer: one file that reads well without running it, and
+    one that extends a test file keeps its tests."""
+    existing = state.get(test_path)
 
     async def check_test(answer: str) -> tuple[Any, list[str]]:
         edits, new_files, bad = read_answer(answer, test_path)
         mine = [f for f in new_files if f["path"] == test_path]
         if edits or len(mine) != 1 or len(new_files) != 1:
             bad.append(f"the test step gives exactly one file, {test_path}, and no edits")
+        lost = [] if bad or existing is None else lost_tests(existing, mine[0]["content"])
+        if lost:
+            bad.append(
+                f"{test_path} loses tests it has ({', '.join(lost[:5])}): answer with the whole "
+                "file, every one of them kept, yours added"
+            )
         if not bad:  # the test as written, read without running it (draft_checks)
             # an unused import is mended, not refused (live 2026-12-11, 2.32: refused twice)
             text, dropped = draft_checks.without_unused_imports(test_path, mine[0]["content"])
@@ -1718,12 +1807,13 @@ async def _write_test(
     created: list[dict[str, str]],
     base_files: list[dict[str, str]],
 ) -> bool:
-    """The last step, the new test file, onto ``out``; False when it did not fit."""
+    """The last step, the test file, onto ``out``; False when it did not fit."""
+    existing = state.get(plan.test_path)
     total = len(plan.steps) + 1
     inputs = {
         "task": task,
         "plan": overview,
-        "step": test_step_text(plan, total),
+        "step": test_step_text(plan, total, existing is not None),
         "code": await test_context(plan, state, read, search, question),
         "done": done_text(),
         "hint": "",
@@ -1743,7 +1833,7 @@ async def _write_test(
         read,
         out,
         {**state, plan.test_path: test[0]["content"]},
-        {**state, plan.test_path: None},
+        {**state, plan.test_path: existing},
         task,
         overview,
         done_text,
@@ -1751,7 +1841,14 @@ async def _write_test(
         stage="dem Test",
     )
     mine = {plan.test_path} | {f["path"] for f in created}
-    out.files = [f for f in base_files if f["path"] not in mine] + created + test
+    out.files = [f for f in base_files if f["path"] not in mine] + created
+    if existing is None:
+        out.files += test
+    else:  # an existing file changes by an edit of it
+        out.edits = [
+            *out.edits,
+            {"path": plan.test_path, "old": existing, "new": test[0]["content"]},
+        ]
     note = "ok" if tries == 1 else "ok im 2. Versuch"
     out.log.append(f"Test ({plan.test_path}, {model or '?'}): {note}")
     return True

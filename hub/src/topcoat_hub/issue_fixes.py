@@ -664,9 +664,16 @@ def content_hash(edits: list[dict[str, str]], files: list[dict[str, str]]) -> st
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
+# a draft is read, never run: two drafts with red tests and type errors read as done (2027-01-01)
+NOT_RUN = (
+    "_Noch nichts ausgeführt: Tests, Typprüfung und Lint laufen erst in der Werkstatt "
+    "(„Übernehmen und testen“)._"
+)
+
+
 def render(summary: str, edits: list[dict[str, str]], files: list[dict[str, str]]) -> str:
     """The draft as the person reads it: what it does, then every change as a diff."""
-    parts = [f"**Fix-Entwurf:** {summary or '(ohne Zusammenfassung)'}"]
+    parts = [f"**Fix-Entwurf:** {summary or '(ohne Zusammenfassung)'}", NOT_RUN]
     for e in edits:
         diff = difflib.unified_diff(
             e["old"].splitlines(), e["new"].splitlines(), "vorher", "nachher", lineterm="", n=2
@@ -1694,7 +1701,7 @@ class FixService:
             if files.get(path) is not None and _is_test_file(path):
                 # a test file that exists gets a free name, no refusal (1.15, live 2026-11-23:
                 # three drafts were refused for it); the draft's file list is renamed in place
-                free, note = await free_test_path(path, read)
+                free, note = await free_test_path(path, read, extend=False)
                 if note:
                     f["path"] = free
                     files[path] = None
