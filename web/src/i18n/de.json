@@ -60,7 +60,7 @@
     "available": "Verfügbar",
     "busy_gaming": "Spielt",
     "degraded": "Eingeschränkt",
-    "yielded": "VRAM freigegeben",
+    "yielded": "Speicher freigegeben",
     "paused": "Pausiert (wird genutzt)",
     "offline": "Offline"
   },
@@ -646,7 +646,7 @@
   },
   "access": {
     "heading": "API-Zugang",
-    "intro": "Programme, die die OpenAI-API sprechen (Editor-Plugins, Chat-Apps, Skripte), nutzen die Modelle deiner Nodes über den Hub. Jede Anfrage geht an einen Node, der das Modell hat; Nodes, auf denen gespielt wird oder die ihren VRAM freigegeben haben, werden übersprungen.",
+    "intro": "Programme, die die OpenAI-API sprechen (Editor-Plugins, Chat-Apps, Skripte), nutzen die Modelle deiner Nodes über den Hub. Jede Anfrage geht an einen Node, der das Modell hat; Nodes, auf denen gespielt wird oder die ihren Speicher freigegeben haben, werden übersprungen.",
     "baseUrl": "Basis-URL",
     "modelHint": "Als „model“ einen Modellnamen aus „Modelle“ angeben. „modell@node“ (z. B. qwen-7b@node-amd) legt den Node fest. Nicht geladene Modelle werden bei Bedarf geladen; kann kein Node das Modell bedienen, lautet die Antwort 503 mit Retry-After.",
     "keys": "API-Schlüssel",

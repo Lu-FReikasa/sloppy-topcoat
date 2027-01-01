@@ -60,7 +60,7 @@
     "available": "Available",
     "busy_gaming": "Gaming",
     "degraded": "Degraded",
-    "yielded": "VRAM yielded",
+    "yielded": "Memory yielded",
     "paused": "Paused (in use)",
     "offline": "Offline"
   },
@@ -646,7 +646,7 @@
   },
   "access": {
     "heading": "API access",
-    "intro": "Programs that speak the OpenAI API (editor plugins, chat apps, scripts) can use the models on your nodes through the hub. Each request goes to a node that has the model; nodes that are gaming or have yielded their VRAM are skipped.",
+    "intro": "Programs that speak the OpenAI API (editor plugins, chat apps, scripts) can use the models on your nodes through the hub. Each request goes to a node that has the model; nodes that are gaming or have yielded their memory are skipped.",
     "baseUrl": "Base URL",
     "modelHint": "Use a model name from “Models” as “model”. “model@node” (e.g. qwen-7b@node-amd) pins the node. Models that are not loaded are loaded on demand; if no node can serve the model, the answer is 503 with Retry-After.",
     "keys": "API keys",
