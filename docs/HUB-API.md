@@ -1005,6 +1005,11 @@ An order the person's message led to carries their own words as `said` in its `a
 their last messages; one for Research, and one when a turn of the conversation is in a confidential Akte or
 such an Akte refers to a message of it). The employee reads them beside the order, which a model worded; the page and the search show the order alone.
 
+When the message follows up a finished task of the same conversation (it names something that task or its result
+names), the request also carries that result as `earlier` (at most 4000 characters, secrets masked; never to Research,
+never from a confidential Akte). A follow-up about what Administration found stays with Administration instead of going
+to Development, unless the message asks about code.
+
 ### Work cards and "talk to the employee directly" (D112, issue #37)
 
 Migration `so02_order_cards` adds two links to `orders`: `chat_message_id` (the secretary's message that said the
