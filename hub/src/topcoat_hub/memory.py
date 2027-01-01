@@ -1867,14 +1867,15 @@ class MemoryService:
 
     # --- consolidation ---------------------------------------------------------------------
 
-    async def routed_model(self, task: str) -> str | None:
+    async def routed_model(self, task: str, *, summary: bool = False) -> str | None:
         """``model@node`` for a standing task the admin ordered: the default model of the first
         node that can take it now, else of the first node (the caller's route check then says
-        why it cannot); ``None`` when the task was never ordered."""
+        why it cannot); ``None`` when the task was never ordered. ``summary``: a chat summary,
+        background work like any other, so it keeps the chain's order (workers first)."""
         chain = await self.gateway.resolver.chain(ROLE_OF_TASK[task])
         if not chain:
             return None
-        if task == "care":
+        if task == "care" and not summary:
             # the memory's own work (consolidation, care, cross-check) goes to the main nodes
             # first, the workers after them: the small worker model merged two or three notes a
             # run and kept the duplicates (maintainer, 2026-11-21: "gib node-tower frei für die
@@ -1887,8 +1888,8 @@ class MemoryService:
         node, model = (picked.node, picked.model) if picked else chain[0]
         return f"{model}@{node}"
 
-    async def _model(self) -> str:
-        routed = await self.routed_model("care")
+    async def _model(self, *, summary: bool = False) -> str:
+        routed = await self.routed_model("care", summary=summary)
         if routed:
             return routed
         return await self.gateway.resolver.default_model()
