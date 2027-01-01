@@ -283,9 +283,8 @@ func installUpdater(m *mgr.Mgr, exe, dataDir string, start bool, w io.Writer) er
 // NewHost is the updater's view of this machine: the service manager for the node service and the
 // input helper task, plain file moves for the program. UNVERIFIED on real hardware.
 func NewHost() update.Host {
-	return &fileHost{
-		program: filepath.Join(programDir(), Name+".exe"),
-		stop: func(context.Context) error {
+	return newFileHost(filepath.Join(programDir(), Name+".exe"),
+		func(context.Context) error {
 			m, err := mgr.Connect()
 			if err != nil {
 				return err
@@ -297,7 +296,7 @@ func NewHost() update.Host {
 			}
 			return freeExecutable(Name+".exe", windowsExeOps(), io.Discard)
 		},
-		start: func(context.Context) error {
+		func(context.Context) error {
 			m, err := mgr.Connect()
 			if err != nil {
 				return err
@@ -314,8 +313,7 @@ func NewHost() update.Host {
 			_, _ = schtasks("/Run", "/TN", InputHelperTask)   // the helper was ended with the old program
 			_, _ = schtasks("/Run", "/TN", DesktopHelperTask) // a task that does not exist is fine
 			return nil
-		},
-	}
+		})
 }
 
 // schtasks is the task scheduler's command line tool.

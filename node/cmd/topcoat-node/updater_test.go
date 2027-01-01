@@ -31,7 +31,9 @@ func (h *confirmingHost) ReplaceProgram(_ context.Context, data []byte) error {
 	h.replaced = data
 	return nil
 }
-func (h *confirmingHost) RestoreProgram(context.Context) error { return nil }
+func (h *confirmingHost) RestoreProgram(context.Context) error       { return nil }
+func (h *confirmingHost) CheckProgram(context.Context, []byte) error { return nil }
+func (h *confirmingHost) ProgramReplaced(context.Context) bool       { return false }
 
 func withUpdateKeys(t *testing.T, keys string) {
 	t.Helper()
@@ -100,5 +102,26 @@ func TestUpdaterRefusesABrokenKey(t *testing.T) {
 	withUpdateKeys(t, "not-a-key")
 	if code, _, _ := runCmd(context.Background(), "updater", "--data-dir", t.TempDir()); code != 1 {
 		t.Fatalf("exit %d, want 1", code)
+	}
+}
+
+func TestUpdaterSelftest(t *testing.T) {
+	pub, _, _ := ed25519.GenerateKey(rand.Reader)
+	for name, c := range map[string]struct {
+		keys string
+		want int
+	}{
+		"with a key":   {base64.StdEncoding.EncodeToString(pub), 0},
+		"without keys": {"", 1}, // it would stay idle forever and no later update could apply
+		"broken key":   {"not-a-key", 1},
+	} {
+		withUpdateKeys(t, c.keys)
+		dir := t.TempDir()
+		if code, _, stderr := runCmd(context.Background(), "updater", "--selftest", "--data-dir", dir); code != c.want {
+			t.Errorf("%s: exit %d, want %d\n%s", name, code, c.want, stderr)
+		}
+		if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+			t.Errorf("%s: the selftest wrote into the data directory", name)
+		}
 	}
 }
