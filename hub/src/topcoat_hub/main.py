@@ -71,6 +71,7 @@ from topcoat_hub.api import scheduling as scheduling_api
 from topcoat_hub.api import sheet_scope as sheet_scope_api
 from topcoat_hub.api import sheets as sheets_api
 from topcoat_hub.api import signin as signin_api
+from topcoat_hub.api import system_updates as system_updates_api
 from topcoat_hub.api import theme_workshop as theme_workshop_api
 from topcoat_hub.api import tools as tools_api
 from topcoat_hub.api import ui as ui_api
@@ -144,6 +145,7 @@ from topcoat_hub.services import Services, services_of
 from topcoat_hub.sheet_tools import SheetTools
 from topcoat_hub.sheets.service import SheetResearchService
 from topcoat_hub.steering import SteeringBoard
+from topcoat_hub.system_updates import SystemUpdateService
 from topcoat_hub.tools import ToolService
 from topcoat_hub.topcoat_self import TopcoatService
 from topcoat_hub.trace_tool import TraceService
@@ -285,6 +287,11 @@ async def wire_knowledge(app: FastAPI, settings: Settings) -> asyncio.Task[None]
         settings,
         s.bus.publish,
     )
+    # pending updates per node (D159)
+    s.system_updates = SystemUpdateService(
+        s.sessionmaker, s.tools, s.sessions, settings, s.bus.publish
+    )
+    s.system_updates.start()
     # the infrastructure map: what hangs where, from the connectors and the nodes (D154)
     s.infra_map = InfraMapService(s.sessionmaker, s.tools, s.sessions)
     # who is in which group and which group opens which app, read from Keycloak (E3-12)
@@ -534,6 +541,12 @@ async def _resume_agent_work(state: Any, settings: Settings) -> None:
         log.warning("projects: %d program run(s) were cut by the restart", cut_runs)
 
 
+def _include_machine_views(app: FastAPI) -> None:
+    """What the hub shows about the machines: inventory, pending updates, the infrastructure map."""
+    for api in (inventory_api, system_updates_api, infra_map_api):
+        app.include_router(api.router)
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
 
@@ -685,7 +698,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if handovers is not None:
                 await handovers.stop()
             queue_watch_task.cancel()
-            await asyncio.gather(queue_watch_task, return_exceptions=True)
+            await asyncio.gather(queue_watch_task, s.system_updates.stop(), return_exceptions=True)
             if project_tick_scheduler is not None:
                 project_tick_scheduler.cancel()
                 await asyncio.gather(project_tick_scheduler, return_exceptions=True)
@@ -753,8 +766,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(core.router)
     app.include_router(personas_api.router)
     app.include_router(tools_api.router)
-    app.include_router(inventory_api.router)
-    app.include_router(infra_map_api.router)
+    _include_machine_views(app)
     app.include_router(identity_api.router)
     app.include_router(agent_api.router)
     app.include_router(artifacts_api.router)

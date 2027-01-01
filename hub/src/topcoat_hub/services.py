@@ -72,6 +72,7 @@ if TYPE_CHECKING:
     from topcoat_hub.service import NodeService
     from topcoat_hub.sheets.service import SheetResearchService
     from topcoat_hub.steering import SteeringBoard
+    from topcoat_hub.system_updates import SystemUpdateService
     from topcoat_hub.tls import TLSMaterial
     from topcoat_hub.tools import ToolService
     from topcoat_hub.topcoat_self import TopcoatService
@@ -118,6 +119,7 @@ class Services(State):
     memory: MemoryService
     knowledge: KnowledgeService
     inventory: InventoryService
+    system_updates: SystemUpdateService  # D159
     infra_map: InfraMapService  # D154
     identity: IdentityService
     topcoat_self: TopcoatService

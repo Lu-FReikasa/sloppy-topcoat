@@ -1162,6 +1162,40 @@ class InventoryItem(Base):
     gone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class NodeSystemUpdates(Base):
+    """The last answer of one node's ``system.updates``: what apt would install next, and what runs
+    now where that matters. Infrastructure, not a person's."""
+
+    __tablename__ = "node_system_updates"
+
+    node_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("nodes.id", ondelete="CASCADE"), primary_key=True
+    )
+    attempted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    collected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    error: Mapped[str | None] = mapped_column(Text)  # why the last attempt brought nothing
+    data: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # cleaned (system_updates.clean)
+
+
+class SystemUpdateResearch(Base):
+    """A research about one pending update, started by a click: which task looks into it."""
+
+    __tablename__ = "system_update_research"
+    __table_args__ = (Index("ix_system_update_research_node", "node_id", "user_id"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE")
+    )
+    node_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("nodes.id", ondelete="CASCADE")
+    )
+    package: Mapped[str] = mapped_column(String(101))
+    version: Mapped[str] = mapped_column(String(80))
+    task_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class KnowledgeSource(Base):
     """A folder of Markdown/text files the knowledge base indexes through a tool node (E2-03,
     D20, D34). ``visibility`` ``shared`` (every user searches it) or ``private`` (only the owner);

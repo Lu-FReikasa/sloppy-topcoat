@@ -1484,6 +1484,33 @@ export interface QuestionnairePreview {
   samples: string[];
 }
 
+// --- pending updates per node (D159) ----------------------------------------------------------
+
+export interface PendingPackage {
+  name: string;
+  version: string;
+  old: string;
+  /** The task that looked for known problems of this update, if the person started one. */
+  research_task_id: string | null;
+}
+
+export interface NodeUpdates {
+  node_id: string;
+  node: string;
+  online: boolean;
+  enabled: boolean;
+  collected_at: string | null;
+  error: string | null;
+  distro: string | null;
+  lists_updated_at: string | null;
+  reboot_required: boolean;
+  truncated: boolean;
+  held: string[];
+  drivers: { gpu: string; version: string }[];
+  section_errors: Record<string, string>;
+  packages: PendingPackage[];
+}
+
 // --- inventory (E3-10) ------------------------------------------------------------------------
 
 export interface InventorySection {

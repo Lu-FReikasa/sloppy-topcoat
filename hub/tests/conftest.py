@@ -136,6 +136,7 @@ def settings(clean_db: str, tmp_path: Path) -> Settings:
         knowledge_reindex_seconds=0,
         self_tool_enabled=False,  # on only in the tests of the Topcoat tool
         inventory_interval_seconds=0,  # tests read the inventory themselves
+        system_updates_interval_seconds=0,
         embedding_watch_seconds=0,  # no background look at the gateway while a test connects nodes
         retention_tick_seconds=0,  # the tests call the pruning themselves
         lab_digest_tick_seconds=0,  # the tests call the lab digest run themselves

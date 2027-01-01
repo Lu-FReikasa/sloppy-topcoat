@@ -5563,6 +5563,25 @@
     "title": "DirectTalk",
     "type": "object"
    },
+   "Driver": {
+    "additionalProperties": false,
+    "properties": {
+     "gpu": {
+      "title": "Gpu",
+      "type": "string"
+     },
+     "version": {
+      "title": "Version",
+      "type": "string"
+     }
+    },
+    "required": [
+     "gpu",
+     "version"
+    ],
+    "title": "Driver",
+    "type": "object"
+   },
    "DuplicateBody": {
     "additionalProperties": false,
     "properties": {
@@ -15625,6 +15644,125 @@
     "title": "NodeUpdate",
     "type": "object"
    },
+   "NodeUpdates": {
+    "additionalProperties": false,
+    "properties": {
+     "collected_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Collected At"
+     },
+     "distro": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Distro"
+     },
+     "drivers": {
+      "items": {
+       "$ref": "#/components/schemas/Driver"
+      },
+      "title": "Drivers",
+      "type": "array"
+     },
+     "enabled": {
+      "title": "Enabled",
+      "type": "boolean"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error"
+     },
+     "held": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Held",
+      "type": "array"
+     },
+     "lists_updated_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lists Updated At"
+     },
+     "node": {
+      "title": "Node",
+      "type": "string"
+     },
+     "node_id": {
+      "title": "Node Id",
+      "type": "string"
+     },
+     "online": {
+      "title": "Online",
+      "type": "boolean"
+     },
+     "packages": {
+      "items": {
+       "$ref": "#/components/schemas/Package"
+      },
+      "title": "Packages",
+      "type": "array"
+     },
+     "reboot_required": {
+      "title": "Reboot Required",
+      "type": "boolean"
+     },
+     "section_errors": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "title": "Section Errors",
+      "type": "object"
+     },
+     "truncated": {
+      "title": "Truncated",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "node_id",
+     "node",
+     "online",
+     "enabled",
+     "collected_at",
+     "error",
+     "distro",
+     "lists_updated_at",
+     "reboot_required",
+     "truncated",
+     "held",
+     "drivers",
+     "section_errors",
+     "packages"
+    ],
+    "title": "NodeUpdates",
+    "type": "object"
+   },
    "NotedIn": {
     "additionalProperties": false,
     "description": "A message that an Akte refers to; one message may stand in several.",
@@ -15943,6 +16081,42 @@
      "elsewhere"
     ],
     "title": "OverviewTurns",
+    "type": "object"
+   },
+   "Package": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "old": {
+      "title": "Old",
+      "type": "string"
+     },
+     "research_task_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Research Task Id"
+     },
+     "version": {
+      "title": "Version",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "version",
+     "old",
+     "research_task_id"
+    ],
+    "title": "Package",
     "type": "object"
    },
    "PageDetail": {
@@ -20693,6 +20867,31 @@
     "title": "RequirementsBody",
     "type": "object"
    },
+   "Research": {
+    "additionalProperties": false,
+    "properties": {
+     "language": {
+      "default": "en",
+      "enum": [
+       "de",
+       "en"
+      ],
+      "title": "Language",
+      "type": "string"
+     },
+     "package": {
+      "maxLength": 101,
+      "minLength": 1,
+      "title": "Package",
+      "type": "string"
+     }
+    },
+    "required": [
+     "package"
+    ],
+    "title": "Research",
+    "type": "object"
+   },
    "ResearchInChat": {
     "additionalProperties": false,
     "properties": {
@@ -20999,6 +21198,20 @@
      "song"
     ],
     "title": "ResearchStart",
+    "type": "object"
+   },
+   "ResearchStarted": {
+    "additionalProperties": false,
+    "properties": {
+     "task_id": {
+      "title": "Task Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "task_id"
+    ],
+    "title": "ResearchStarted",
     "type": "object"
    },
    "ResearchStopped": {
@@ -25276,6 +25489,23 @@
      "text"
     ],
     "title": "SystemUpdate",
+    "type": "object"
+   },
+   "SystemUpdates": {
+    "additionalProperties": false,
+    "properties": {
+     "nodes": {
+      "items": {
+       "$ref": "#/components/schemas/NodeUpdates"
+      },
+      "title": "Nodes",
+      "type": "array"
+     }
+    },
+    "required": [
+     "nodes"
+    ],
+    "title": "SystemUpdates",
     "type": "object"
    },
    "SystemVersion": {
@@ -49200,6 +49430,114 @@
      }
     },
     "summary": "Stream"
+   }
+  },
+  "/api/system-updates": {
+   "get": {
+    "operationId": "list_updates_api_system_updates_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SystemUpdates"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "List Updates"
+   }
+  },
+  "/api/system-updates/nodes/{node_id}/refresh": {
+   "post": {
+    "operationId": "refresh_api_system_updates_nodes__node_id__refresh_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "node_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Node Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SystemUpdates"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Refresh"
+   }
+  },
+  "/api/system-updates/nodes/{node_id}/research": {
+   "post": {
+    "operationId": "research_api_system_updates_nodes__node_id__research_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "node_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Node Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Research"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ResearchStarted"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Research"
    }
   },
   "/api/tls": {

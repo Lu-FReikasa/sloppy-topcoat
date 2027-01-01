@@ -4,6 +4,7 @@
     {"name": "system.info", "group": "system", "roles": ["tools"]},
     {"name": "system.memory", "group": "system", "roles": ["tools"]},
     {"name": "disk.usage", "group": "system", "roles": ["tools"]},
+    {"name": "system.updates", "group": "system", "roles": [], "note": "offered only where the node runs directly on an apt machine (not in a container)"},
     {"name": "docker.ps", "group": "docker", "roles": ["tools"]},
     {"name": "docker.inspect", "group": "docker", "roles": ["tools"]},
     {"name": "docker.logs", "group": "docker", "roles": ["tools"]},

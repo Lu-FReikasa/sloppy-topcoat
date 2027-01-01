@@ -812,6 +812,7 @@ func realCapabilities(logger *slog.Logger, dataDir string, gpus gpu.GPUProvider,
 			if _, err := os.Stat("/run/systemd/system"); err != nil {
 				o.NoSystemd = true
 			}
+			o.SysRoot = "/" // system.updates, where this machine has dpkg and is no container
 		}
 		host, connectorsFile := "", ""
 		if c != nil {

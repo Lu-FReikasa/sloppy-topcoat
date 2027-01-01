@@ -29,10 +29,13 @@ type Options struct {
 	DockerWrite       DockerWriteAPI
 	RestartContainers []string
 	RestartUnits      []string
-	// Commander runs journalctl and systemctl; nil = ExecCommander.
+	// Commander runs journalctl, systemctl, apt, apt-mark and nvidia-smi; nil = ExecCommander.
 	Commander Commander
 	// ProcRoot and EtcRoot are where /proc and /etc are read (tests point them at a temp dir).
 	ProcRoot, EtcRoot string
+	// SysRoot is the file system system.updates reads (/var, /boot, /run): "/" on a Linux node, a
+	// temp dir in tests. Empty = system.updates is not offered.
+	SysRoot string
 	// HostProc is the host's /proc mounted into a container node (TOPCOAT_HOST_PROC): system.memory
 	// reads the processes there. Empty = ProcRoot.
 	HostProc string
@@ -209,6 +212,10 @@ func NewRegistry(o Options) *capability.Registry {
 		if err := r.Register(cp); err != nil {
 			panic(err) // a duplicate name is a programming error caught by the tests
 		}
+	}
+	// pending updates are read only where the node runs on the apt host itself
+	if o.offersUpdates() {
+		mustRegister(r, systemUpdates(o))
 	}
 	// a host without Docker offers no Docker reads: they could only fail (D132 rule 3). A Docker
 	// host that is configured but wrong still offers them, so each call names the reason.

@@ -116,6 +116,7 @@ says otherwise.
 | `TOPCOAT_RETENTION_TICK_SECONDS` | `float` | `21600` |  |
 | `TOPCOAT_INVENTORY_INTERVAL_SECONDS` | `float` | `300` | The inventory of what runs on the nodes (E3-10): how often each connected node is read (0 = only on demand), how long a container or service that vanished stays listed as gone. A look older than three intervals is shown as stale, never as current. |
 | `TOPCOAT_INVENTORY_GONE_DAYS` | `int` | `14` |  |
+| `TOPCOAT_SYSTEM_UPDATES_INTERVAL_SECONDS` | `float` | `3600` | how often a node with system.updates is read for pending updates (D159); 0 = on demand |
 | `TOPCOAT_SELF_TOOL_ENABLED` | `bool` | `true` | Topcoat as a tool of the assistant (read-only: guide, own chats, own settings, servers, admin-only config). False switches it off for the whole hub; users also switch it per conversation with the tool group "topcoat". |
 | `TOPCOAT_IDENTITY_CACHE_SECONDS` | `float` | `60` | The identity view (E3-12): how long a read of Keycloak is reused (memory only, never stored). |
 | `TOPCOAT_AGENT_ENABLED` | `bool` | `true` | The agent (E3-01a): limits of one run of a task. A run ends when one is hit; the agent then writes its diagnosis with what it has. "Continue" starts a new run with fresh limits. |
