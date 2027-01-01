@@ -75,3 +75,22 @@ func TestSystemUpdatesOnlyOnTheAptHost(t *testing.T) {
 		}
 	}
 }
+
+func TestRebootDueFollowsAPinnedKernel(t *testing.T) {
+	base := map[string]string{
+		"proc/sys/kernel/osrelease":   "6.1.0-2-pve\n",
+		"boot/vmlinuz-6.2.0-1-pve":    "",
+		"etc/kernel/proxmox-boot-pin": "6.1.0-2-pve\n",
+	}
+	due := func(files map[string]string) map[string]any {
+		root := updatesRoot(t, files)
+		return rebootDue(Options{SysRoot: root, EtcRoot: filepath.Join(root, "etc"), ProcRoot: filepath.Join(root, "proc")})
+	}
+	if got := due(base); got["required"] != false {
+		t.Errorf("pinned to the running kernel: %v", got)
+	}
+	base["etc/kernel/next-boot-pin"] = "6.2.0-1-pve\n"
+	if got := due(base); got["reason"] != "pinned_kernel" {
+		t.Errorf("another kernel pinned for the next boot: %v", got)
+	}
+}

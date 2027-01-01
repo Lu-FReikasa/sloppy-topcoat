@@ -173,6 +173,13 @@ func rebootDue(o Options) map[string]any {
 	running, err := readText(o.proc() + "/sys/kernel/osrelease")
 	if err == nil {
 		running = strings.TrimSpace(running)
+		// a pinned kernel is what Proxmox boots, however many newer ones /boot holds
+		if pinned := pinnedKernel(o); pinned != "" {
+			if pinned != running {
+				return map[string]any{"required": true, "reason": "pinned_kernel"}
+			}
+			return map[string]any{"required": false}
+		}
 		images, _ := filepath.Glob(o.sys("boot/vmlinuz-*"))
 		for _, image := range images {
 			v := strings.TrimPrefix(filepath.Base(image), "vmlinuz-")
@@ -182,6 +189,16 @@ func rebootDue(o Options) map[string]any {
 		}
 	}
 	return map[string]any{"required": false}
+}
+
+// pinnedKernel is the release Proxmox was told to boot next (once, then for good), or "".
+func pinnedKernel(o Options) string {
+	for _, name := range []string{"next-boot-pin", "proxmox-boot-pin"} {
+		if t, err := readText(o.etc() + "/kernel/" + name); err == nil && strings.TrimSpace(t) != "" {
+			return strings.TrimSpace(t)
+		}
+	}
+	return ""
 }
 
 var versionPart = regexp.MustCompile(`\d+|[a-z]+`)
