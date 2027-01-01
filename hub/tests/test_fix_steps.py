@@ -722,6 +722,30 @@ async def test_the_new_test_goes_into_the_existing_file_which_keeps_its_tests() 
     assert "loses tests it has (test_old)" in seen[-1]["hint"]
 
 
+@pytest.mark.asyncio
+async def test_an_existing_test_file_may_be_extended_with_an_edit_block() -> None:
+    """Live 2027-01-01, issue 2.88: asked to extend, the model answered twice with an edit."""
+    old = "def test_old() -> None:\n    assert True\n"
+    test_path = "hub/tests/test_old.py"
+    edit_block = (
+        "<<<<<<< OLD\n    assert True\n=======\n    assert True\n\n\n"
+        "def test_new() -> None:\n    assert 1\n>>>>>>> NEW"
+    )
+    answers = ["NOTHING", "NOTHING", edit_block]
+
+    async def ask(name: str, inputs: dict[str, Any]) -> tuple[str, str]:
+        return answers.pop(0), "m"
+
+    async def read(paths: list[str]) -> dict[str, str | None]:
+        return {p: {**LIVE, test_path: old}.get(p) for p in paths}
+
+    out = await fs.run_steps(ask, read, "q", plan(test={"path": test_path, "do": "t"}), "p")
+    assert out.failed == "" and answers == []
+    [edit] = [e for e in out.edits if e["path"] == test_path]
+    assert edit["old"] == old and edit["new"].startswith(old)
+    assert "def test_new" in edit["new"]
+
+
 def test_the_test_step_sees_what_uses_the_changed_function() -> None:
     """Live 2027-01-01, issue 2.88: the changed function was not exported."""
     text = (

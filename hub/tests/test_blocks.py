@@ -1228,6 +1228,40 @@ async def _agent_without_reports(ports: Any, monkeypatch: Any) -> Any:
     return await ports.agent("read x", "dev", "default", None)
 
 
+def test_a_stopped_program_cancels_the_agent_task_of_its_block(monkeypatch: Any) -> None:
+    """Live 2027-01-01: the program was canceled, the question it had asked an agent went on."""
+    from types import SimpleNamespace
+
+    from topcoat_hub.blocks import service
+
+    canceled: list[str] = []
+
+    class Hanging:
+        def __init__(self, *a: Any, **kw: Any) -> None:
+            pass
+
+        async def events(self) -> Any:
+            yield "tools_start", {}
+            await asyncio.sleep(60)
+
+        async def cancel(self) -> None:
+            canceled.append("t1")
+
+    monkeypatch.setattr(service, "ToolCheck", Hanging)
+    ports = service.HubBlockPorts(None, None, None, None, SimpleNamespace(uuid="u"))  # type: ignore[arg-type]
+
+    async def stop_it() -> None:
+        run = asyncio.ensure_future(ports.agent("read x", "dev", "default", None))
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        run.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await run
+
+    asyncio.run(stop_it())
+    assert canceled == ["t1"]
+
+
 def test_a_tool_block_waits_for_its_node_to_connect_again(monkeypatch: Any) -> None:
     from types import SimpleNamespace
 

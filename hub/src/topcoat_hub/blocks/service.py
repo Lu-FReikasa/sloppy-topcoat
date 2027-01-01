@@ -662,9 +662,13 @@ class HubBlockPorts:
             )
             # the task's own progress (its tool calls with the node they run on, its waits) goes to
             # the live view of the block; the transcript itself is the task's (not copied here)
-            async for event, data in check.events():
-                if progress is not None and event in AGENT_PROGRESS:
-                    progress({"what": event, "data": data})
+            try:
+                async for event, data in check.events():
+                    if progress is not None and event in AGENT_PROGRESS:
+                        progress({"what": event, "data": data})
+            except asyncio.CancelledError:
+                await check.cancel()  # the agent task runs on its own: it stops with the program
+                raise
             full = check.result.task is None and check.result.reason == BUSY
             if full and waited >= wait_limit:
                 # a visible end instead of a silent hour: the run says why it has no answer

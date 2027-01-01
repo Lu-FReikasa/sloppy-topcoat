@@ -1771,9 +1771,17 @@ def _test_step_check(
 
     async def check_test(answer: str) -> tuple[Any, list[str]]:
         edits, new_files, bad = read_answer(answer, test_path)
+        if existing is not None and edits and not new_files and not bad:
+            # an edit of the file that is there counts as the whole file with it applied
+            fitted, bad = check_step_answer(answer, test_path, state, 1)
+            if not bad:
+                edits, new_files = [], [{"path": test_path, "content": fitted[1][test_path]}]
         mine = [f for f in new_files if f["path"] == test_path]
         if edits or len(mine) != 1 or len(new_files) != 1:
-            bad.append(f"the test step gives exactly one file, {test_path}, and no edits")
+            bad.append(
+                f"the test step gives exactly one file, {test_path}"
+                + (" or edits of it" if existing is not None else ", and no edits")
+            )
         lost = [] if bad or existing is None else lost_tests(existing, mine[0]["content"])
         if lost:
             bad.append(
