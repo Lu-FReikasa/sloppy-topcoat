@@ -40,6 +40,7 @@ from topcoat_hub import (
     search_gate,
     sheet_proposals,
     sheet_scope,
+    sort_tools,
     work_repo,
 )
 from topcoat_hub.agent_workshop import CHANGES as WORKSHOP_EDITS
@@ -673,6 +674,8 @@ class ToolService:
             raise await refuse(403, "other_repo", other)
         if capability in WORKSHOP_EDITS and prompt_filter.holds_hidden(tool_input):
             raise await refuse(422, "hidden_value", prompt_filter.NOT_THE_TEXT)
+        if closed := sort_tools.refusal(caller.admin, config, capability, tool_input):
+            raise await refuse(403, "not_granted", closed)
         if not granted(caller, grants, capability):
             # not even "it exists here": a user without a grant learns nothing about the node
             raise await refuse(403, "not_granted", f"you may not use {capability} on this node")
@@ -959,6 +962,8 @@ class ToolService:
             raise await refuse(422, "hidden_value", prompt_filter.NOT_THE_TEXT)
         if caller.via != "gui" or not (caller.admin or capability in grants):
             raise await refuse(403, "not_granted", f"you may not run {capability} on this node")
+        if closed := sort_tools.refusal(caller.admin, config, capability, tool_input):
+            raise await refuse(403, "not_granted", closed)
         if EXECUTE not in config.get("allowed_actions", []):
             raise await refuse(403, "not_allowed", "this node does not allow confirmed actions")
         if capability not in config.get("capabilities", []):

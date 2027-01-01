@@ -43,6 +43,7 @@ from topcoat_hub import (
     screen_reads,
     sheet_proposals,
     sheet_scope,
+    sort_tools,
     work_repo,
 )
 from topcoat_hub.agent_store import AgentStore
@@ -67,8 +68,11 @@ MAX_TEXT = 600
 # What a proposal's input may name is shown to the agent by a tool that lists or describes things
 # (structure), never by one that returns text somebody else wrote (logs, pages, notes, files): a
 # line in a log that says "restart prod-db" must not be able to put prod-db into a proposal.
-STRUCTURAL = frozenset(
-    {"docker.ps", "docker.inspect", "service.status", "service.failed", "compose.projects"}
+STRUCTURAL = (
+    frozenset(
+        {"docker.ps", "docker.inspect", "service.status", "service.failed", "compose.projects"}
+    )
+    | sort_tools.READS
 )
 FINAL = ("executed", "failed", "refused", "expired")
 # A card that changes something inside the hub waits until the person decides (Lu, 2026-12-22; live
@@ -696,32 +700,9 @@ class ProposalService:
             ]
         if not live:
             return None, f"{cap}: it cites no live evidence"
-        preview = ""
-        if cap == GUIDE:
-            unfit = self._guide_ground(tool, tool_input, live, evidence)
-            if unfit:
-                return None, f"{cap}: {unfit}"
-            preview = desktop_guide.preview(tool_input["plan"])
-        elif cap in WORKSHOP_EDITS:
-            # a file change of the scratch copy: grounded in a read of the file (D99), shown as diff
-            why_not = workshop_ground(cap, tool_input, live, evidence)
-            if why_not:
-                return None, f"{cap}: {why_not}"
-            preview = workshop_preview(cap, tool_input)
-        else:
-            # What the action names (a container, a unit) must have been shown by a tool that lists
-            # or describes things, and that result must be among the evidence cited.
-            haystack = "\n".join(
-                evidence[r].excerpt or ""
-                for r in live
-                if (evidence[r].source or {}).get("capability") in STRUCTURAL
-            )
-            named = [s for s in _strings(tool_input) if s]
-            absent = [
-                s for s in named if not re.search(rf"(?<![\w.-]){re.escape(s)}(?![\w.-])", haystack)
-            ]
-            if absent:
-                return None, f"{cap}: no cited listing or status shows {absent[0]!r}"
+        why_not, preview = self._ground(tool, tool_input, live, evidence, fields, language)
+        if why_not:
+            return None, f"{cap}: {why_not}"
         p = AgentProposal(
             id=uuid.uuid4(),
             task_id=task_id,
@@ -738,6 +719,43 @@ class ProposalService:
         )
         p.content_hash = content_hash(p)
         return p, ""
+
+    def _ground(
+        self,
+        tool: dict[str, Any],
+        tool_input: dict[str, Any],
+        live: list[str],
+        evidence: dict[str, AgentEvidence],
+        fields: dict[str, str],
+        language: str | None,
+    ) -> tuple[str | None, str]:
+        """Why the cited evidence does not carry this action, else the card's preview."""
+        cap = tool["capability"]
+        if sort_tools.handles(cap):
+            return sort_tools.card(cap, tool_input, live, evidence, fields, language)
+        if cap == GUIDE:
+            if unfit := self._guide_ground(tool, tool_input, live, evidence):
+                return unfit, ""
+            return None, desktop_guide.preview(tool_input["plan"])
+        if cap in WORKSHOP_EDITS:
+            # a file change of the scratch copy: grounded in a read of the file (D99), shown as diff
+            if why_not := workshop_ground(cap, tool_input, live, evidence):
+                return why_not, ""
+            return None, workshop_preview(cap, tool_input)
+        # What the action names (a container, a unit) must have been shown by a tool that lists
+        # or describes things, and that result must be among the evidence cited.
+        haystack = "\n".join(
+            evidence[r].excerpt or ""
+            for r in live
+            if (evidence[r].source or {}).get("capability") in STRUCTURAL
+        )
+        named = [s for s in _strings(tool_input) if s]
+        absent = [
+            s for s in named if not re.search(rf"(?<![\w.-]){re.escape(s)}(?![\w.-])", haystack)
+        ]
+        if absent:
+            return f"no cited listing or status shows {absent[0]!r}", ""
+        return None, ""
 
     def _check_node_action(
         self,

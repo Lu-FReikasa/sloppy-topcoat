@@ -25,6 +25,8 @@ GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
             "media.",
             "windows.",
             "unraid.",
+            "sort.",
+            "tracks.",
         ),
     ),
     ("network", "network devices, clients and alerts (Omada)", ("omada.",)),

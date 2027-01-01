@@ -1587,4 +1587,6 @@ type SortArea struct {
 	Path string `json:"path"`
 	// Kind is "downloads" (finished downloads wait here) or "library".
 	Kind string `json:"kind"`
+	// AdminsOnly is enforced by the hub (D160): only an administrator may name this area.
+	AdminsOnly bool `json:"admins_only,omitempty"`
 }
