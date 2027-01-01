@@ -158,7 +158,7 @@ async def test_a_proposal_changes_nothing_and_shows_what_it_would_do(
     assert [p["op"] for p in row.preview] == ["create_node"] * 3 + ["relate"]
     assert row.preview[1]["target"] == "1.1 Write the plan"
     created = row.preview[1]["lines"]
-    assert created[0]["kind"] == "node.created" and created[0]["node"] == "Plan 1.1"
+    assert created[0]["kind"] == "node.created" and created[0]["node"] == "PLA 1.1"
     assert await store.list_labels(DEV_ADMIN_ID) == []  # not even the label was made
 
 
@@ -353,7 +353,7 @@ async def test_the_preview_shows_each_change_before_and_after(
     row = await sets.propose(DEV_ADMIN_ID, project.id, ops)
     first, second = row.preview
     assert first["change"] == {"body": ["", "1. Code lesen\n2. Format notieren"]}
-    assert first["ref"] == "Themes 1"
+    assert first["ref"] == "THE 1"
     assert second["change"] == {"status": ["todo", "in_review"]}
 
 

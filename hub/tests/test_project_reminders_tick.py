@@ -350,7 +350,7 @@ async def test_the_digest_is_one_item_a_day_and_only_when_something_is_overdue(
     [item] = await items(client, DEV_ADMIN_ID, KIND_DIGEST)
     assert item.title == "2 overdue tasks" and not item.urgent
     assert item.summary.splitlines()[0].startswith(
-        f"{project.title} {late.number}: Pay the invoice"
+        f"{project.identifier} {late.number}: Pay the invoice"
     )
     assert f"{later.title}" in item.summary and "finished" not in item.summary
     assert item.source_ref == "2026-10-29"
@@ -373,7 +373,7 @@ async def test_the_digest_says_nothing_of_a_confidential_akte(
     fake.now = datetime(2026, 10, 29, 8, 5, tzinfo=UTC)
     assert (await tick.run_once()).digests == 1
     [item] = await items(client, DEV_ADMIN_ID, KIND_DIGEST)
-    assert item.summary.startswith(f"{project.title} {late.number} (due ")
+    assert item.summary.startswith(f"{project.identifier} {late.number} (due ")
     assert "Pay the invoice" not in item.summary
 
 
@@ -407,7 +407,7 @@ async def test_the_digest_follows_the_akten_of_its_tasks(
     project = await store.get_project(DEV_ADMIN_ID, project.id)
     await store.set_confidential(DEV_ADMIN_ID, project.id, revision=project.revision, on=True)
     title, lines = await digest()
-    assert lines[0].startswith(f"{project.title} {late.number} (due ") and lines[1:] == told
+    assert lines[0].startswith(f"{project.identifier} {late.number} (due ") and lines[1:] == told
     assert title == "6 overdue tasks"
 
     await store.trash_project(DEV_ADMIN_ID, project.id)

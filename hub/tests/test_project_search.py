@@ -97,12 +97,12 @@ async def test_filters_find_what_they_say(store: ProjectStore) -> None:
     assert await refs(store, "status = in_review") == ["Web 3"]
     # equal times sort in no promised order: compare as sets of titles
     assert sorted(await refs(store, "priority >= 3")) == ["Ops 1", "Web 1"]
-    assert await refs(store, "priority >= 3 && dueDate < now") == ["Web 1"]
+    assert await refs(store, "priority >= 3 && dueDate < now") == ["WEB 1"]
     assert sorted(await refs(store, "dueDate < now+1d && done = false && kind = task")) == [
         "Web 1",
         "Web 2",
     ]
-    assert await refs(store, "labels in (urgent)") == ["Web 1"]
+    assert await refs(store, "labels in (urgent)") == ["WEB 1"]
     others = await refs(
         store, 'labels not in ("urgent")'
     )  # a node with no label is not in the list
@@ -110,7 +110,7 @@ async def test_filters_find_what_they_say(store: ProjectStore) -> None:
     assert await refs(store, "milestone = true") == ["Web 5"]
     assert await refs(store, "project = Ops") == ["Ops 1"]
     assert await refs(store, "project = WEB && kind = topic") == ["Web 6"]
-    assert await refs(store, "q like *login*") == ["Web 1"]
+    assert await refs(store, "q like *login*") == ["WEB 1"]
     assert await refs(store, "unanswered = true") == ["Web 7"]
     assert await refs(store, "kind = report && reportKind = question") == ["Web 7"]
 
@@ -263,7 +263,7 @@ async def test_the_seeded_views_exist_once_and_all_of_them_work(store: ProjectSt
     )
     assert [f"{t} {n.number}" for n, t, *_ in today.rows][:2] == ["Web 1", "Web 2"]
     overdue = await store.search_nodes(DEV_ADMIN_ID, filter_text=by_key["overdue"].filter)
-    assert [f"{t} {n.number}" for n, t, *_ in overdue.rows] == ["Web 1"]
+    assert [f"{t} {n.number}" for n, t, *_ in overdue.rows] == ["WEB 1"]
     unanswered = await store.search_nodes(DEV_ADMIN_ID, filter_text=by_key["unanswered"].filter)
     assert [n.number for n, *_ in unanswered.rows] == ["7"]
 
@@ -463,14 +463,14 @@ async def test_the_reading_tools_answer_compactly(store: ProjectStore, tools: Pr
             caller(), "project.node.search", {"filter": "priority >= 3", "sort": "priority:desc"}
         )
     )["output"]
-    assert [n["ref"] for n in out["nodes"]] == ["Web 1", "Ops 1"]
+    assert [n["ref"] for n in out["nodes"]] == ["WEB 1", "OPS 1"]
     assert set(out["nodes"][0]) == {
         "id", "ref", "kind", "title", "status", "due_at", "priority", "progress", "milestone",
         "labels",
     }  # fmt: skip
     assert out["nodes"][0]["labels"] == ["urgent"] and "body" not in out["nodes"][0]
     agenda = (await run(caller(), "project.agenda", {"days": 7}))["output"]
-    assert [n["ref"] for n in agenda["overdue"]["nodes"]] == ["Web 1"]
+    assert [n["ref"] for n in agenda["overdue"]["nodes"]] == ["WEB 1"]
     assert "Web 2" in [n["ref"] for n in agenda["today"]["nodes"]]
     assert "Web 3" in [n["ref"] for n in agenda["upcoming"]["nodes"]]
     full = (await run(caller(), "project.node.get", {"node_id": str(t["css"].id)}))["output"]

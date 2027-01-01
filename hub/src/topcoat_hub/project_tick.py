@@ -35,6 +35,7 @@ from topcoat_hub.inbox import KIND_DIGEST, Candidate, InboxStore, overdue_digest
 from topcoat_hub.models import InboxItem, Project, ProjectNode, ProjectReminder, User
 from topcoat_hub.project_base import APPLICATION, ProjectError
 from topcoat_hub.project_events import SYSTEM
+from topcoat_hub.project_ident import akte_name
 from topcoat_hub.project_reminders import EXPIRED, FIRED, SKIPPED
 from topcoat_hub.project_store import ProjectStore
 
@@ -156,7 +157,7 @@ def reminder_candidate(project: Project, node: ProjectNode, reminder: ProjectRem
         source_type="project_reminder",
         source_ref=f"{reminder.id}@{int(fire_at.timestamp())}",
         title=node.title,
-        summary=f"{project.title} {node.number}",
+        summary=f"{akte_name(project)} {node.number}",
         application=APPLICATION,
         urgent=False,
         ref={

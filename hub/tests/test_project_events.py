@@ -148,7 +148,7 @@ async def test_a_line_says_who_what_and_to_which_node(store: ProjectStore) -> No
     assert created.kind == "node.created"
     assert (created.actor_kind, created.agent_task_id) == ("agent", task_id)
     assert created.node_id == node.id
-    assert created.node_ref == "Says 1" and created.node_title == "Write"
+    assert created.node_ref == "SAY 1" and created.node_title == "Write"
     assert events[0].actor_kind == "system"  # the store's default is not a person
 
 
@@ -265,7 +265,7 @@ async def test_the_lines_survive_the_node(store: ProjectStore) -> None:
     with engine.begin() as conn:
         conn.execute(text("DELETE FROM project_nodes WHERE project_id = :p"), {"p": pid})
     events = await store.timeline(DEV_ADMIN_ID, pid, limit=200)
-    assert any(e.node_ref == "Gone 1" and e.node_title == "A" for e in events)
+    assert any(e.node_ref == "GON 1" and e.node_title == "A" for e in events)
     assert await store.verify_chain(DEV_ADMIN_ID, pid) == []
 
 

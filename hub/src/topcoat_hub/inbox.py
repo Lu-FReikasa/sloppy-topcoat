@@ -38,6 +38,7 @@ from topcoat_hub.models import (
     ProjectNode,
     TurnFiling,
 )
+from topcoat_hub.project_ident import akte_name
 from topcoat_hub.project_messages import RETRIED_KEY
 from topcoat_hub.review_store import ReviewStore
 
@@ -935,7 +936,7 @@ async def overdue_digest(
         if t["node"] not in found:
             continue
         node, akte = found[t["node"]]
-        name = f"{akte.title} {node.number}"
+        name = f"{akte_name(akte)} {node.number}"
         name = name if akte.confidential else f"{name}: {node.title}"
         lines.append(f"{name} (due {t['due']})")
     count = len(lines) + more

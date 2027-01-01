@@ -1490,3 +1490,17 @@ async def test_an_akte_gets_a_short_name_that_names_its_entries(
         nodes_of,
     )
     assert found["node_id"] == str(task.id)
+
+
+async def test_new_ablagen_get_a_short_name_and_search_names_entries_with_it(
+    client: TestClient, store: ProjectStore
+) -> None:
+    project = await akte(store, "Topcoat Delta")
+    await store.with_actor(Actor("person")).create_node(
+        DEV_ADMIN_ID, project.id, kind="task", title="Store"
+    )
+    r = client.get("/api/project/nodes", params={"filter": "done = false"}, headers=AUTH)
+    assert "TD 1" in [n["ref"] for n in r.json()["nodes"]]
+    _, member = make_user(TEST_DB_URL, f"m{uuid.uuid4().hex[:6]}")
+    made = client.get("/api/project/projects", headers=member).json()["projects"]
+    assert all(p["identifier"] for p in made if not p["inbox"])

@@ -19,7 +19,7 @@ the lists. The parts of the store live in mixins: labels, relations, reminders, 
 
 import uuid
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from sqlalchemy import func, select, text, true
@@ -37,7 +37,6 @@ from topcoat_hub.models import (
 from topcoat_hub.models import ProjectNodeLabel as ProjectNodeLabelRow
 from topcoat_hub.project_base import (
     APPLICATION,
-    INBOX_TITLES,
     NODE_KINDS,
     PROJECT_STATUSES,
     REPORT_KINDS,
@@ -60,6 +59,7 @@ from topcoat_hub.project_base import (
     get_node,
     get_nodes,
     get_project,
+    give_short_name,
     lock_node,
     lock_nodes,
     lock_projects,
@@ -70,7 +70,7 @@ from topcoat_hub.project_complete import CompleteMixin
 from topcoat_hub.project_events import SYSTEM, Actor, EventLog, verify
 from topcoat_hub.project_fields import FieldError, check_dates, iso, normalize
 from topcoat_hub.project_filter import compile_filter
-from topcoat_hub.project_ident import suggest
+from topcoat_hub.project_ident import akte_name
 from topcoat_hub.project_labels import LabelMixin
 from topcoat_hub.project_links import LinkMixin
 from topcoat_hub.project_mandates import AktenScopeMixin, MandateMixin
@@ -226,6 +226,7 @@ class SearchResult:
     rows: list[tuple[ProjectNode, str, int | None, list[ProjectLabel]]]
     total: int
     next_after: int | None
+    names: dict[uuid.UUID, str] = field(default_factory=dict)  # node id -> what precedes its number
 
 
 SEARCH_CAP = 2000  # more matches than this are cut: narrow the filter
@@ -300,13 +301,7 @@ class ProjectStore(
                 if parent.parent_id is not None:
                     raise Invalid(AKTE_IN_AKTE)
                 project.parent_id = parent_id
-            if project.identifier is None and title not in INBOX_TITLES.values():
-                taken = await db.scalars(
-                    select(Project.identifier).where(
-                        owned(Project, user_id), Project.identifier.is_not(None)
-                    )
-                )
-                project.identifier = suggest(title, {n for n in taken.all() if n})
+            await give_short_name(db, project)
             await self._insert_project(db, project)
             await db.commit()
             return project
@@ -340,6 +335,7 @@ class ProjectStore(
                 description="", status="active", scope={}, next_child=0, revision=1,
                 favorite=False,
             )  # fmt: skip
+            await give_short_name(db, project)
             await self._insert_project(db, project)
             await db.commit()
             return project
@@ -868,7 +864,7 @@ class ProjectStore(
                 project,
                 "report.superseded",
                 node=new,
-                payload={"replaces": f"{project.title} {old.number}"},
+                payload={"replaces": f"{akte_name(project)} {old.number}"},
             )
             await db.commit()
             return new
@@ -895,7 +891,7 @@ class ProjectStore(
         )
         async with self._sessionmaker() as db:
             statement = (
-                select(ProjectNode, Project.title)
+                select(ProjectNode, Project.title, Project.identifier)
                 .join(Project, Project.id == ProjectNode.project_id)
                 .where(owned(ProjectNode, user_id), owned(Project, user_id), condition)
             )
@@ -909,8 +905,9 @@ class ProjectStore(
             found = (await db.execute(statement.limit(SEARCH_CAP + 1))).all()
             total = len(found)
             found = found[:SEARCH_CAP]
-            titles = {n.id: t for n, t in found}
-            nodes = [n for n, _ in found]
+            titles = {n.id: t for n, t, _ in found}
+            names = {n.id: short or t for n, t, short in found}
+            nodes = [n for n, _, _ in found]
             await attach_blockers(db, user_id, nodes)
             # progress and the number of children need the whole tree of each project involved
             everything: list[ProjectNode] = []
@@ -933,6 +930,7 @@ class ProjectStore(
             rows=[(n, titles[n.id], done.get(n.id), labels[n.id]) for n in page],
             total=min(total, len(ordered)),
             next_after=nxt,
+            names={n.id: names[n.id] for n in page},
         )
 
     async def latest_events(

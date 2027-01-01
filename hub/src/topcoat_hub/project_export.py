@@ -19,7 +19,7 @@ import zipfile
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from topcoat_hub import clock
@@ -143,7 +143,7 @@ async def _relations(
         n.id: (n, t)
         for n, t in (
             await db.execute(
-                select(ProjectNode, Project.title)
+                select(ProjectNode, func.coalesce(Project.identifier, Project.title))
                 .join(Project, Project.id == ProjectNode.project_id)
                 .where(owned(ProjectNode, user_id), ProjectNode.id.in_(wanted))
             )

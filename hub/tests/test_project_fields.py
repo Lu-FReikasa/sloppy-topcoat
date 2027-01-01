@@ -441,7 +441,7 @@ async def test_purging_a_node_keeps_the_lines_but_not_the_texts(store: ProjectSt
     events = await store.timeline(DEV_ADMIN_ID, project.id, limit=200)
     lines = [e for e in events if e.node_title in ("top", "child") and e.kind != "node.purged"]
     assert lines and all(e.payload is None and e.reason == "" for e in lines)  # texts gone
-    assert any(e.node_ref == "Keep 1.1" for e in lines)  # the line is still readable
+    assert any(e.node_ref == "KEE 1.1" for e in lines)  # the line is still readable
     assert events[-1].kind == "node.purged" and events[-1].payload == {"nodes": 2}
     assert await store.verify_chain(DEV_ADMIN_ID, project.id) == []
     engine = create_engine(TEST_DB_URL)

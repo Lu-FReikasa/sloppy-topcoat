@@ -1752,7 +1752,7 @@ async def search_nodes(
         raise _refused(exc) from exc
     return {
         "nodes": [
-            node_view(n, title, progress=done, labels=labels) | {"project_title": title}
+            node_view(n, found.names[n.id], progress=done, labels=labels) | {"project_title": title}
             for n, title, done, labels in found.rows
         ],
         "total": found.total,

@@ -144,7 +144,7 @@ def test_the_json_export_holds_the_whole_project(client: TestClient) -> None:
         {"id": doc["labels"][0]["id"], "title": "plan", "color": "#336699", "description": ""}
     ]
     kinds = sorted((r["kind"], r["node"]["ref"], r["other"]["ref"]) for r in doc["relations"])
-    assert ("blocked_by", "Launch 1.2", "Launch 1.1") in kinds
+    assert ("blocked_by", "LAU 1.2", "LAU 1.1") in kinds
     assert any(k[0] == "related" for k in kinds)
     assert doc["akte"]["chain"] == {
         "ok": True,
