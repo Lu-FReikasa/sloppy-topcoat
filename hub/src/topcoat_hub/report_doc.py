@@ -371,6 +371,16 @@ def _without_unbacked(
     return "\n".join(out), lost
 
 
+def _for_reader(summary: str) -> str:
+    """The run's closing words without the sentences about how it handed them over (live
+    2026-12-31: a foreword said the result had been sent with research.message.send)."""
+    lines = [
+        "".join(x for x in citation_check.sentences(line) if ".message.send" not in x).rstrip()
+        for line in summary.strip().split("\n")
+    ]
+    return "\n".join(lines).strip()
+
+
 def _checked(
     text: str, excerpts: Mapping[str, str], removed: list[str], t: Mapping[str, str]
 ) -> str:
@@ -486,7 +496,7 @@ def build_document(data: ReportInput) -> tuple[str, dict[str, Any]]:
         for title, text in chapters
     ]
     # the placeholder the loop writes when a run ended without a diagnosis is no text of the model
-    summary = "" if data.summary.startswith("The run stopped (") else data.summary.strip()
+    summary = "" if data.summary.startswith("The run stopped (") else _for_reader(data.summary)
     # what the model wrote as foreword and chapters gets the same mechanical check as a chat
     # answer (citation_check.py, #609): a sentence that cites E2 while nothing literal of it
     # stands in E2 is taken out, before the sources are numbered. A list made from the key claims

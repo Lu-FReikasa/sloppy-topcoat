@@ -95,6 +95,13 @@ def revision_in_prompt(prompt: str) -> tuple[uuid.UUID, int] | None:
         return None
 
 
+def _claim(finding: Mapping[str, Any]) -> dict[str, Any]:
+    """A finding of the diagnosis as the report takes it: with the quote the run copied itself and
+    whether it calls it an assumption."""
+    claim = {"claim": finding.get("claim", ""), "evidence": finding.get("evidence") or []}
+    return claim | {k: finding[k] for k in ("quote", "tag") if finding.get(k)}
+
+
 def question_of(prompt: str) -> str:
     """The question as the person asked it, out of the prompt of a task: without the header of a
     request (its ids), the line of the frame, and the notes the hub appended."""
@@ -104,7 +111,13 @@ def question_of(prompt: str) -> str:
             lines.pop(0)
     text = "\n".join(line for line in lines if not line.startswith("depth: ")).strip()
     # the notes the hub appended, and the part of a request that only names its frame
-    for cut in ("\n\n(", "\n\nWhen you are done", "\n\n**Wanted", "\n\nWanted"):
+    for cut in (
+        "\n\n(",
+        "\nWhen you are done",  # after the person's quoted words there is no empty line
+        "\n\nWhat the person themselves",
+        "\n\n**Wanted",
+        "\n\nWanted",
+    ):
         text = text.split(cut, 1)[0]
     return text.strip()
 
@@ -316,9 +329,7 @@ async def file_for_task(
             depth="thorough",
             summary=str(diagnosis.get("summary") or task.summary or ""),
             sections=sections,
-            claims=[
-                {"claim": f.get("claim", ""), "evidence": f.get("evidence") or []} for f in findings
-            ],
+            claims=[_claim(f) for f in findings],
             evidence=evidence,
             open_points=[
                 str(f["claim"]) for f in findings if f.get("tag") == "assumption" and f.get("claim")
