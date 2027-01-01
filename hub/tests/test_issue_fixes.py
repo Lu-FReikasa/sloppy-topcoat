@@ -1719,17 +1719,47 @@ def test_the_quick_check_runs_the_tests_of_what_a_draft_edits() -> None:
     ]
 
 
-async def test_the_self_test_scope_replaces_the_click_until_it_is_revoked(
+async def test_a_new_draft_of_a_run_is_tested_without_a_click(client: TestClient) -> None:
+    """D160: no scope, no click. A draft from before the hub started and a draft filed by hand
+    keep the click."""
+    from topcoat_hub.models import Node
+
+    issue = await _issue(client)
+    tools = FakeTools()
+    service = _service(client, tools)
+    async with client.app.state.sessionmaker() as db:
+        db.add(Node(id=tools.node, name=f"dev-{tools.node.hex[:6]}", os="linux", arch="amd64",
+                    config={}, config_hash="x",
+                    public_key=tools.node.hex, state="available"))  # fmt: skip
+        await db.commit()
+    old = await service.create(USER, issue.id, uuid.uuid4(), "x", GOOD["edits"], [])
+    started = service._auto_since
+    service._auto_since = datetime.now(UTC) + timedelta(hours=1)  # the hub started after it
+    assert await service.self_test() is None
+    service._auto_since = started
+    await service.discard(USER, old.id)
+    by_hand = await service.create(USER, issue.id, None, "x", GOOD["edits"], [])
+    assert await service.self_test() is None
+    await service.discard(USER, by_hand.id)
+    by_run = await service.create(USER, issue.id, uuid.uuid4(), "y", GOOD["edits"], [])
+    applied = await service.self_test()
+    assert applied is not None and applied.id == by_run.id
+    await settled(service)
+    assert (await service.get(USER, by_run.id)).state == "passed"
+
+
+async def test_the_self_test_scope_covers_older_drafts_until_it_is_revoked(
     client: TestClient,
 ) -> None:
-    """D144: without the scope a run's draft waits; with it the hub applies it; a draft filed by
-    hand waits either way, and so does everything after the revocation."""
+    """D144: a draft from before the hub started waits; with the scope the hub applies it; a draft
+    filed by hand waits either way, and so does an older draft after the revocation."""
     from topcoat_hub import fix_selftest
     from topcoat_hub.models import Node
 
     issue = await _issue(client)
     tools = FakeTools()
     service = _service(client, tools)
+    service._auto_since = datetime.now(UTC) + timedelta(hours=1)  # every draft here is "older"
     store = ProjectStore(client.app.state.sessionmaker)
     async with client.app.state.sessionmaker() as db:
         db.add(Node(id=tools.node, name=f"dev-{tools.node.hex[:6]}", os="linux", arch="amd64",

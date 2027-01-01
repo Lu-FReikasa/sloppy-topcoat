@@ -1178,7 +1178,7 @@
         {"key":"issues.probesRevoke","kind":"button","en":"Revoke tries","de":"Versuche widerrufen"},
         {"key":"issues.probesAllow","kind":"button","en":"Allow tries","de":"Versuche erlauben"},
         {"key":"issues.selfTestRevoke","kind":"button","en":"Stop automatic tests","de":"Selbsttest beenden"},
-        {"key":"issues.selfTestAllow","kind":"button","en":"Test drafts automatically","de":"Entwürfe selbst testen lassen"},
+        {"key":"issues.selfTestAllow","kind":"button","en":"Also test older drafts","de":"Auch ältere Entwürfe testen"},
         {"key":"issues.reviewLocal","kind":"button","en":"Review locally","de":"Lokal prüfen","section":"issues.moreTools","help":{"en":"A read-only review of the newest fix by the local model: its diff against the brief's acceptance, the security rules and the en/de strings. It pre-filters; security-relevant changes still go to Claude.","de":"Eine nur lesende Prüfung des neuesten Fixes durch das lokale Modell: sein Diff gegen die Abnahme des Briefs, die Sicherheitsregeln und die Texte in en/de. Sie filtert vor; sicherheitsrelevante Änderungen gehen weiter an Claude."}},
         {"key":"project.runNode","kind":"button","en":"Start","de":"Starten"},
         {"key":"project.complete","kind":"button","en":"Mark done","de":"Als erledigt markieren"},

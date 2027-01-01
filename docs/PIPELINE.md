@@ -116,8 +116,9 @@ All edits together (at most 30, 300 000 characters) are the **draft**, which the
 any other. A name the draft defines twice in one file (Python, TypeScript, Go) refuses a step's answer, a repair's
 answer and the draft itself before any test run, and the reason names both places (`doubled_definitions.py`).
 
-With the issue's **self-test scope** (one click on its card, three days, revocable) the hub applies and tests the drafts of
-its runs itself; the roll-out stays a click ([D144](decisions/D144.md)).
+The hub applies and tests every new draft of a run itself, in a workshop without a network; the roll-out stays a click
+([D160](decisions/D160.md)). A draft that was already waiting when the hub started keeps the click, or the issue's
+**self-test scope** (one click on its card, three days, revocable, [D144](decisions/D144.md)).
 
 ## When a draft fails
 
@@ -156,7 +157,7 @@ taken back, so a start by hand is not told of edits it does not have.
 **The workshop's own faults are not the draft's.** A node that is away, asleep or too slow, unsaved changes in the
 workshop, too many test runs at once, or a run whose database did not start leaves the draft waiting with the reason
 (`infra: ...`); no model is asked and nothing counts as a failed draft. Each try has a branch of its own
-(`...-2`, `...-3`). With a self-test scope the draft is tried again when a node connects and when another draft got
+(`...-2`, `...-3`). A draft the hub tests by itself is tried again when a node connects and when another draft got
 through. A test run that broke off (silent or running too long, lost with the node, no database) can also be the draft's
 doing, so after three such runs the draft waits for a click. A workshop that a restart left in the middle of a draft or
 a try goes back to the live code at the next connect or draft, unless it holds changes that are not that draft's.
