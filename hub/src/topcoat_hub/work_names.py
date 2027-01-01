@@ -23,6 +23,7 @@ NAMES: dict[str, Name] = {
     "check_verdict": Name("Word a check's result", "Ein Prüfergebnis formulieren", False),
     "route": Name("Find the right employee", "Den passenden Mitarbeiter finden", False),
     "brief": Name("Write an order", "Einen Auftrag schreiben", False),
+    "issue": Name("Write up an issue", "Ein Issue ausformulieren", False),
     "order": Name("Understand an order from Clipper", "Einen Auftrag von Clipper verstehen", False),
     "precheck": Name("Check an agent's draft", "Den Entwurf eines Agenten prüfen", False),
     "second_look": Name("A second look at a result", "Zweiter Blick auf ein Ergebnis", False),

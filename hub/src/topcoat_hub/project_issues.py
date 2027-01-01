@@ -26,7 +26,7 @@ from typing import Any
 
 from sqlalchemy import select
 
-from topcoat_hub import build_info, clock, hub_log, prompt_filter
+from topcoat_hub import build_info, chat_images, clock, hub_log, issue_writer, prompt_filter
 from topcoat_hub.clock import hub_now
 from topcoat_hub.models import AgentTask, Node, ProjectNode
 from topcoat_hub.project_base import NotFound, user_zone
@@ -325,10 +325,14 @@ async def file_issue(
     conversation_title: str | None = None,
     where: str = "Chat",
     run: dict[str, Any] | None = None,
+    written: issue_writer.Written | None = None,
+    pictures: Sequence[str] = (),
 ) -> tuple[ProjectNode, list[ProjectNode]]:
     """File the issue: the project (by title), its topic "Issues" (made when missing), the task
     with the context, the label. ``run``: how it is run, when that is not an investigation.
-    Returns the task and similar open issues."""
+    ``written``: the model's title and description (the person's words are then quoted below
+    it); ``pictures``: the lines that show the message's images. Returns the task and similar
+    open issues."""
     projects = [
         p for p in await store.list_projects(user_id) if p.title.lower() == project_title.lower()
     ]
@@ -354,7 +358,13 @@ async def file_issue(
         and n.status not in ("done", "dropped")
         and n.trashed_at is None
     ]
-    title = title_of(text)
+    text, had_image = chat_images.without_images(text)
+    title = written.title if written else title_of(text)
+    if written:
+        quoted = "\n".join(f"> {line}" for line in text.strip().splitlines())
+        text = f"{written.description}\n\nWortlaut:\n{quoted}"
+    if pictures:
+        text = text + "\n\n" + "\n\n".join(pictures)
     # the person's own time (live 2026-11-17: the first issue said 00:56 for 01:56 in Berlin)
     where_zone = await user_zone(store._sessionmaker, user_id, store.default_zone)
     context = await gather_context(
@@ -371,7 +381,8 @@ async def file_issue(
         project.id,
         kind="task",
         title=title,
-        body=body_of(text, context, when, where),
+        body=body_of(text, context, when, where)
+        + (f"\n\n{NO_IMAGE}" if had_image and not pictures else ""),
         parent_id=topic.id,
         fields={"run": run or ISSUE_RUN},
     )
@@ -391,15 +402,21 @@ def is_issue(node: ProjectNode) -> bool:
     return node.kind == "task" and "\nArt: issue" in f"\n{node.body or ''}"
 
 
+# kept in the issue's body: the answer and whoever reads the issue know a picture is missing
+NO_IMAGE = "(The image of the chat message is not attached to this issue.)"
+
+
 def filed_answer(
     language: str, task: ProjectNode, project: str, alike: Sequence[ProjectNode], admin: bool
 ) -> str:
     """The hub's answer once an issue is filed. ``admin``: the person can start its programs."""
+    logged = "\nHub-Log " in (task.body or "")
     de = language == "de"
     if de:
         text = (
-            f"Als Issue {task.number} in {project} angelegt: „{task.title}“. Den Kontext (Build, "
-            "Fenster, Knoten, Hub-Log) habe ich angehängt. "
+            f"Als Issue {task.number} in {project} angelegt: „{task.title}“. Den Kontext "
+            f"({'Build, Fenster, Knoten, Hub-Log' if logged else 'Build, Fenster, Knoten'}) "
+            "habe ich angehängt. "
         ) + (
             "Geprüft wird es mit „Issue prüfen“ oder mit allen offenen Issues zusammen."
             if admin
@@ -409,8 +426,9 @@ def filed_answer(
             text += " Ähnlich: " + ", ".join(f"{n.number} „{n.title}“" for n in alike) + "."
     else:
         text = (
-            f"Filed as issue {task.number} in {project}: “{task.title}”. The context (build, "
-            "window, nodes, hub log) is attached. "
+            f"Filed as issue {task.number} in {project}: “{task.title}”. The context "
+            f"({'build, window, nodes, hub log' if logged else 'build, window, nodes'}) "
+            "is attached. "
         ) + (
             "It is checked with “Check issue” or with all open issues together."
             if admin
@@ -418,6 +436,10 @@ def filed_answer(
         )
         if alike:
             text += " Similar: " + ", ".join(f"{n.number} “{n.title}”" for n in alike) + "."
+    if NO_IMAGE in (task.body or ""):
+        text += " Dein Bild hängt nicht am Issue." if de else " Your image is not attached to it."
+    elif "](/api/reports/images/" in (task.body or ""):
+        text += " Dein Bild hängt am Issue." if de else " Your image is attached to it."
     return text
 
 

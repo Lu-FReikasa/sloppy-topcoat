@@ -47,6 +47,7 @@ from topcoat_hub import (
     folder_releases,
     gui_question,
     handoff,
+    issue_writer,
     local_tools,
     offer_guard,
     order_brief,
@@ -1231,6 +1232,10 @@ async def _issue_events(
     project_title = await _issue_project(request)
     card_data: dict[str, Any]
     if file_now:
+        written = await issue_writer.write(services(request).gateway, turn.requested, text)
+        pictures = await issue_writer.keep_images(
+            services(request).sessionmaker, user.uuid, int((turn.new_user_message or {})["id"])
+        )
         try:
             task, alike = await project_issues.file_issue(
                 store,
@@ -1239,7 +1244,11 @@ async def _issue_events(
                 project_title=project_title,
                 application=turn.application,
                 conversation=str(turn.conversation_id),
-                where="Chat" if not turn.application else f"Chat {turn.application}",
+                where="Chat"
+                if turn.application in (None, "", "chat")
+                else f"Chat {turn.application}",
+                written=written,
+                pictures=pictures,
             )
         except ProjectError as exc:
             answer = (
@@ -3105,7 +3114,8 @@ def _brief_lines(say: dict[str, Any], brief: dict[str, Any] | None) -> str:
     if not brief:
         return ""
     lines = [f"{say[k]}: {brief[k]}" for k in ("goal", "scope") if brief.get(k)]
-    return "\n" + "\n".join(lines) if lines else ""
+    # its own lines: the sentence that follows starts a new one (live 2027-01-01)
+    return "\n" + "\n".join(lines) + "\n\n" if lines else ""
 
 
 async def _secretary_events(
