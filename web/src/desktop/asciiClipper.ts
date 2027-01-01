@@ -101,8 +101,10 @@ export function drawClipper({ brows = "cross", eyes = "left", mouth = "frown", s
   return drawn(lines.map((line) => " ".repeat(WIRE) + line), side, BESIDE);
 }
 
-/** The cigarette over the wire, as far as the corner of his mouth: ember, ten of paper, the filter. */
-const CIGARETTE = "@MMMMMMMMMMM%%%%%";
+/** The cigarette over the wire, as far as the corner of his mouth: ember, nine of paper, the filter. */
+const CIGARETTE = "@MMMMMMMMM%%%%%";
+/** The column of the ember, so that the smoke has room to its left. */
+const CIG_COL = 2;
 const PLUME_COLS = 11;
 const PLUME_FRAMES = 12;
 const PLUME_MS = 150;
@@ -112,7 +114,7 @@ const THICKNESS = " .:;oO0";
  *  higher it is, gets wider and thinner, and moves up with `turn` (a whole turn leads back). */
 function smokeAt(x: number, up: number, turn: number): number {
   const phase = 2 * Math.PI * (up / 7.5 - turn);
-  const middle = 3.2 + 0.2 * up + (0.35 + 0.2 * up) * Math.sin(phase);
+  const middle = 0.2 * up + (0.35 + 0.2 * up) * Math.sin(phase);
   const width = 0.8 + 0.13 * up;
   const body = Math.exp(-(((x - middle) / width) ** 2));
   // gaps travel up with it: puffs rather than a band
@@ -124,8 +126,8 @@ function plume(turn: number, from = 1, to = CIG_ROW): string[] {
   return Array.from({ length: CIG_ROW }, (_, row) => {
     const up = CIG_ROW - row;
     if (up < from || up > to) return "";
-    const cells = Array.from({ length: PLUME_COLS }, (_c, x) => {
-      const step = Math.round(smokeAt(x, up, turn) * (THICKNESS.length - 1));
+    const cells = Array.from({ length: PLUME_COLS + CIG_COL }, (_c, x) => {
+      const step = Math.round(smokeAt(x - CIG_COL, up, turn) * (THICKNESS.length - 1));
       return THICKNESS[Math.max(0, Math.min(THICKNESS.length - 1, step))] ?? " ";
     });
     return cells.join("").trimEnd();
@@ -135,7 +137,7 @@ function plume(turn: number, from = 1, to = CIG_ROW): string[] {
 /** The cigarette in his mouth and the smoke above it. */
 const burn = (smoke: readonly string[], ember = "@"): string[] => [
   ...smoke,
-  ember + CIGARETTE.slice(1),
+  " ".repeat(CIG_COL) + ember + CIGARETTE.slice(1),
   ...Array<string>(CLIPPER_ROWS - CIG_ROW - 1).fill(""),
 ];
 
@@ -144,11 +146,11 @@ const STILL = burn(plume(0));
 const burning = (from: number, count: number): Puff[] => Array.from({ length: count }, (_, i) => BURNING[(from + i) % PLUME_FRAMES]!);
 
 /** On its way down, and on the ground beside him. */
-const falling = (row: number, what: string): string[] => Array.from({ length: CLIPPER_ROWS }, (_, i) => (i === row ? what : ""));
+const falling = (row: number, what: string): string[] => Array.from({ length: CLIPPER_ROWS }, (_, i) => (i === row ? " ".repeat(CIG_COL) + what : ""));
 const GROUND_ROW = CLIPPER_ROWS - 1;
 const onGround = (turn: number, to: number): string[] => {
   const smoke = plume(turn, 1, to).slice(CIG_ROW - to);
-  return [...Array<string>(GROUND_ROW - to).fill(""), ...smoke, CIGARETTE.slice(0, 12)];
+  return [...Array<string>(GROUND_ROW - to).fill(""), ...smoke, " ".repeat(CIG_COL) + CIGARETTE.slice(0, 10)];
 };
 
 /** Lines that stand on the ground, or from row `top` on. */
@@ -566,7 +568,7 @@ export const SCENES: readonly Scene[] = [
 export function clipperCss(on: string, text: Text): string[] {
   const burns = reel("ascii-burn", BURNING.map(([ms, lines]) => [ms, text(lines)]));
   const scenes = SCENES.map((scene) =>
-    sceneCss(scene, { on, text, prefix: "ascii", draw: drawClipper, behind: { still: STILL, plays: burns.plays }, more: `--cig: ${scene.row ?? CIG_ROW};` }),
+    sceneCss(scene, { on, text, prefix: "ascii", draw: drawClipper, behind: { still: STILL, plays: burns.plays }, more: `--cig: ${scene.row ?? CIG_ROW}; --cig-col: ${CIG_COL};` }),
   );
   return [burns.frames, ...scenes];
 }
