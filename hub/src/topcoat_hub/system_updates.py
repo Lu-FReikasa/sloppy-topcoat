@@ -65,7 +65,8 @@ def _list(out: dict[str, Any], key: str) -> tuple[list[Any], bool, str | None]:
     if not isinstance(sec, dict) or sec.get("ok") is not True:
         why = sec.get("error") if isinstance(sec, dict) else None
         return [], False, str(why or "could not be read")[:300]
-    rows = sec.get("data") if isinstance(sec.get("data"), list) else []
+    data = sec.get("data")
+    rows: list[Any] = data if isinstance(data, list) else []
     return rows[:MAX_PACKAGES], bool(sec.get("truncated")) or len(rows) > MAX_PACKAGES, None
 
 
@@ -82,7 +83,8 @@ def clean(out: dict[str, Any]) -> dict[str, Any]:
             packages.append({"name": name, "version": new, "old": old})
     held_rows, _, held_error = _list(out, "held")
     driver_rows, _, drivers_error = _list(out, "drivers")
-    reboot = out.get("reboot") if isinstance(out.get("reboot"), dict) else {}
+    flag = out.get("reboot")
+    reboot: dict[str, Any] = flag if isinstance(flag, dict) else {}
     return {
         "distro": _match(_DISTRO, out.get("distro")),
         "lists_updated_at": _timestamp(out.get("lists_updated_at")),
