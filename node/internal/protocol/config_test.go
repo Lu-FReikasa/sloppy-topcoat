@@ -23,3 +23,20 @@ func TestANodeWithPartsRestartsOnlyNamedContainers(t *testing.T) {
 		t.Fatalf("a pattern without parts: %v", err)
 	}
 }
+
+// A scan root reads names and sizes only, so a whole drive is allowed where a read root is not (D161).
+func TestValidScanRootAllowsAWholeDrive(t *testing.T) {
+	for _, r := range []string{"/", `D:\`, "C:/", "/mnt/user", `E:\Data`} {
+		if err := protocol.ValidScanRoot(r); err != nil {
+			t.Errorf("%q: %v", r, err)
+		}
+	}
+	for _, r := range []string{"", "data", `\\server\share`, `\\?\C:\`, "/a/../b", "D:"} {
+		if protocol.ValidScanRoot(r) == nil {
+			t.Errorf("%q was accepted", r)
+		}
+	}
+	if protocol.ValidReadRoot(`D:\`) == nil || protocol.ValidReadRoot("/") == nil {
+		t.Error("a read root must still name a folder")
+	}
+}

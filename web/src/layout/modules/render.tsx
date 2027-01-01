@@ -49,7 +49,7 @@ const DevRepos = lazyPage(async () => (await import("../../components/DevRepos")
 const DevWorkshop = lazyPage(async () => (await import("../../components/DevWorkshop")).DevWorkshop);
 const AccessPage = lazyPage(async () => (await import("../../files/AccessPage")).AccessPage);
 const FilesPage = lazyPage(async () => (await import("../../files/FilesPage")).FilesPage);
-const MachineFiles = lazyPage(async () => (await import("../../files/MachineFiles")).MachineFiles);
+const FilesOnNodes = lazyPage(async () => (await import("../../files/FilesOnNodes")).FilesOnNodes);
 const ModelCatalogue = lazyPage(async () => (await import("../../components/ModelCatalogue")).ModelCatalogue);
 const ModelDetail = lazyPage(async () => (await import("../../components/ModelDetail")).ModelDetail);
 const NodeDetailView = lazyPage(async () => (await import("../../components/NodeDetail")).NodeDetailView);
@@ -463,7 +463,7 @@ export function renderModule(
     case "page.file-access":
       return <AccessPage api={api} nodes={nodes} />;
     case "page.machine-files":
-      return <MachineFiles api={api} nodes={nodes} />;
+      return <FilesOnNodes api={api} nodes={nodes} refreshNodes={ctx.refreshNodes} />;
     case "page.kb":
       return <KnowledgeBasePage api={api} />;
     case "page.care":
