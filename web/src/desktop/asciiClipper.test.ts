@@ -46,4 +46,33 @@ describe("Clipper in characters", () => {
     expect(safeCss(ascii)).toContain("@keyframes ascii-speak");
     expect(safeCss({ ...ascii, key: "mine" })).not.toContain("@keyframes ascii-speak");
   });
+
+  it("puts the smoke over the ember, swaying at most one column to its left", () => {
+    const DENSITY = " .:;oO0";
+    let found = false;
+    for (const picture of SMOKES) {
+      for (let row = 0; row < picture.length; row++) {
+        const line = picture[row]!;
+        if (!/^ *[@O]M{9}%/.test(line)) continue;
+        const first = line.search(/\S/);
+        expect(first, `ember not at column 2 in:\nseen| ${line}`).toBe(2);
+        if (row === 0) continue;
+        const above = picture[row - 1]!;
+        if (!above.trim()) continue;
+        found = true;
+        let best = -1;
+        let bestCol = -1;
+        for (let col = 0; col < above.length; col++) {
+          const rank = DENSITY.indexOf(above[col]!);
+          if (rank > best) {
+            best = rank;
+            bestCol = col;
+          }
+        }
+        expect(bestCol, `densest smoke cell not over the ember (col ${bestCol}) in:\nseen| ${above}\nseen| ${line}`).toBeGreaterThanOrEqual(1);
+        expect(bestCol, `densest smoke cell not over the ember (col ${bestCol}) in:\nseen| ${above}\nseen| ${line}`).toBeLessThanOrEqual(3);
+      }
+    }
+    expect(found, "no cigarette line with smoke above it was found in any picture").toBe(true);
+  });
 });

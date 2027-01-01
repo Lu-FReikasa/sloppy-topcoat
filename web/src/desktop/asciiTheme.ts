@@ -343,8 +343,8 @@ ${CLIPPER}::before {
 }
 ${CLIPPER}::after {
   background-image: linear-gradient(#ff7a2f, #ff7a2f), linear-gradient(#f4f1e6, #f4f1e6), linear-gradient(#d9954a, #d9954a), linear-gradient(#c3cbc6, #c3cbc6);
-  background-position: 0 calc(var(--cig) * 1em), 1ch calc(var(--cig) * 1em), 12ch calc(var(--cig) * 1em), 0 0;
-  background-size: 1ch 1em, 11ch 1em, 5ch 1em, 100% 100%;
+  background-position: calc(var(--cig-col) * 1ch) calc(var(--cig) * 1em), calc((var(--cig-col) + 1) * 1ch) calc(var(--cig) * 1em), calc((var(--cig-col) + 10) * 1ch) calc(var(--cig) * 1em), 0 0;
+  background-size: 1ch 1em, 9ch 1em, 5ch 1em, 100% 100%;
 }
 .clip-burning::after { content: "##########" / ""; display: block; overflow: hidden; width: calc(1ch + 9ch * var(--burn)); color: var(--ok); }
 .clipper-ticket { left: auto; right: 0; top: 0; padding: 0 1ch; background: var(--bg); color: var(--text); border: 1px dashed var(--warn); box-shadow: none; transform: none; }
