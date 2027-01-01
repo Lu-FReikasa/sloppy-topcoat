@@ -310,7 +310,7 @@ async def run_with(
 
 
 @pytest.mark.asyncio
-async def test_the_run_leaves_a_draft_of_the_one_text_file_for_the_persons_click(
+async def test_the_run_leaves_a_draft_of_the_one_text_file(
     client: TestClient,
 ) -> None:
     service, issue, text, problems, drafted = await run_with(
@@ -318,7 +318,7 @@ async def test_the_run_leaves_a_draft_of_the_one_text_file_for_the_persons_click
         written((KEY, "Brings the sheet back with its history.", 1)),
         looked(sheets__trash__restore=""),
     )
-    assert problems == [] and drafted and "wartet auf" in text
+    assert problems == [] and drafted and "in der Werkstatt getestet" in text
     [fix] = await service.of_issue(USER, issue)
     assert fix.state == "draft" and fix.files == []
     [edit] = fix.edits
