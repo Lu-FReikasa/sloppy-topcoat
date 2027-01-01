@@ -62,7 +62,7 @@ async def test_the_brief_names_what_the_person_changed_by_hand(client: TestClien
     text = await application_brief.person_changes(state, DEV_ADMIN_ID)
     lines = text.splitlines()[1:]
     assert "changed the text of TOP 1 «Chat Code lesen»" in lines[0]  # newest first
-    assert any("created Topcoat 1 «Chat Code lesen»" in ln for ln in lines)
+    assert any("created TOP 1 «Chat Code lesen»" in ln for ln in lines)
     assert "Made by the system" not in text
     brief = await application_brief.brief(state, DEV_ADMIN_ID, "project")
     assert "What the person changed in Projekte by hand" in brief
