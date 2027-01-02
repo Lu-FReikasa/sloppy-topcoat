@@ -118,6 +118,9 @@ Usage:
       (model nodes on a stack host, #845) the model-runner part: starts llama-server from the
       runtime volume with allow-listed options and relays the gateway's inference paths to it;
       it listens on a Unix socket only
+  topcoat-node jail --uid N --gid N --data-dir DIR [--group N] [--read DIR] [--write DIR] -- PROGRAM
+      (Linux, root; the Unraid plugin) start PROGRAM as an unprivileged user in its own mount
+      namespace that holds, under /mnt, only the folders named here
   topcoat-node updater [--data-dir DIR] [--update-state-dir DIR] [--log-level LEVEL] [--log-file FILE] [--selftest]
       the privileged updater service that install registers: applies updates that the node staged,
       after verifying them against the keys built into this program; not for manual use
@@ -153,6 +156,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return cmdRestartProxy(ctx, args[1:], stderr)
 	case "model-runner":
 		return cmdModelRunner(ctx, args[1:], stderr)
+	case "jail":
+		return cmdJail(args[1:], stderr)
 	case "docker-read-proxy":
 		return cmdReadProxy(ctx, args[1:], stderr)
 	case "run":

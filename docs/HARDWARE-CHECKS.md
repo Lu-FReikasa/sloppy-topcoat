@@ -102,6 +102,8 @@ generation runner (`node/internal/providers/runner/sdserver.go`), which is the m
 |---|---|---|
 | `node/internal/tools/cap_media.go` | `media.probe` beyond one Unraid host | `media.probe` on files of another host |
 | `node/internal/tools/cap_tracks.go` | MKVToolNix on a real media folder (tested with generated files only) | `tracks.list`, one `tracks.edit` and one `tracks.remux` on a copy of a large file; check the time, the quarantine and the file owner |
+| `node/internal/jail/jail_linux.go` | the mount namespace on Unraid (shfs folders, initramfs root); tested on a generic Linux only | the checks of `deploy/unraid-plugin/README.md` |
+| `deploy/unraid-plugin/README.md` | the plugin as a whole: install, events at array stop, settings page, Docker read proxy through `setpriv` | its "Checks on the first run" |
 | `node/internal/tools/cap_mediahistory.go` | the table and column names of the media servers; the read of a running server's WAL database through a read-only folder mount that is no read root (#755) | `media.history` against Plex and Jellyfin, with the Databases folder mounted `:ro` and not in `read_roots`; `files.list` on that folder is refused |
 | `node/internal/tools/cap_keycloak.go` | the admin API of a real Keycloak | `keycloak.snapshot`, `keycloak.user` |
 | `node/internal/tools/cap_kuma.go` | a running Uptime Kuma | `kuma.monitors` |
