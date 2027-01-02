@@ -940,6 +940,21 @@ def secret_lookalikes(path: str, lines: list[str]) -> list[str]:
     return found
 
 
+def plain_secrets(text: str) -> str:
+    """``text`` (code shown to a model as a template) with every quoted value the commit check
+    would read as a secret emptied, so what is copied from it passes (:func:`secret_lookalikes`)."""
+
+    def empty(m: re.Match[str]) -> str:
+        value = m.group(6)
+        if value[:1] not in "\"'" or not is_secret_key(m.group(3)):
+            return m.group(0)
+        if value.lower() in _AUTH_SCHEMES or _harmless(value):
+            return m.group(0)
+        return m.group(0)[: m.start(6) - m.start(0)] + value[0] * 2
+
+    return "\n".join(_INLINE_PAIR.sub(empty, line) for line in text.splitlines())
+
+
 # --- across files --------------------------------------------------------------------------------
 
 

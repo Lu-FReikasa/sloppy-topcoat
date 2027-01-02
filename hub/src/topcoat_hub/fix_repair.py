@@ -36,15 +36,17 @@ import re
 from collections.abc import Awaitable, Callable, Sequence
 from typing import Any
 
-from topcoat_hub import code_symbols, draft_checks, interfaces
+from topcoat_hub import code_symbols, draft_checks, fix_examples, interfaces
 from topcoat_hub.failure_print import NO_ANSWER
 from topcoat_hub.fix_steps import (
     SAME_BLOCK,
     SAME_SYMBOL,
     Ask,
     Outcome,
+    data_shapes,
     edit_diff,
     parse_blocks,
+    render_test,
     symbol_edits,
     task_text,
     within_limit,
@@ -611,6 +613,31 @@ def _no_answer(answer: str, model: str) -> bool:
     return not model and (not answer.strip() or answer.startswith(f"(the run of {PROGRAM} failed"))
 
 
+async def component_setup(
+    edits: list[dict[str, str]],
+    files: list[dict[str, str]],
+    state: dict[str, str | None],
+    failure: str,
+    about: str,
+    read: Read,
+    search: fix_examples.Search | None,
+) -> str:
+    """For a red component test the draft wrote itself: the fields of the edited component's
+    types and an existing test that renders it (live 2027-01-02, issue 2.57: five rounds saw
+    neither and made up props and how to render it)."""
+    red = [f["path"] for f in files if f["path"].endswith((".test.tsx", ".test.ts"))]
+    if not any(p.rsplit("/", 1)[-1] in failure for p in red):
+        return ""
+    changed = [p for p in dict.fromkeys(e["path"] for e in edits) if p.endswith(".tsx")]
+    parts = [
+        f"### Types in {p}: build each object with exactly these fields\n" + "\n\n".join(shapes)
+        for p in changed
+        if (shapes := data_shapes(p, state.get(p) or ""))
+    ]
+    parts += await render_test(changed, about, read, search)
+    return "\n\n".join(parts)
+
+
 async def run_repair(
     ask: Ask,
     read: Read,
@@ -621,6 +648,7 @@ async def run_repair(
     why: str,
     output: str,
     tried: str = "",
+    search: fix_examples.Search | None = None,
 ) -> Outcome:
     """One round: the red draft (``edits``, ``files``) with its failure (``why``, the test
     ``output``) to a fresh run of ``fix_repair``, its answer applied and checked; once more with the
@@ -643,6 +671,7 @@ async def run_repair(
     offers = await module_offers(failure, state, read)
     if offers:
         defs = f"{defs}\n\n{offers}".strip()[: DEFINITIONS_CHARS + len(offers)]
+    setup = await component_setup(edits, files, state, failure, f"{task} {summary}", read, search)
     out.log.append(
         "Reparatur: "
         + (f"Definitionen von {', '.join(named_symbols(failure))}" if defs else "ohne Definitionen")
@@ -657,7 +686,7 @@ async def run_repair(
             else ""
         ),
         "failure": f"{failure}\n\n{tried}".strip(),
-        "definitions": defs or "(none named)",
+        "definitions": "\n\n".join(p for p in (defs, setup) if p) or "(none named)",
         "hint": "",
     }
     problems: list[str] = []

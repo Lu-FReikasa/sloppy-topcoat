@@ -12,6 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tests.test_issue_fixes import settled
+from topcoat_hub import draft_checks
 from topcoat_hub import fix_steps as fs
 from topcoat_hub import issue_fixes as fx
 from topcoat_hub.blocks import prompt_budget
@@ -1328,3 +1329,29 @@ async def test_a_component_without_a_test_is_shown_the_test_that_renders_it() ->
     shown = await fs.test_context(plan, {component: "x"}, read, search)
     assert "Desktop.single.test.tsx, which renders " + component in shown
     assert "showSingle" in shown
+
+
+async def test_a_test_only_plan_is_shown_a_template_the_commit_check_accepts() -> None:
+    """Live 2027-01-02, issue 2.57: the second plan wrote only the test, which was then taken for
+    the component, and the template of the first one held `token: "t"`, which the step copied and
+    the commit check refused."""
+    component = "web/src/desktop/ProgramWindow.tsx"
+    new_test = "web/src/desktop/navChatReset.test.tsx"
+    live = {
+        "web/src/desktop/Desktop.test.tsx": (
+            'import { Desktop } from "./Desktop";\nconst api = new ApiClient({ token: "t" });'
+        ),
+    }
+
+    async def read(paths: list[str]) -> dict[str, str | None]:
+        return {p: live.get(p) for p in paths}
+
+    async def search(pattern: str, path: str) -> list[str]:
+        return list(live) if "/Desktop[" in pattern else ["web/src/desktop/Desktop.tsx"]
+
+    step = fs.Step(1, new_test, "", "file", "a click on Chat goes to the start", "in")
+    plan = fs.Plan("s", [step], new_test, "click Chat")
+    shown = await fs.test_context(plan, {component: "x", new_test: None}, read, search)
+    assert "which renders " + component in shown
+    assert 'new ApiClient({ token: "" })' in shown
+    assert draft_checks.secret_lookalikes(new_test, shown.splitlines()) == []

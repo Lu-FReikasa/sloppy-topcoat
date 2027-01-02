@@ -1289,7 +1289,7 @@ async def test_context(
         for cand in cands:
             existing = found.get(cand)
             if existing:
-                head = "\n".join(existing.splitlines()[:TEST_HEAD_LINES])
+                head = _shown_head(existing)
                 parts.append(f"### The head of the existing test {cand}: {_reuse(cand)}\n{head}")
                 cards = await _helper_cards(cand, existing, read)
                 if cards:
@@ -1299,7 +1299,8 @@ async def test_context(
                     )
                 break
     if existing_test is None and not any(p.startswith("### The head of") for p in parts):
-        parts += await _render_test(plan, changed, read, search)
+        words = " ".join([plan.test_do, *(s.do for s in plan.steps)])
+        parts += await render_test([*changed, *state], words, read, search)
     steps = [(s.path, s.symbol, s.where) for s in plan.steps]
     parts += await fix_examples.example_sections(
         steps, state, read, search, nearest_tests, plan.test_path
@@ -1329,17 +1330,28 @@ async def _tests_rendering(path: str, search: fix_examples.Search) -> list[str]:
     return list(dict.fromkeys(tests))
 
 
-async def _render_test(
-    plan: "Plan", changed: list[str], read: Read, search: fix_examples.Search | None
+def _shown_head(text: str) -> str:
+    return draft_checks.plain_secrets("\n".join(text.splitlines()[:TEST_HEAD_LINES]))
+
+
+async def render_test(
+    paths: list[str], about: str, read: Read, search: fix_examples.Search | None
 ) -> list[str]:
-    """For a component without a test of its own: the head of the existing test that renders
-    it and shares the most words with what is to be checked. Live 2027-01-01 (issue 2.57): the
-    step saw no test of the component and made up how to render it; both its cases were red."""
-    component = next((p for p in changed if p.startswith("web/src/") and p.endswith(".tsx")), "")
+    """For a component without a test of its own (the first of ``paths`` that is one): the head
+    of the existing test that renders it and shares the most words with ``about``. Live 2027-01-01
+    (issue 2.57): the step saw no test of the component and made up how to render it."""
+    component = next(
+        (
+            p
+            for p in paths
+            if p.startswith("web/src/") and p.endswith(".tsx") and not _WEB_TEST.search(p)
+        ),
+        "",
+    )
     if not component or search is None:
         return []
     found = await read((await _tests_rendering(component, search))[:RENDER_CANDIDATES])
-    words = set(re.findall(r"\w{4,}", " ".join([plan.test_do, *(s.do for s in plan.steps)])))
+    words = set(re.findall(r"\w{4,}", about))
 
     def score(item: tuple[str, str]) -> tuple[int, int]:
         return sum(1 for w in words if w in item[1]), -len(item[1])
@@ -1348,11 +1360,10 @@ async def _render_test(
     if not texts:
         return []
     name, text = max(texts, key=score)
-    head = "\n".join(text.splitlines()[:TEST_HEAD_LINES])
     return [
         f"### The head of the existing test {name}, which renders {component}: set your test up "
         "the same way (imports, mocks, render helper); do not make up props or providers\n"
-        f"{head}"
+        f"{_shown_head(text)}"
     ]
 
 

@@ -336,3 +336,34 @@ def test_a_repair_is_told_what_the_rounds_before_changed() -> None:
     assert "-const E3 = 16;" in told and "+const E3 = 20;" in told and "density 27%" in told
     assert "did not fit" in told
     assert fix_repair.attempts([draft(16, "30%")]) == ""
+
+
+@pytest.mark.asyncio
+async def test_a_red_component_test_is_repaired_with_a_test_that_renders_it() -> None:
+    """Live 2027-01-02, issue 2.57: five repairs saw no test that renders the component and no
+    props of it, and made both up."""
+    component = "web/src/desktop/ProgramWindow.tsx"
+    new_test = "web/src/desktop/nav.test.tsx"
+    live = {
+        component: "interface Props {\n  focused: boolean;\n  onClose: () => void;\n}\n",
+        "web/src/desktop/Desktop.test.tsx": 'import { Desktop } from "./Desktop";\n// desk()',
+    }
+
+    async def read_web(paths: list[str]) -> dict[str, str | None]:
+        return {p: live.get(p) for p in paths}
+
+    async def search(pattern: str, path: str) -> list[str]:
+        if "/Desktop[" in pattern:
+            return ["web/src/desktop/Desktop.test.tsx"]
+        return ["web/src/desktop/Desktop.tsx"]
+
+    ask = FakeAsk("nothing that fits", "nothing that fits")
+    edits = [{"path": component, "old": "  focused: boolean;", "new": "  focused?: boolean;"}]
+    files = [{"path": new_test, "content": "it('x', () => {});\n"}]
+    output = "FAIL  src/desktop/nav.test.tsx > x\nTestingLibraryElementError: Unable to find it\n"
+    await fix_repair.run_repair(
+        ask, read_web, "Chat reset", "s", edits, files, "red", output, search=search
+    )
+    shown = ask.asked[0][1]["definitions"]
+    assert "Desktop.test.tsx, which renders " + component in shown and "desk()" in shown
+    assert "interface Props {" in shown and "onClose" in shown
