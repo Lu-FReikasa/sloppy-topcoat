@@ -2280,6 +2280,9 @@ class RunService:
         async def read(paths: list[str]) -> dict[str, str | None]:
             return await self.fixes.read_live(user_id, paths)
 
+        async def search(pattern: str, path: str) -> list[str]:
+            return await self.fixes.search_live(user_id, pattern, path)
+
         out = await fix_repair.run_repair(
             ask,
             read,
@@ -2290,6 +2293,7 @@ class RunService:
             str(base.error or ""),
             str((base.tests or {}).get("output") or ""),
             fix_repair.attempts(row[::-1]),
+            search,
         )
         steps = "**Reparatur:**\n" + "\n".join(f"- {line}" for line in out.log)
         if out.failed:
