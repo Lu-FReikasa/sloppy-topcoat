@@ -79,11 +79,12 @@ from topcoat_hub.identity import IDENTITY_NODE
 from topcoat_hub.inventory import INVENTORY_NODE
 from topcoat_hub.job_log import set_job_context
 from topcoat_hub.knowledge import KNOWLEDGE_NODE, READ_CAPABILITY, SEARCH_CAPABILITY
-from topcoat_hub.memory_scope import scope_for
+from topcoat_hub.knowledge_rules import UNREVIEWED_APPLICATIONS
+from topcoat_hub.memory_scope import DEFAULT_APPLICATION, scope_for
 from topcoat_hub.memory_store import MemoryStore
 from topcoat_hub.message_tools import MESSAGES_NODE, REPORT_SECTION
 from topcoat_hub.model_downloads import MODELS_NODE
-from topcoat_hub.models import AgentTask, DevRepo, User
+from topcoat_hub.models import AgentTask, Conversation, DevRepo, User
 from topcoat_hub.project_base import user_zone
 from topcoat_hub.project_tools import PROJECT_NODE, PROJECT_NODE_ID
 from topcoat_hub.report_doc import WRITE_UP_KEY
@@ -274,6 +275,27 @@ def normalise_shell(command: str) -> str:
         token = token.strip("\"'")
         tokens.append(token.rstrip("/") if len(token) > 1 else token)
     return " ".join(tokens)
+
+
+def _more_hits(depth: str | None, capability: str, call_input: Any) -> dict[str, Any] | None:
+    """A research run's search input with the number of hits it asks for; ``None``: as it is."""
+    if depth is None or capability != web_access.SEARCH or not isinstance(call_input, dict):
+        return None
+    return {**call_input, "limit": research_profile.SEARCH_HITS}
+
+
+async def _chat_reads_unreviewed(db: AsyncSession, user_id: uuid.UUID, task: AgentTask) -> bool:
+    """A chat check names no application (it keeps every server tool the person may use), so the
+    chat it belongs to says whether it may read unreviewed dossiers: the Chat's own may, one in
+    another program's window may not."""
+    if task.origin != "chat" or task.application is not None or task.conversation_id is None:
+        return False
+    chat = await db.scalar(
+        select(Conversation.application).where(
+            Conversation.id == task.conversation_id, Conversation.user_id == user_id
+        )
+    )
+    return (chat or DEFAULT_APPLICATION) in UNREVIEWED_APPLICATIONS
 
 
 # what changes the workshop's scratch copy (what repeated reads of it must not be judged against)
@@ -1188,6 +1210,7 @@ class AgentLoop:
             # a block program hands on that it read the screen before it started this task (D131)
             screen_read = bool((task.scope or {}).get(screen_reads.SCOPE_KEY))
             application = task.application
+            chat_dossiers = await _chat_reads_unreviewed(store.db, user_id, task)
             allowed = frozenset(task.capabilities) if task.capabilities is not None else None
             origin = task.origin
             person_text = task.person_text or ""
@@ -1219,6 +1242,7 @@ class AgentLoop:
             application,
             # a chat check and a planner run prepare their writes; the person's click applies them
             stage_writes=origin in ("chat", "planner"),
+            chat_reads_unreviewed=chat_dossiers,
             task_id=task_id,
             allowed_capabilities=allowed,
             project_scope=project_scope_of(scope),
@@ -2543,13 +2567,8 @@ class AgentLoop:
             if id_notes:
                 notes += id_notes
                 info = {**info, "input": a.input}
-        if (
-            s.research_depth is not None
-            and a.capability == web_access.SEARCH
-            and isinstance(a.input, dict)
-        ):
-            a.input = {**a.input, "limit": research_profile.SEARCH_HITS}
-            info = {**info, "input": a.input}
+        if (wider := _more_hits(s.research_depth, a.capability, a.input)) is not None:
+            a.input, info = wider, {**info, "input": wider}
         resolved = s.hits.resolve(a.capability, a.input)
         if resolved is not None:  # the read means a hit of the run's own search (agent_hits.py)
             a.input, hit_note = resolved

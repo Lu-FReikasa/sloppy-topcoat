@@ -149,6 +149,8 @@ class Caller:
     application: str | None = None  # the application the run belongs to (project: its tools)
     # a run for a chat prepares writing project calls instead of making them (project_changes.py)
     stage_writes: bool = False
+    # a chat check of the Chat itself (it names no application): it may read unreviewed dossiers
+    chat_reads_unreviewed: bool = False
     task_id: uuid.UUID | None = None  # the agent task the call belongs to, when there is one
     # when set, the only capabilities this run is offered and may call (a reviewer run, PPH-05)
     allowed_capabilities: frozenset[str] | None = None

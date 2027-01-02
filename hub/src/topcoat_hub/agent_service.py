@@ -500,7 +500,9 @@ class ToolsAdapter:
         if capability == GITHUB_READ and (other := work_repo.refusal(capability, tool_input)):
             raise ToolError(403, "other_repo", other)
         if node_id == KNOWLEDGE_NODE_ID and self.knowledge is not None:
-            unreviewed = caller.application in UNREVIEWED_APPLICATIONS
+            unreviewed = (
+                caller.application in UNREVIEWED_APPLICATIONS or caller.chat_reads_unreviewed
+            )
             if capability == READ_CAPABILITY:
                 return await self.knowledge.read(caller.user_id, tool_input, unreviewed)
             return await self.knowledge.run_tool(caller.user_id, tool_input, unreviewed)
