@@ -868,6 +868,7 @@ class ProposalService:
         async with self.sessionmaker() as db:
             scope = await sheet_scope.active(db, caller.user_id)
             scoped = scope is not None and scope.covers >= sheet_scope.WIDER
+            scoped = scoped and not caller.card_only
         for item in items:
             item["_scoped"] = scoped
             item.pop("_sheet", None)

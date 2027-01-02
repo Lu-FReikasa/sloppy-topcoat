@@ -79,7 +79,7 @@ from topcoat_hub.identity import IDENTITY_NODE
 from topcoat_hub.inventory import INVENTORY_NODE
 from topcoat_hub.job_log import set_job_context
 from topcoat_hub.knowledge import KNOWLEDGE_NODE, READ_CAPABILITY, SEARCH_CAPABILITY
-from topcoat_hub.knowledge_rules import UNREVIEWED_APPLICATIONS
+from topcoat_hub.knowledge_rules import UNREVIEWED_APPLICATIONS, holds_unreviewed
 from topcoat_hub.memory_scope import DEFAULT_APPLICATION, scope_for
 from topcoat_hub.memory_store import MemoryStore
 from topcoat_hub.message_tools import MESSAGES_NODE, REPORT_SECTION
@@ -296,6 +296,14 @@ async def _chat_reads_unreviewed(db: AsyncSession, user_id: uuid.UUID, task: Age
         )
     )
     return (chat or DEFAULT_APPLICATION) in UNREVIEWED_APPLICATIONS
+
+
+def _after_reading(caller: Caller, capability: str, result: Any) -> Caller:
+    """The caller from a knowledge result on: with an unreviewed dossier in the run, writes
+    need a card."""
+    if capability in (SEARCH_CAPABILITY, READ_CAPABILITY) and holds_unreviewed(result):
+        return replace(caller, card_only=True)
+    return caller
 
 
 # what changes the workshop's scratch copy (what repeated reads of it must not be judged against)
@@ -1247,6 +1255,9 @@ class AgentLoop:
             allowed_capabilities=allowed,
             project_scope=project_scope_of(scope),
         )
+        for row in evidence:  # a run that is taken up again keeps what it read
+            source = row.source or {}
+            caller = _after_reading(caller, str(source.get("capability")), row.excerpt)
 
         # what the task may reach before a topic narrows its tools: the application's ceiling and
         # the person's choice of servers and groups, which bound its proposals as well
@@ -2962,6 +2973,7 @@ class AgentLoop:
                     await screen_reads.mark_task(db, s.user_id, s.task_id)
                     await db.commit()
                     s.web.screen_read = True
+        s.caller = _after_reading(s.caller, a.capability, result.get("output"))
         if writes(a.capability):
             s.wrote = True
         full = prompts.output_text(prompts.readable_sizes(result.get("output")), a.capability)

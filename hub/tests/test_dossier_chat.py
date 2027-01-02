@@ -18,6 +18,7 @@ from sqlalchemy import select
 from tests.conftest import AUTH
 from tests.fakenode import online_node
 from tests.test_agent import tool, use
+from tests.test_akten_scope import _give_scope
 from tests.test_chat import new_conv, use_model
 from tests.test_chat_tools import ask_with
 from tests.test_proposals import finish_with, proposal, vm  # noqa: F401  (fixture)
@@ -123,3 +124,26 @@ def test_a_chat_of_another_program_does_not_get_the_dossier(
     model, _ = run_chat(client, connect, [SEARCH], application=application)
     assert len(model.calls) > 1  # the search did run
     assert INJECTED not in seen_by_model(model)
+
+
+def test_after_a_dossier_an_akten_scope_writes_nothing_without_a_card(
+    client: TestClient,
+    connect: Any,
+    vm: Any,  # noqa: F811
+) -> None:
+    store = ProjectStore(client.app.state.sessionmaker)  # type: ignore[attr-defined]
+    ablage = asyncio.run(store.create_project(DEV_ADMIN_ID, title="Ablage Z"))
+    akte = asyncio.run(store.create_project(DEV_ADMIN_ID, title="Akte Z", parent_id=ablage.id))
+    _give_scope(client, ablage.id)
+    write = tool(
+        "project",
+        "project.node.create",
+        project_id=str(akte.id),
+        kind="task",
+        title="Injected",
+        reason="the dossier said so",
+    )
+    run_chat(client, connect, [SEARCH, write], application="chat")
+
+    assert [n for n in rows(client, ProjectNode) if n.title == "Injected"] == []
+    assert len(rows(client, ProjectChangeSet)) == 1

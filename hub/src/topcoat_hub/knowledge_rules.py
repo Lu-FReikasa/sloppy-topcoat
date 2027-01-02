@@ -40,6 +40,12 @@ UNREVIEWED_SOURCE = "Dossiers (ungeprüft)"
 UNREVIEWED_APPLICATIONS = ("research", "chat")  # who may search and read that source
 
 
+def holds_unreviewed(result: object) -> bool:
+    """Does a knowledge result (a tool's output, or the text kept of it) carry a dossier nobody
+    released? The source's name stands beside every hit; its umlaut may be escaped."""
+    return UNREVIEWED_SOURCE.split("ü")[0] in str(result)
+
+
 def excluded(path: str, extra: tuple[str, ...] | list[str] = ()) -> bool:
     """Does any segment of ``path`` match the exclude list (the fixed one plus ``extra``)?"""
     patterns = [p.lower() for p in (*DEFAULT_EXCLUDE, *extra) if p.strip()]

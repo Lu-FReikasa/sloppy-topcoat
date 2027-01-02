@@ -3,11 +3,12 @@ searchable for Research and the chat only, and a report says when searches misse
 
 import json
 import uuid
+from dataclasses import replace
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
 
-from topcoat_hub import report_knowledge, report_service, search_gate
+from topcoat_hub import knowledge_rules, report_knowledge, report_service, search_gate, tools
 from topcoat_hub.knowledge_rules import UNREVIEWED_APPLICATIONS
 from topcoat_hub.knowledge_store import KnowledgeStore
 
@@ -59,3 +60,15 @@ def test_the_same_words_in_another_order_are_one_search_but_a_phrase_is_not() ->
     assert key("jellyfin plex menus") == key("Menus  plex jellyfin")
     assert key('"to be" or not') != key('be to" not or "')
     assert key("site:example.org a b") != key("b a site:example.org")
+
+
+def test_after_an_unreviewed_dossier_only_reads_run_without_a_click() -> None:
+    caller = tools.Caller(uuid.uuid4(), True, "agent")
+    scratch = {"scratch": True}
+    assert tools.runs_without_click(caller, scratch)
+    assert knowledge_rules.holds_unreviewed({"hits": [{"source": "Dossiers (ungeprüft)"}]})
+    assert knowledge_rules.holds_unreviewed(json.dumps({"source": "Dossiers (ungeprüft)"}))
+    assert not knowledge_rules.holds_unreviewed({"hits": [{"source": "Berichte"}]})
+    careful = replace(caller, card_only=True)
+    assert not tools.runs_without_click(careful, scratch)
+    assert tools.runs_without_click(careful, {"read_only": True})

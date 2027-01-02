@@ -867,7 +867,7 @@ class ProjectTools:
         """A writing call of a chat run: made at once under an Akten scope of the Ablage (D146)
         when it stays inside one open Akte and carries a reason; otherwise prepared for the click.
         The tool's own checks run either way; STRUCTURE always waits for the click (D138)."""
-        if structure or capability not in SCOPED_WRITES or _drops(args):
+        if caller.card_only or structure or capability not in SCOPED_WRITES or _drops(args):
             return await self._stage(store, caller, capability, args)
         project_id = await _project_of(store, caller.user_id, args)
         mandate = await store.akten_scope_for(caller.user_id, project_id)
