@@ -13,9 +13,11 @@ const POLL_MS = 1000;
 export function Duplicates({
   call,
   path,
+  onFound,
 }: {
   call: (input: Record<string, unknown>) => Promise<Record<string, unknown>>;
   path: string;
+  onFound: (found: Found) => void;
 }) {
   const { t, i18n } = useTranslation();
   const [found, setFound] = useState<Found | null>(null);
@@ -46,7 +48,9 @@ export function Duplicates({
         out = await call(input);
       }
       if (!current()) return;
-      setFound(asDuplicates(out));
+      const result = asDuplicates(out);
+      setFound(result);
+      onFound(result);
       setProgress(null);
     }
     const tickets = latest;
@@ -58,7 +62,7 @@ export function Duplicates({
     return () => {
       tickets.current++;
     };
-  }, [call, path, round]);
+  }, [call, path, round, onFound]);
 
   function again() {
     setError(null);

@@ -2429,6 +2429,7 @@
         {"key":"storage.up","kind":"button","en":"Up","de":"Hoch"},
         {"key":"storage.rescan","kind":"button","en":"Scan again","de":"Neu zählen"},
         {"key":"storage.dup.find","kind":"button","en":"Find duplicates","de":"Dubletten suchen"},
+        {"key":"storage.share.hand","kind":"button","en":"Hand to the assistant","de":"An den Assistenten übergeben"},
         {"key":"storage.dup.title","kind":"section","en":"Duplicates","de":"Dubletten"},
         {"key":"storage.dup.stop","kind":"button","en":"Stop","de":"Abbrechen","section":"storage.dup.title"},
         {"key":"storage.dup.again","kind":"button","en":"Compare again","de":"Neu vergleichen","section":"storage.dup.title"},
