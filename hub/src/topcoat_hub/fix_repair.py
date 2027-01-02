@@ -571,7 +571,11 @@ async def _apply(
     for f in files:
         text, dropped = draft_checks.without_unused_imports(f["path"], f["content"])
         text, tidied = draft_checks.tidy(f["path"], text)
+        text, emptied = draft_checks.without_test_secrets(
+            f["path"], text, live.get(f["path"]) or ""
+        )
         notes += tidied + ([f"{f['path']}: unused imports removed"] if dropped else [])
+        notes += [emptied] if emptied else []
         f["content"] = text
         standing[f["path"]] = text
     edited = list(dict.fromkeys(e["path"] for e in all_edits))

@@ -1355,3 +1355,31 @@ async def test_a_test_only_plan_is_shown_a_template_the_commit_check_accepts() -
     assert "which renders " + component in shown
     assert 'new ApiClient({ token: "" })' in shown
     assert draft_checks.secret_lookalikes(new_test, shown.splitlines()) == []
+
+
+async def test_a_dummy_secret_in_a_test_is_emptied_not_refused() -> None:
+    """Live 2027-01-02, issue 2.57: the step wrote `token: "t"` as the real tests do, the commit
+    check refused it three times, and the rewrite it asked for did not type check."""
+    path = "web/src/desktop/nav.test.tsx"
+    text = 'const api = new ApiClient({ token: "t", fetchImpl: mock.fetch });\nit("x", () => {});\n'
+    mended, note = draft_checks.without_test_secrets(path, text)
+    assert 'token: "", fetchImpl' in mended and mended.endswith("\n") and note
+    assert draft_checks.secret_lookalikes(path, mended.splitlines()) == []
+    # a line the file already has stays, and code that is no test is still refused
+    assert draft_checks.without_test_secrets(path, text, before=text) == (text, "")
+    assert draft_checks.without_test_secrets("web/src/desktop/nav.tsx", text) == (text, "")
+    # anything that could be real stays and is refused
+    real = 'const api = new ApiClient({ token: "q8Zr2LmVx0pTnB7c" });\n'
+    assert draft_checks.without_test_secrets(path, real) == (real, "")
+    assert draft_checks.secret_lookalikes(path, real.splitlines())
+
+
+async def test_the_template_shows_the_helpers_and_the_case_that_fits() -> None:
+    """Live 2027-01-02, issue 2.57: the first 60 lines held no whole case, so the new test did not
+    get the button it clicks to appear."""
+    helpers = "\n".join(f"const h{n} = {n};" for n in range(70))
+    other = '  it("opens the gear", () => {\n    gear();\n  });\n'
+    fits = '  it("switches the view from its navigation", () => {\n    showChat();\n  });\n'
+    text = f'{helpers}\nfunction show() {{}}\n\ndescribe("Desktop", () => {{\n{other}{fits}}});\n'
+    shown = fs.shown_test(text, "click Chat in the navigation to switch the view")
+    assert "function show() {}" in shown and "showChat();" in shown and "gear();" not in shown
