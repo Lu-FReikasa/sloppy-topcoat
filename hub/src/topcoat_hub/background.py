@@ -137,6 +137,7 @@ TASKS: dict[str, TaskSpec] = {
             (
                 StepSpec("reindex"),
                 StepSpec("project_reports"),
+                StepSpec("dossier_topics"),
             ),
         ),
         # Project reminders

@@ -73,3 +73,21 @@ class AblagePlan(Answer):
     version: int
     unchanged: bool
     chars: int
+
+
+class Dossier(Answer):
+    """A research dossier in the library (``report_topics.listing``): no wiki page."""
+
+    report_id: str
+    title: str
+    question: str
+    status: str
+    updated_at: str
+    topic: str
+    keywords: list[str]
+    hidden: bool
+    related: list[str]
+
+
+class Library(Answer):
+    dossiers: list[Dossier]

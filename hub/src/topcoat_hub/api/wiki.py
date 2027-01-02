@@ -10,11 +10,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from topcoat_hub import report_topics
 from topcoat_hub.api.report_answers import ReportDiff
 from topcoat_hub.api.reports import version_view
 from topcoat_hub.api.wiki_answers import (
     AblagePlan,
     FolderRenamed,
+    Library,
     PageDetail,
     PageOut,
     PageTaken,
@@ -82,6 +84,39 @@ async def list_pages(
         "sections": [{"name": name, "pages": pages} for name, pages in sections.items()],
         "categories": sorted(categories.values(), key=str.casefold),
     }
+
+
+@router.get("/library", response_model=Library)
+async def library(
+    user: CurrentUser = Depends(api_user), db: AsyncSession = Depends(get_db)
+) -> dict[str, Any]:
+    """The person's research dossiers by topic (D164)."""
+    return {"dossiers": await report_topics.listing(db, user.uuid)}
+
+
+class DossierPlace(BaseModel):
+    """The person's order: only the fields that are present change."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    topic: str | None = Field(None, max_length=130)
+    hidden: bool | None = None
+
+
+@router.patch("/library/{report_id}", response_model=Library)
+async def place_dossier(
+    report_id: uuid.UUID,
+    body: DossierPlace,
+    user: CurrentUser = Depends(api_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Move a dossier to a topic, or hide or show it; answers with the library as it is then."""
+    try:
+        await report_topics.place(db, user.uuid, report_id, body.topic, body.hidden)
+    except WikiError as exc:
+        raise _refused(exc) from exc
+    await db.commit()
+    return {"dossiers": await report_topics.listing(db, user.uuid)}
 
 
 class PageUpdate(BaseModel):

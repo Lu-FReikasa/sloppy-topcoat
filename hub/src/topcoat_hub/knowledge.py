@@ -244,6 +244,8 @@ class KnowledgeService:
         # the reports of the projects, written into the person's own source (project_knowledge.py);
         # set by the app, run as a step of the background task "knowledge"
         self.project_reports: Callable[[], Awaitable[int]] | None = None
+        # sorts new research dossiers by topic (report_topics.py); wired by main.py
+        self.dossier_topics: Callable[[], Awaitable[int]] | None = None
         # parsed directories and note texts read for a lookup, by (source, path, mtime, size)
         self._dir_cache: dict[tuple[uuid.UUID, str, int, int], list[kdir.Entry]] = {}
         self._text_cache: dict[tuple[uuid.UUID, str, int, int], tuple[float, str]] = {}
@@ -416,6 +418,11 @@ class KnowledgeService:
                     await self.project_reports()
                 except Exception:
                     log.exception("knowledge: the reports of the projects could not be indexed")
+            if self.dossier_topics is not None and bg.step("dossier_topics").on:
+                try:
+                    await self.dossier_topics()
+                except Exception:
+                    log.exception("knowledge: the dossiers could not be sorted by topic")
 
     # --- the node ----------------------------------------------------------------------
 

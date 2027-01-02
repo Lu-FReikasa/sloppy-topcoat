@@ -68,6 +68,7 @@ import type {
   ProjectScope,
 } from "../project/types";
 import type {
+  Dossier,
   HandbookPage,
   NodeUpdates,
   HandbookIssue,
@@ -1013,6 +1014,16 @@ export class ApiClient {
       "GET",
       `/api/wiki/pages/${encodeURIComponent(id)}${q}`,
     );
+  }
+
+  /** The research dossiers by topic. */
+  wikiLibrary(): Promise<{ dossiers: Dossier[] }> {
+    return this.request<{ dossiers: Dossier[] }>("GET", "/api/wiki/library");
+  }
+
+  /** The person's order: move a dossier to a topic, or hide or show it. */
+  wikiPlaceDossier(id: string, patch: { topic?: string; hidden?: boolean }): Promise<{ dossiers: Dossier[] }> {
+    return this.request<{ dossiers: Dossier[] }>("PATCH", `/api/wiki/library/${encodeURIComponent(id)}`, patch);
   }
 
   /** The windows of the GUI that have a handbook page. */

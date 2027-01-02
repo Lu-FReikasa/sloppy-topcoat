@@ -133,6 +133,7 @@ from topcoat_hub.queue_watch import QueueWatch
 from topcoat_hub.ratelimit import AddressLimiter
 from topcoat_hub.releases import ReleaseService
 from topcoat_hub.report_knowledge import ReportIndex
+from topcoat_hub.report_topics import TopicSorter
 from topcoat_hub.resident_keeper import ResidentKeeper
 from topcoat_hub.resume_stuck import StuckTaskResumer
 from topcoat_hub.retention import Retention
@@ -622,6 +623,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return await project_index.sync_all() + await s.report_index.sync_all()
 
         s.knowledge.project_reports = sync_documents
+        s.knowledge.dossier_topics = TopicSorter(s.sessionmaker, s.gateway).sync_all
         knowledge_scheduler = None
         if settings.knowledge_reindex_seconds > 0:
             knowledge_scheduler = asyncio.create_task(s.knowledge.scheduler())

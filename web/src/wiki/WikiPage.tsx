@@ -5,8 +5,10 @@ import { Markdown } from "../chat/Markdown";
 import { describeError, toActionError } from "../errors";
 import { formatDateTime } from "../format";
 import { wikiHref } from "../route";
-import type { HandbookListed, ReportDiff, WikiPage as WikiPageRow, WikiPageDetail, WikiTree } from "../types";
+import type { Dossier, HandbookListed, ReportDiff, WikiPage as WikiPageRow, WikiPageDetail, WikiTree } from "../types";
 import { appView } from "./app";
+import { DossierPage } from "./DossierPage";
+import { dossierId } from "./library";
 import { AppPage } from "./AppPage";
 import { Contents } from "./Contents";
 import { linkCitations, parseDoc } from "./doc";
@@ -34,6 +36,7 @@ export function WikiPage({ api, id }: Props) {
   const { t, i18n } = useTranslation();
   const [tree, setTree] = useState<WikiTree | null>(null);
   const [app, setApp] = useState<HandbookListed[]>([]);
+  const [dossiers, setDossiers] = useState<Dossier[] | null>(null);
   const [error, setError] = useState("");
   const [loads, setLoads] = useState(0);
 
@@ -43,6 +46,14 @@ export function WikiPage({ api, id }: Props) {
       (e) => setError(describeError(toActionError(e), t, i18n)),
     );
   }, [api, t, i18n, loads]);
+  useEffect(() => {
+    let current = true;
+    // without them the pages still stand here
+    api.wikiLibrary().then((r) => current && setDossiers(r.dossiers), () => current && setDossiers([]));
+    return () => {
+      current = false;
+    };
+  }, [api]);
   const language = i18n.language.startsWith("de") ? "de" : "en";
   useEffect(() => {
     let current = true;
@@ -92,6 +103,9 @@ export function WikiPage({ api, id }: Props) {
 
   const empty = tree !== null && tree.sections.length === 0;
   const view = appView(id);
+  const dossier = dossierId(id);
+  const openDossier = dossiers?.find((d) => d.report_id === dossier);
+  const inLibrary = (dossiers?.length ?? 0) > 0;
   return (
     <section className="wiki-shell" data-testid="wiki" ref={shell}>
       <div className={id ? "wiki has-page" : "wiki"}>
@@ -109,7 +123,7 @@ export function WikiPage({ api, id }: Props) {
           </p>
         )}
         {empty && <p className="muted small">{t("wiki.empty")}</p>}
-        {tree && (!empty || app.length > 0) && <WikiNav tree={tree} app={app} id={id} onMove={move} onRenameFolder={renameFolder} />}
+        {tree && (!empty || app.length > 0 || inLibrary) && <WikiNav tree={tree} app={app} dossiers={dossiers ?? []} id={id} onMove={move} onRenameFolder={renameFolder} />}
       </nav>
       {id && (
         <a ref={back} className="wiki-back" href={wikiHref()} onClick={() => (followed = { to: wikiHref(), from: id })}>
@@ -118,10 +132,18 @@ export function WikiPage({ api, id }: Props) {
       )}
       {view ? (
         <AppPage key={view} api={api} view={view} />
+      ) : dossier ? (
+        openDossier ? (
+          <DossierPage key={id} api={api} dossier={openDossier} dossiers={dossiers ?? []} onChanged={setDossiers} />
+        ) : (
+          <article className="wiki-doc">
+            <p className="muted">{t(dossiers ? "wiki.library.gone" : "app.loading")}</p>
+          </article>
+        )
       ) : id ? (
         <OpenPage key={id} api={api} id={id} folders={tree ? allFolders(tree) : []} onChanged={reload} />
       ) : (
-        (!empty || app.length > 0) && <p className="wiki-pick muted">{t("wiki.pick")}</p>
+        (!empty || app.length > 0 || inLibrary) && <p className="wiki-pick muted">{t("wiki.pick")}</p>
       )}
       </div>
     </section>

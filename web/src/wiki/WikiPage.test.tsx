@@ -344,3 +344,44 @@ describe("WikiPage", () => {
     expect(within(screen.getByRole("dialog")).getByRole("img", { name: "Die Liste deiner Songs." }).getAttribute("src")).toBe("blob:picture");
   });
 });
+
+describe("the dossiers in the wiki", () => {
+  const dossier = (id: string, title: string, over: Record<string, unknown> = {}) => ({
+    report_id: id,
+    title,
+    question: title,
+    status: "draft",
+    updated_at: "2027-01-01T10:00:00Z",
+    topic: "Hardware/Cooling",
+    keywords: ["fan"],
+    hidden: false,
+    related: [],
+    ...over,
+  });
+  const library = [
+    dossier("r1", "Fan curves", { related: ["r2"] }),
+    dossier("r2", "Fan noise", { topic: "" }),
+    dossier("r3", "Old one", { hidden: true }),
+  ];
+
+  it("lists them by topic, shows a related one and moves one", async () => {
+    const mock = show(
+      {
+        "GET /api/wiki/library": { dossiers: library },
+        "PATCH /api/wiki/library/r1": { dossiers: [dossier("r1", "Fan curves", { topic: "My PC" })] },
+      },
+      "dossier:r1",
+    );
+    const open = await screen.findByTestId("wiki-dossier");
+    const tree = screen.getByRole("tree");
+    expect(within(tree).getByRole("treeitem", { name: "Cooling" })).toBeTruthy();
+    expect(within(tree).queryByRole("treeitem", { name: "Old one" })).toBeNull();
+    fireEvent.click(within(tree).getByRole("button", { name: /Ausgeblendete zeigen/ }));
+    expect(within(tree).getByRole("treeitem", { name: "Old one" })).toBeTruthy();
+    expect(within(open).getByRole("link", { name: "Fan noise" })).toBeTruthy();
+    fireEvent.change(within(open).getByRole("combobox"), { target: { value: "My PC" } });
+    fireEvent.click(within(open).getByRole("button", { name: "Verschieben" }));
+    await waitFor(() => expect(within(screen.getByRole("tree")).getByRole("treeitem", { name: "My PC" })).toBeTruthy());
+    expect(mock.calls.some((c) => c.method === "PATCH")).toBe(true);
+  });
+});

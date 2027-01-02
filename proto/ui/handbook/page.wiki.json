@@ -187,6 +187,95 @@
           "de": "Für Admins: öffnet das Issue, in dem der Agent die fehlenden Texte dieser Seite entwirft, mit seinen Ergebnissen und seinem Entwurf."
         }
       ]
+    },
+    {
+      "title": {
+        "en": "Dossiers by topic",
+        "de": "Dossiers nach Themen"
+      },
+      "controls": [
+        {
+          "key": "wiki.library.folder",
+          "label": {
+            "en": "Knowledge",
+            "de": "Wissen"
+          },
+          "en": "Opens or closes the folder with your research dossiers by topic. They are not handbook pages: the assistant reads nothing new because they are listed.",
+          "de": "Öffnet oder schließt den Ordner mit deinen Recherche-Dossiers nach Themen. Sie sind keine Handbuchseiten: Der Assistent liest nichts Neues, nur weil sie hier stehen."
+        },
+        {
+          "key": "wiki.library.unsorted",
+          "label": {
+            "en": "Not sorted yet",
+            "de": "Noch nicht einsortiert"
+          },
+          "en": "Opens or closes the dossiers that have no topic yet. The hub sorts them later, when a model is loaded and free.",
+          "de": "Öffnet oder schließt die Dossiers, die noch kein Thema haben. Der Hub sortiert sie später ein, wenn ein Modell geladen und frei ist."
+        },
+        {
+          "key": "wiki.library.showHidden",
+          "label": {
+            "en": "Show hidden ({{count}})",
+            "de": "Ausgeblendete zeigen ({{count}})"
+          },
+          "en": "Shows the dossiers you have hidden in the tree again, marked as hidden.",
+          "de": "Zeigt die ausgeblendeten Dossiers wieder im Baum, als ausgeblendet markiert."
+        },
+        {
+          "key": "wiki.library.hideHidden",
+          "label": {
+            "en": "Leave out hidden ({{count}})",
+            "de": "Ausgeblendete weglassen ({{count}})"
+          },
+          "en": "Leaves the hidden dossiers out of the tree again.",
+          "de": "Lässt die ausgeblendeten Dossiers wieder aus dem Baum weg."
+        },
+        {
+          "key": "wiki.library.open",
+          "label": {
+            "en": "Open the dossier with its sources and quotes",
+            "de": "Dossier mit Quellen und Zitaten öffnen"
+          },
+          "en": "Opens the dossier in the library, with its text, sources and quotes.",
+          "de": "Öffnet das Dossier in der Ablage, mit Text, Quellen und Zitaten."
+        },
+        {
+          "key": "wiki.library.topic",
+          "label": {
+            "en": "Topic (Area/Subject)",
+            "de": "Thema (Bereich/Gegenstand)"
+          },
+          "en": "Where the dossier stands: an area and a subject with a slash between them. Pick one there is or type a new one.",
+          "de": "Wo das Dossier steht: ein Bereich und ein Gegenstand, mit Schrägstrich dazwischen. Wähle ein vorhandenes Thema oder tippe ein neues."
+        },
+        {
+          "key": "wiki.library.move",
+          "label": {
+            "en": "Move",
+            "de": "Verschieben"
+          },
+          "en": "Moves the dossier to the topic in the field. From then on the hub leaves its place alone.",
+          "de": "Verschiebt das Dossier zum Thema im Feld. Danach lässt der Hub seinen Platz in Ruhe."
+        },
+        {
+          "key": "wiki.library.hide",
+          "label": {
+            "en": "Hide",
+            "de": "Ausblenden"
+          },
+          "en": "Takes the dossier out of the tree and out of See also. Nothing is deleted.",
+          "de": "Nimmt das Dossier aus dem Baum und aus „Siehe auch“. Gelöscht wird nichts."
+        },
+        {
+          "key": "wiki.library.unhide",
+          "label": {
+            "en": "Show again",
+            "de": "Wieder zeigen"
+          },
+          "en": "Puts a hidden dossier back into the tree.",
+          "de": "Holt ein ausgeblendetes Dossier zurück in den Baum."
+        }
+      ]
     }
   ],
   "left_out": {
@@ -195,6 +284,7 @@
     "wiki.back": "obvious",
     "images.close": "obvious",
     "wiki.cancel": "obvious",
-    "wiki.app.openCount": "obvious"
+    "wiki.app.openCount": "obvious",
+    "wiki.library.hiddenMark": "obvious"
   }
 }

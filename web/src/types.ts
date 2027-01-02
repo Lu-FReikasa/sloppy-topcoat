@@ -1821,6 +1821,21 @@ export interface WikiPageDetail extends WikiPage {
   versions: ReportVersionInfo[];
 }
 
+/** A research dossier in the wiki's library by topic (hub report_topics.py): no wiki page. */
+export interface Dossier {
+  report_id: string;
+  title: string;
+  question: string;
+  status: "draft" | "reviewed" | "released";
+  updated_at: string;
+  /** "Area/Subject"; "" while not sorted. */
+  topic: string;
+  keywords: string[];
+  hidden: boolean;
+  /** Ids of the dossiers closest to it. */
+  related: string[];
+}
+
 /** What "take into the wiki" would do with a project's document; nothing happens before the click. */
 export interface WikiTakeOver {
   /** A project's document (the Ablage's documents answer with `kind` and `id` instead). */

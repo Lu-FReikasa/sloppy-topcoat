@@ -5563,6 +5563,98 @@
     "title": "DirectTalk",
     "type": "object"
    },
+   "Dossier": {
+    "additionalProperties": false,
+    "description": "A research dossier in the library (``report_topics.listing``): no wiki page.",
+    "properties": {
+     "hidden": {
+      "title": "Hidden",
+      "type": "boolean"
+     },
+     "keywords": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Keywords",
+      "type": "array"
+     },
+     "question": {
+      "title": "Question",
+      "type": "string"
+     },
+     "related": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Related",
+      "type": "array"
+     },
+     "report_id": {
+      "title": "Report Id",
+      "type": "string"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "topic": {
+      "title": "Topic",
+      "type": "string"
+     },
+     "updated_at": {
+      "title": "Updated At",
+      "type": "string"
+     }
+    },
+    "required": [
+     "report_id",
+     "title",
+     "question",
+     "status",
+     "updated_at",
+     "topic",
+     "keywords",
+     "hidden",
+     "related"
+    ],
+    "title": "Dossier",
+    "type": "object"
+   },
+   "DossierPlace": {
+    "additionalProperties": false,
+    "description": "The person's order: only the fields that are present change.",
+    "properties": {
+     "hidden": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hidden"
+     },
+     "topic": {
+      "anyOf": [
+       {
+        "maxLength": 130,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Topic"
+     }
+    },
+    "title": "DossierPlace",
+    "type": "object"
+   },
    "Driver": {
     "additionalProperties": false,
     "properties": {
@@ -10163,6 +10255,23 @@
      "duration_ms"
     ],
     "title": "LastToolCall",
+    "type": "object"
+   },
+   "Library": {
+    "additionalProperties": false,
+    "properties": {
+     "dossiers": {
+      "items": {
+       "$ref": "#/components/schemas/Dossier"
+      },
+      "title": "Dossiers",
+      "type": "array"
+     }
+    },
+    "required": [
+     "dossiers"
+    ],
+    "title": "Library",
     "type": "object"
    },
    "LinkBody": {
@@ -51133,6 +51242,76 @@
      }
     },
     "summary": "Rename Folder"
+   }
+  },
+  "/api/wiki/library": {
+   "get": {
+    "description": "The person's research dossiers by topic (D164).",
+    "operationId": "library_api_wiki_library_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Library"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Library"
+   }
+  },
+  "/api/wiki/library/{report_id}": {
+   "patch": {
+    "description": "Move a dossier to a topic, or hide or show it; answers with the library as it is then.",
+    "operationId": "place_dossier_api_wiki_library__report_id__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "report_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Report Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DossierPlace"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Library"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Place Dossier"
    }
   },
   "/api/wiki/pages": {

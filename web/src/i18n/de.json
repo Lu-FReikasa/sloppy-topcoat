@@ -4499,6 +4499,21 @@
     "collapse": "{{folder}} schließen",
     "failed": "Nicht gespeichert: {{error}}",
     "folders": "Ordner",
+    "library": {
+      "folder": "Wissen",
+      "unsorted": "Noch nicht einsortiert",
+      "hiddenMark": "(ausgeblendet)",
+      "showHidden": "Ausgeblendete zeigen ({{count}})",
+      "hideHidden": "Ausgeblendete weglassen ({{count}})",
+      "note": "Ein Recherche-Dossier, keine Handbuchseite: Die Assistenten lesen nichts Neues, nur weil es hier steht.",
+      "open": "Dossier mit Quellen und Zitaten öffnen",
+      "seeAlso": "Siehe auch",
+      "topic": "Thema (Bereich/Gegenstand)",
+      "move": "Verschieben",
+      "hide": "Ausblenden",
+      "unhide": "Wieder zeigen",
+      "gone": "Dieses Dossier gibt es hier nicht mehr."
+    },
     "app": {
       "folder": "Die Oberfläche",
       "open": "Dieses Fenster öffnen",
