@@ -1114,6 +1114,9 @@ Ask = Callable[[str, dict[str, Any]], Awaitable[tuple[str, str]]]
 
 SIGNATURES_SHOWN = 40  # signature lines of a changed file shown to the test step
 TEST_HEAD_LINES = 60  # lines of the nearest existing test file shown to the test step
+HELPER_LINES = 110  # ... more when its helpers go on up to the first describe
+CASE_LINES = 40  # a longer case is no template
+_CASE = re.compile(r"^(\s*)(?:it|test)\(")
 _SIGNATURE = re.compile(r"^\s*(?:async\s+def|def|class)\s|^export\s")
 _GO_SIGNATURE = re.compile(r"^(?:func|type)\s")
 
@@ -1289,7 +1292,7 @@ async def test_context(
         for cand in cands:
             existing = found.get(cand)
             if existing:
-                head = _shown_head(existing)
+                head = shown_test(existing, question)
                 parts.append(f"### The head of the existing test {cand}: {_reuse(cand)}\n{head}")
                 cards = await _helper_cards(cand, existing, read)
                 if cards:
@@ -1330,8 +1333,26 @@ async def _tests_rendering(path: str, search: fix_examples.Search) -> list[str]:
     return list(dict.fromkeys(tests))
 
 
-def _shown_head(text: str) -> str:
-    return draft_checks.plain_secrets("\n".join(text.splitlines()[:TEST_HEAD_LINES]))
+def shown_test(text: str, about: str) -> str:
+    """An existing test as a template: its helpers (up to the first ``describe``, capped) and the
+    one whole case that shares the most words with ``about``."""
+    lines = text.splitlines()
+    first = next((i for i, ln in enumerate(lines) if ln.startswith("describe(")), 0)
+    end = min(max(first, TEST_HEAD_LINES), HELPER_LINES)
+    words = set(re.findall(r"\w{4,}", about))
+    cases: list[str] = []
+    for i, line in enumerate(lines):
+        if i < end or not (start := _CASE.match(line)):
+            continue
+        close = f"{start.group(1)}}});"
+        stop = next((j for j in range(i, len(lines)) if lines[j] == close), None)
+        if stop is not None and stop - i < CASE_LINES:
+            cases.append("\n".join(lines[i : stop + 1]))
+    head = "\n".join(lines[:end])
+    if cases:
+        best = max(cases, key=lambda c: sum(1 for w in words if w in c))
+        head += f"\n// ... one of its cases, whole:\n{best}"
+    return draft_checks.plain_secrets(head)
 
 
 async def render_test(
@@ -1363,7 +1384,7 @@ async def render_test(
     return [
         f"### The head of the existing test {name}, which renders {component}: set your test up "
         "the same way (imports, mocks, render helper); do not make up props or providers\n"
-        f"{_shown_head(text)}"
+        f"{shown_test(text, about)}"
     ]
 
 
@@ -1853,6 +1874,10 @@ def _test_step_check(
             if dropped:
                 mine = [{**mine[0], "content": text}]
                 out.log.append(f"Test: unbenutzte Importe entfernt ({', '.join(dropped)})")
+            text, emptied = draft_checks.without_test_secrets(test_path, text, existing or "")
+            if emptied:
+                mine = [{**mine[0], "content": text}]
+                out.log.append(f"Test: {emptied}")
             bad += draft_checks.file_problems(test_path, text, new=True)
             bad += await draft_checks.import_problems({test_path: text}, _over(read, state))
         return mine, bad

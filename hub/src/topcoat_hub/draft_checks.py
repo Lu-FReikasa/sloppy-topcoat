@@ -940,9 +940,16 @@ def secret_lookalikes(path: str, lines: list[str]) -> list[str]:
     return found
 
 
-def plain_secrets(text: str) -> str:
-    """``text`` (code shown to a model as a template) with every quoted value the commit check
-    would read as a secret emptied, so what is copied from it passes (:func:`secret_lookalikes`)."""
+# values a test writes that can be nothing but a stand-in
+_PLACEHOLDERS = frozenset(
+    "t x a abc tok tk token test testing test-token dummy fake example changeme "
+    "pw pass password secret key test-key".split()
+)
+
+
+def plain_secrets(text: str, only: frozenset[str] | None = None) -> str:
+    """``text`` with the quoted values the commit check would read as a secret emptied
+    (:func:`secret_lookalikes`): all of them, for a template shown to a model, or ``only`` these."""
 
     def empty(m: re.Match[str]) -> str:
         value = m.group(6)
@@ -950,9 +957,26 @@ def plain_secrets(text: str) -> str:
             return m.group(0)
         if value.lower() in _AUTH_SCHEMES or _harmless(value):
             return m.group(0)
+        if only is not None and value[1:-1].lower() not in only:
+            return m.group(0)
         return m.group(0)[: m.start(6) - m.start(0)] + value[0] * 2
 
-    return "\n".join(_INLINE_PAIR.sub(empty, line) for line in text.splitlines())
+    return "".join(_INLINE_PAIR.sub(empty, line) for line in text.splitlines(keepends=True))
+
+
+def without_test_secrets(path: str, text: str, before: str = "") -> tuple[str, str]:
+    """A test the draft writes with its plain placeholders (``token: "t"``) emptied, and a note.
+    Refusing them costs the draft: the real tests write them, and the model writes them again. Only
+    lines ``before`` (the live file) does not have. Any other value, and code that is no test, is
+    left to :func:`secret_lookalikes`, which refuses it."""
+    if not is_test_file(path):
+        return text, ""
+    kept = set(before.splitlines(keepends=True))
+    mended = "".join(
+        line if line in kept else plain_secrets(line, _PLACEHOLDERS)
+        for line in text.splitlines(keepends=True)
+    )
+    return mended, "" if mended == text else f"{path}: dummy values a secret check reads emptied"
 
 
 # --- across files --------------------------------------------------------------------------------
