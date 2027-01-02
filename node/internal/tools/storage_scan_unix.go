@@ -15,3 +15,6 @@ func fileDevice(info fs.FileInfo) uint64 {
 	}
 	return 0
 }
+
+// remoteOnly: whether a file's content is not on this machine. Unix has no such mark.
+func remoteOnly(fs.FileInfo) bool { return false }

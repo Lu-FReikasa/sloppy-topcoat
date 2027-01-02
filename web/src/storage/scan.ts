@@ -96,3 +96,36 @@ export function scanRootProblem(raw: string): ScanRootProblem | null {
   if (body.split(/[\\/]/).some((s) => s === "." || s === "..")) return "dots";
   return null;
 }
+
+export interface DuplicateGroup {
+  size: number;
+  files: { path: string; modified?: string }[];
+  more: number;
+}
+
+export interface Duplicates {
+  groups: DuplicateGroup[];
+  redundant: number;
+  moreGroups: number;
+  unreadable: number;
+  onlineOnly: number;
+  capped: boolean;
+  stopped: boolean;
+}
+
+export function asDuplicates(out: Record<string, unknown>): Duplicates {
+  const groups = Array.isArray(out.groups) ? (out.groups as Record<string, unknown>[]) : [];
+  return {
+    groups: groups.map((g) => ({
+      size: num(g.size),
+      files: Array.isArray(g.files) ? (g.files as DuplicateGroup["files"]) : [],
+      more: num(g.more_files),
+    })),
+    redundant: num(out.redundant_size),
+    moreGroups: num(out.more_groups),
+    unreadable: num(out.unreadable),
+    onlineOnly: num(out.online_only),
+    capped: out.capped === true,
+    stopped: out.stopped === true,
+  };
+}

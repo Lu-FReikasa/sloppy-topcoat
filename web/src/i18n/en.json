@@ -1100,7 +1100,7 @@
     "grantsSave": "Save",
     "grantsSaved": "Saved",
     "cap": {
-      "storage": {"scan": "Shows what takes up the space in chosen folders: names and sizes, for you only."},
+      "storage": {"scan": "Shows what takes up the space in chosen folders and which files are duplicates: names and sizes, only for you."},
       "unraid": {
         "array": "State of the Unraid array: parity check or rebuild with its progress, mover, and each disk with temperature, errors and fill level."
       },
@@ -5798,9 +5798,9 @@
       "usage": "Disk usage"
     },
     "choose": "Folders to analyse",
-    "readOnly": "names and sizes only",
+    "readOnly": "read only",
     "noNodes": "No machine is paired yet.",
-    "rootsIntro": "The folders or whole drives of this machine whose names and sizes you want to see here. No file content is read, and the assistant cannot use this view. The node reads as its own service account: what it may not open is counted, not shown.",
+    "rootsIntro": "The folders or whole drives of this machine whose names and sizes you want to see here. File content is read only by the duplicate search, which compares it on the machine itself and sends none of it, and the assistant cannot use this view. The node reads as its own service account: what it may not open is counted, not shown.",
     "addLabel": "Folder or drive",
     "add": "Add",
     "remove": "Remove",
@@ -5821,7 +5821,20 @@
     "leftOut": "Left out of the whole chosen drive or folder: {{unreadable}} folders the node may not open, {{other}} other file systems.",
     "more": "{{n}} smaller entries, {{size}} together",
     "largest": "Largest files below",
-    "noLargest": "No file of 10 MiB or more."
+    "noLargest": "No file of 10 MiB or more.",
+    "dup": {
+      "find": "Find duplicates",
+      "title": "Duplicates",
+      "comparing": "Comparing, {{read}} of about {{total}} read …",
+      "stop": "Stop",
+      "again": "Compare again",
+      "none": "No two files of 10 MiB or more have the same content.",
+      "summary": "{{size}} sit in extra copies.",
+      "leftOut": "Not compared: {{unreadable}} unreadable, {{online}} only online.",
+      "partial": "The comparison is incomplete.",
+      "copies": "{{n}} copies",
+      "moreGroups": "{{n}} smaller groups are not listed."
+    }
   },
   "openPlace": {
     "suggestion": "The change it suggests: you make it yourself",

@@ -631,7 +631,7 @@
             "pattern": "^(/|[A-Za-z]:[\\\\/])"
           },
           "uniqueItems": true,
-          "description": "the folders storage.scan reads names, sizes and times of, never content (D161); a whole drive or / is allowed. Empty or missing releases none and the capability is not offered. Releases nothing to files.*"
+          "description": "the folders storage.scan reads names, sizes and times of (content only to compare duplicates, D161); a whole drive or / is allowed. Empty or missing releases none and the capability is not offered. Releases nothing to files.*"
         },
         "temp_read_roots": {
           "type": "array",

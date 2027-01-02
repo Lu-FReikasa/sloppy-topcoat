@@ -105,3 +105,23 @@
   gap: 0.4rem;
   margin-bottom: 0.6rem;
 }
+.storage-dups {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  padding: 0.3rem 0.6rem;
+}
+.storage-dups h2 {
+  margin: 0.2rem 0 0.4rem;
+  font-size: 1rem;
+}
+.storage-groups li {
+  margin-bottom: 0.5rem;
+}
+.storage-copy {
+  display: flex;
+  gap: 0.6rem;
+  align-items: baseline;
+}
+.storage-copy code {
+  overflow-wrap: anywhere;
+}

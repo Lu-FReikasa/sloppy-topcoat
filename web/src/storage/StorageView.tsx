@@ -5,6 +5,7 @@ import type { ApiClient } from "../api/client";
 import { formatBytes } from "../format";
 import type { NodeSummary } from "../types";
 import { childPath, parentPath } from "../files/MachineFiles";
+import { Duplicates } from "./Duplicates";
 import { ScanRoots } from "./ScanRoots";
 import { asScan, STORAGE_CAPABILITY, type Entry, type Scan } from "./scan";
 import { treemap } from "./treemap";
@@ -22,7 +23,7 @@ interface Root {
 
 /**
  * Homelab › Files on nodes › Disk usage (D161): what takes up the space on a machine, from the
- * node's `storage.scan`. Names and sizes only, and nothing here changes a file.
+ * node's `storage.scan`. Nothing here changes a file, and no file content is shown.
  */
 export function StorageView({
   api,
@@ -49,6 +50,8 @@ export function StorageView({
   const [error, setError] = useState<string | null>(null);
   const [cursor, setCursor] = useState(0);
   const [reload, setReload] = useState(0);
+  // the folder whose duplicates are asked for
+  const [comparing, setComparing] = useState<string | null>(null);
   // only the newest request may change what is shown
   const latest = useRef(0);
   const bytes = (n: number) => formatBytes(n, i18n.language);
@@ -69,6 +72,7 @@ export function StorageView({
     setWalking(null);
     setError(null);
     setRoot("");
+    setComparing(null);
   }, []);
 
   useEffect(() => {
@@ -133,7 +137,12 @@ export function StorageView({
       ArrowLeft: up,
       Backspace: up,
     };
-    const vi: Record<string, string> = { j: "ArrowDown", k: "ArrowUp", l: "ArrowRight", h: "ArrowLeft" };
+    const vi: Record<string, string> = {
+      j: "ArrowDown",
+      k: "ArrowUp",
+      l: "ArrowRight",
+      h: "ArrowLeft",
+    };
     const run = step[vi[e.key] ?? e.key];
     if (run) {
       e.preventDefault();
@@ -142,8 +151,15 @@ export function StorageView({
   }
 
   const age = (iso?: string) =>
-    iso ? new Date(iso).toLocaleDateString(i18n.language, { year: "numeric", month: "2-digit" }) : "";
-  const boxes = scan ? treemap(scan.entries.map((e) => e.size), MAP) : [];
+    iso
+      ? new Date(iso).toLocaleDateString(i18n.language, { year: "numeric", month: "2-digit" })
+      : "";
+  const boxes = scan
+    ? treemap(
+        scan.entries.map((e) => e.size),
+        MAP,
+      )
+    : [];
   const ready = node?.capabilities?.includes(STORAGE_CAPABILITY) ?? false;
 
   if (!node) return <p className="muted">{t("storage.noNodes")}</p>;
@@ -233,7 +249,11 @@ export function StorageView({
             <button type="button" onClick={() => void navigator.clipboard?.writeText(scan.path)}>
               {t("files.copyPath")}
             </button>
+            <button type="button" onClick={() => setComparing(scan.path)}>
+              {t("storage.dup.find")}
+            </button>
           </div>
+          {comparing === scan.path && <Duplicates key={comparing} call={call} path={comparing} />}
           {(scan.unreadable > 0 || scan.otherFileSystems > 0) && (
             <p className="muted small">
               {t("storage.leftOut", {

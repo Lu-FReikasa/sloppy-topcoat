@@ -30,7 +30,9 @@ describe("disk usage view", () => {
         return ok(input.path === "D:\\" ? scan("D:\\", "films") : scan(input.path, "a.mkv"));
       },
     });
-    render(<StorageView api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} nodes={nodes} />);
+    render(
+      <StorageView api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} nodes={nodes} />,
+    );
     fireEvent.click(await screen.findByRole("button", { name: "D:\\" }));
     const list = await screen.findByRole("listbox", {}, { timeout: 3000 });
     fireEvent.keyDown(list, { key: "l" });
@@ -38,5 +40,32 @@ describe("disk usage view", () => {
     fireEvent.keyDown(screen.getByRole("listbox"), { key: "Backspace" });
     expect(await screen.findByRole("listbox", { name: "D:\\" })).toBeTruthy();
     expect(mock.calls.filter((c) => c.url.endsWith("storage.scan")).length).toBeGreaterThan(3);
+  });
+
+  it("lists the duplicate groups of the folder that is shown", async () => {
+    const mock = mockFetch({
+      "POST /api/nodes/n1/capabilities/storage.scan": (init: RequestInit | undefined) => {
+        const { input } = JSON.parse(String(init?.body)) as {
+          input: { path?: string; duplicates?: boolean };
+        };
+        if (input.path === undefined) return ok({ roots: [{ path: "/srv", available: true }] });
+        if (!input.duplicates)
+          return ok({ path: "/srv", state: "done", size: 4, files: 2, entries: [], largest: [] });
+        return ok({
+          state: "done",
+          redundant_size: 2048,
+          groups: [{ size: 2048, files: [{ path: "a/x.iso" }, { path: "b/x.iso" }] }],
+        });
+      },
+    });
+    render(
+      <StorageView api={new ApiClient({ token: "t", fetchImpl: mock.fetch })} nodes={nodes} />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "/srv" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: /^(Find duplicates|Dubletten suchen)$/ }),
+    );
+    expect(await screen.findByText("a/x.iso")).toBeTruthy();
+    expect(screen.getByText("b/x.iso")).toBeTruthy();
   });
 });

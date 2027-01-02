@@ -512,7 +512,7 @@ type ToolsConfig struct {
 	// person names them per node on the hub. Empty or missing releases none and the two
 	// capabilities are not offered. A root is never a filesystem root, a UNC or a device path.
 	ReadRoots []string `json:"read_roots,omitempty"`
-	// ScanRoots are the folders storage.scan reads names, sizes and times of, never content (D161).
+	// ScanRoots are the folders storage.scan reads names, sizes and times of; content is read only to compare duplicates (D161).
 	// Unlike a read root one may be a whole drive. They release nothing to files.*.
 	ScanRoots []string `json:"scan_roots,omitempty"`
 	// TempReadRoots are the one-off folder releases of D137: a folder the person released by a click
