@@ -17,7 +17,20 @@ from topcoat_hub import applications, work_repo
 APPLICATIONS = applications.task_targets()
 MODES = ("read", "write")
 FREE = "free"  # program "free": a free agent run whatever the task looks like
-KEYS = ("application", "mode", "result", "program", "models", "area", "files", "page", "repo")
+KEYS = (
+    "application",
+    "mode",
+    "result",
+    "program",
+    "models",
+    "area",
+    "files",
+    "page",
+    "repo",
+    "auto",
+)
+
+AUTO_STAGES = ("investigate", "plan", "drafting")
 
 _PROGRAM = re.compile(r"^[a-z][a-z0-9_]{0,60}$")
 _ROLE = re.compile(r"^[a-z][a-z0-9_]{0,30}$")
@@ -76,6 +89,7 @@ class TaskRun:
     area: str | None = None
     files: list[str] = field(default_factory=list)
     page: str | None = None
+    auto: str | None = None  # what a new issue starts next by itself (auto_issues.py)
     repo: str | None = None  # a measuring repository instead of the live code (work_repo.py)
 
     @property
@@ -148,6 +162,10 @@ def check(run: Any) -> dict[str, Any] | None:
             out[key] = [f.strip("`") for f in _texts(key, value, MAX_FILES)]
         elif key == "page":
             out[key] = _text(key, value)
+        elif key == "auto":
+            if value not in AUTO_STAGES:
+                raise RunError(f"run.auto must be one of {', '.join(AUTO_STAGES)}")
+            out[key] = value
         elif key == "repo":
             if not work_repo.is_eval(value):
                 raise RunError(

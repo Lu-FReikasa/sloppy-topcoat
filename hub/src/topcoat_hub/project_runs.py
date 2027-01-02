@@ -559,6 +559,7 @@ class RunService:
         self.fixes: Any = None  # drafts of issue fixes (issue_fixes.FixService, main.py)
         # held by a click that looks for its issue, files one when there is none, and starts it
         self.filing = asyncio.Lock()
+        self.auto_lock = asyncio.Lock()  # one step of the new issues at a time (auto_issues.py)
         self._programs: dict[uuid.UUID, Any] = {}  # program runs of this process, by task id
         # fix drafts refused against the live code, by run: their next draft starts once the
         # run has ended (the issue is in progress until then)
@@ -2916,6 +2917,16 @@ class RunService:
         batch_id = await self._settle_end(user_id, task_id, event)
         if batch_id is not None:
             await self.dispatch(user_id, batch_id)
+        if event in END_STATES:
+            self.kick_auto(user_id)  # a place is free: the next step of a new issue
+
+    def kick_auto(self, user_id: uuid.UUID) -> None:
+        """Let the person's new issues go on (auto_issues.py), in the background."""
+        from topcoat_hub import auto_issues
+
+        task = asyncio.ensure_future(auto_issues.advance(self, user_id))
+        self._watchers.add(task)
+        task.add_done_callback(self._watchers.discard)
 
     async def _settle_end(
         self, user_id: uuid.UUID, task_id: uuid.UUID, event: str
@@ -3311,6 +3322,10 @@ class RunService:
                 await self.dispatch(user_id, batch_id)
             except Exception:
                 log.exception("batch %s: the dispatch failed", batch_id)
+        from topcoat_hub import auto_issues
+
+        for user_id in await auto_issues.waiting(self):
+            self.kick_auto(user_id)
 
     async def _finish(
         self, user_id: uuid.UUID, batch_id: uuid.UUID, status: str, reason: str | None

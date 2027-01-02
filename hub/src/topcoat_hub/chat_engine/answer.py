@@ -1250,6 +1250,7 @@ async def _issue_events(
                 written=written,
                 pictures=pictures,
             )
+            services(request).project_runs.kick_auto(user.uuid)  # investigation to draft (D165)
         except ProjectError as exc:
             answer = (
                 f"Ich konnte das Issue nicht anlegen: {exc}"

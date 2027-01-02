@@ -384,7 +384,7 @@ async def file_issue(
         body=body_of(text, context, when, where)
         + (f"\n\n{NO_IMAGE}" if had_image and not pictures else ""),
         parent_id=topic.id,
-        fields={"run": run or ISSUE_RUN},
+        fields={"run": run or {**ISSUE_RUN, "auto": "investigate"}},
     )
     label = next((x for x in await store.list_labels(user_id) if x.title == ISSUE_LABEL), None)
     if label is None:
