@@ -14,7 +14,7 @@ import logging
 import re
 import uuid
 from collections import defaultdict
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from typing import Any
 
 from sqlalchemy import select
@@ -26,7 +26,7 @@ from topcoat_hub.build_info import BUILD
 from topcoat_hub.chat import hub_language
 from topcoat_hub.db import release
 from topcoat_hub.message_tools import _sections
-from topcoat_hub.models import JobRecord, Report
+from topcoat_hub.models import JobRecord, Report, ToolCall
 from topcoat_hub.report_doc import ReportInput, build_document
 from topcoat_hub.report_store import ReportError, ReportStore, utcnow
 
@@ -177,6 +177,38 @@ def call_log(evidence: Sequence[Any], failed: Sequence[Mapping[str, Any]]) -> li
     return out
 
 
+async def search_gaps(
+    db: AsyncSession, user_id: uuid.UUID, task_ids: Iterable[Any], engines: str
+) -> tuple[int, str]:
+    """How many searches of these runs ran without one of ``engines``, and which were missing
+    (read from the audit rows of the calls: an unresponsive engine is named there)."""
+    wanted = [e.strip().lower() for e in engines.split(",") if e.strip()]
+    tasks = {uuid.UUID(str(t)) for t in task_ids}
+    if not wanted or not tasks:
+        return 0, ""
+    outputs = await db.scalars(
+        select(ToolCall.output_excerpt).where(
+            ToolCall.user_id == user_id,
+            ToolCall.task_id.in_(tasks),
+            ToolCall.capability == "web.search",
+            ToolCall.ok.is_(True),
+        )
+    )
+    return gaps_in([o or "" for o in outputs], wanted)
+
+
+def gaps_in(outputs: Sequence[str], wanted: Sequence[str]) -> tuple[int, str]:
+    count, missing = 0, set()
+    for output in outputs:
+        # "unresponsive" is the last key of a search's output; hit texts come before it
+        _, found, tail = output.rpartition('"unresponsive":')
+        down = [e for e in wanted if found and f'"{e}"' in tail.lower()]
+        if down:
+            count += 1
+            missing.update(down)
+    return count, ", ".join(sorted(missing))
+
+
 async def _models(db: AsyncSession, task_id: uuid.UUID) -> list[dict[str, Any]]:
     """The models that worked for the task, from the record of model requests: how often, how long
     and how many tokens, per model, machine and kind of work."""
@@ -298,6 +330,7 @@ async def file_for_task(
     user_id: uuid.UUID,
     task_id: uuid.UUID,
     titler: Titler | None = None,
+    mark_engines: str = "",
 ) -> Report | None:
     """The report of a finished task, or ``None`` when the task is no thorough research."""
     async with sessionmaker() as db:
@@ -355,6 +388,7 @@ async def file_for_task(
             calls=call_log(evidence, diagnosis.get("failed_calls") or []),
             build=BUILD,
         )
+        data.search_gaps, data.gap_engines = await search_gaps(db, user_id, [task_id], mark_engines)
         if old is not None and revising is not None:
             data.title, data.version = old.title, old.current_version + 1
             body, meta = build_document(data)
@@ -405,10 +439,11 @@ async def try_file_for_task(
     user_id: uuid.UUID,
     task_id: uuid.UUID,
     titler: Titler | None = None,
+    mark_engines: str = "",
 ) -> None:
     """:func:`file_for_task`, but a failure is logged and swallowed: the research is done, and a
     report that could not be made must not turn it into a failed task."""
     try:
-        await file_for_task(sessionmaker, user_id, task_id, titler)
+        await file_for_task(sessionmaker, user_id, task_id, titler, mark_engines)
     except Exception:
         log.exception("report: could not file the report of task %s", task_id)

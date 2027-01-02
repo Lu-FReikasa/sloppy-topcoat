@@ -153,6 +153,11 @@ class Caller:
     application: str | None = None  # the application the run belongs to (project: its tools)
     # a run for a chat prepares writing project calls instead of making them (project_changes.py)
     stage_writes: bool = False
+    # a chat check of the Chat itself (it names no application): it may read unreviewed dossiers
+    chat_reads_unreviewed: bool = False
+    # the run read web text nobody checked (an unreviewed dossier): from then on nothing is
+    # written without a card, whatever scope the person gave before
+    card_only: bool = False
     task_id: uuid.UUID | None = None  # the agent task the call belongs to, when there is one
     # when set, the only capabilities this run is offered and may call (a reviewer run, PPH-05)
     allowed_capabilities: frozenset[str] | None = None
@@ -222,6 +227,8 @@ def runs_without_click(caller: "Caller", info: dict[str, Any]) -> bool:
         return False  # the person's own step (D76): never a plain call
     if info.get("read_only") is True:
         return True
+    if caller.card_only:
+        return False
     return info.get("scratch") is True and info.get("read_only") is not True and caller.admin
 
 

@@ -711,7 +711,11 @@ class HubBlockPorts:
             loop = getattr(self.agents, "loop", None)
             titler = loop.report_titler(self.user.uuid, task.id) if loop is not None else None
             await report_service.try_file_for_task(
-                self.sessionmaker, self.user.uuid, task.id, titler
+                self.sessionmaker,
+                self.user.uuid,
+                task.id,
+                titler,
+                getattr(self.settings, "search_mark_engines", ""),
             )
         async with self.sessionmaker() as db:
             store = ReportStore(db, self.user.uuid)
@@ -883,6 +887,12 @@ class HubBlockPorts:
             calls=pooled.calls,
             build=BUILD,
             extra_limits=pooled.limits(language),
+        )
+        data.search_gaps, data.gap_engines = await report_service.search_gaps(
+            store.db,
+            self.user.uuid,
+            pooled.task_ids,
+            getattr(self.settings, "search_mark_engines", ""),
         )
         if self.report_id is not None:  # an agent block of this run filed one: its next version
             report = await store.get(self.report_id)

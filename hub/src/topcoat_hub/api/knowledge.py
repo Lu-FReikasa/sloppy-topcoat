@@ -31,7 +31,11 @@ from topcoat_hub.services import services
 router = APIRouter(prefix="/api/knowledge")
 
 # upload sources the hub keeps in step itself: what is added or removed by hand does not last there
-WRITTEN_BY_HUB = (project_knowledge.SOURCE, report_knowledge.SOURCE)
+WRITTEN_BY_HUB = (
+    project_knowledge.SOURCE,
+    report_knowledge.SOURCE,
+    report_knowledge.UNREVIEWED_SOURCE,
+)
 
 
 def _service(request: Request) -> KnowledgeService:

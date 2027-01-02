@@ -35,6 +35,16 @@ MAX_FILE_BYTES = 1 << 20  # larger files are not indexed (the node refuses to re
 CHUNK_CHARS = 1200
 MIN_CHUNK_CHARS = 20
 
+# research reports nobody released: web text, found only by Research and the chat (lu, 2027-01-01)
+UNREVIEWED_SOURCE = "Dossiers (ungeprüft)"
+UNREVIEWED_APPLICATIONS = ("research", "chat")  # who may search and read that source
+
+
+def holds_unreviewed(result: object) -> bool:
+    """Does a knowledge result (a tool's output, or the text kept of it) carry a dossier nobody
+    released? The source's name stands beside every hit; its umlaut may be escaped."""
+    return UNREVIEWED_SOURCE.split("ü")[0] in str(result)
+
 
 def excluded(path: str, extra: tuple[str, ...] | list[str] = ()) -> bool:
     """Does any segment of ``path`` match the exclude list (the fixed one plus ``extra``)?"""

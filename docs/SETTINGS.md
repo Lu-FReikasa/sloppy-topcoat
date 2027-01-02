@@ -107,6 +107,7 @@ says otherwise.
 | `TOPCOAT_SEARCH_CACHE_SECONDS` | `float` | `21600` |  |
 | `TOPCOAT_SEARCH_RETRY_WAITS` | `str` | `30,60,120,240` |  |
 | `TOPCOAT_SEARCH_MAIN_ENGINES` | `str` | `google cse` | the engines whose outage makes a search "degraded" (asked again after a wait) |
+| `TOPCOAT_SEARCH_MARK_ENGINES` | `str` | `braveapi` | a report says that it is incomplete when a search of its run ran without one of these engines (comma separated); unlike the main engines this makes no search wait |
 | `TOPCOAT_TOOL_AUDIT_OUTPUT_BYTES` | `int` | `16384` |  |
 | `TOPCOAT_RETENTION_NODE_EVENTS_DAYS` | `int` | `90` | Old rows leave the tables that only grow (retention.py): what the nodes reported, and the audit log of capability calls. 0 days = keep for ever; the tick is how often the hub looks (0 = never on its own). |
 | `TOPCOAT_RETENTION_TOOL_CALLS_DAYS` | `int` | `365` |  |

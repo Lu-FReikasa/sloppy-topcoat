@@ -12,10 +12,10 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import delete, func, or_, select, text, update
+from sqlalchemy import delete, func, or_, select, text, true, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from topcoat_hub.knowledge_rules import keywords
+from topcoat_hub.knowledge_rules import UNREVIEWED_SOURCE, keywords
 from topcoat_hub.memory_store import vector_literal
 from topcoat_hub.models import KnowledgeChunk, KnowledgeFile, KnowledgeSource
 
@@ -25,9 +25,14 @@ def utcnow() -> datetime:
 
 
 class KnowledgeStore:
-    def __init__(self, db: AsyncSession, user_id: uuid.UUID) -> None:
+    def __init__(self, db: AsyncSession, user_id: uuid.UUID, unreviewed: bool = False) -> None:
         self.db = db
         self.user_id = user_id
+        self.unreviewed = unreviewed  # may the search give unreleased dossiers
+
+    def _readable(self) -> Any:
+        """Unreleased dossiers are search results only where the caller asked for them."""
+        return true() if self.unreviewed else KnowledgeSource.name != UNREVIEWED_SOURCE
 
     def _visible(self) -> Any:
         return or_(KnowledgeSource.user_id == self.user_id, KnowledgeSource.visibility == "shared")
@@ -258,12 +263,15 @@ class KnowledgeStore:
                 "FROM knowledge_chunks c JOIN knowledge_sources s ON s.id = c.source_id "
                 "WHERE (s.user_id = :uid OR s.visibility = 'shared') AND c.embedder = :emb "
                 "AND c.embedding IS NOT NULL AND (CAST(:sid AS uuid) IS NULL OR s.id = :sid) "
+                "AND (:unreviewed OR s.name <> :hidden) "
                 "ORDER BY c.embedding <=> CAST(:q AS vector) LIMIT :n"
             ),
             {
                 "q": vector_literal(vec),
                 "uid": self.user_id,
                 "emb": embedder,
+                "unreviewed": self.unreviewed,
+                "hidden": UNREVIEWED_SOURCE,
                 "sid": source_id,
                 "n": limit,
             },
@@ -284,9 +292,17 @@ class KnowledgeStore:
                 "FROM knowledge_chunks c JOIN knowledge_sources s ON s.id = c.source_id "
                 "WHERE (s.user_id = :uid OR s.visibility = 'shared') "
                 "AND to_tsvector('simple', c.heading || ' ' || c.text) @@ to_tsquery('simple', :q) "
+                "AND (:unreviewed OR s.name <> :hidden) "
                 "AND (CAST(:sid AS uuid) IS NULL OR s.id = :sid) ORDER BY r DESC LIMIT :n"
             ),
-            {"q": tsq, "uid": self.user_id, "sid": source_id, "n": limit},
+            {
+                "q": tsq,
+                "uid": self.user_id,
+                "sid": source_id,
+                "n": limit,
+                "unreviewed": self.unreviewed,
+                "hidden": UNREVIEWED_SOURCE,
+            },
         )
         return [(r.id, float(r.r)) for r in rows]
 
@@ -297,7 +313,7 @@ class KnowledgeStore:
         rows = await self.db.execute(
             select(KnowledgeChunk, KnowledgeSource.name)
             .join(KnowledgeSource, KnowledgeSource.id == KnowledgeChunk.source_id)
-            .where(KnowledgeChunk.id.in_(list(ids)), self._visible())
+            .where(KnowledgeChunk.id.in_(list(ids)), self._visible(), self._readable())
         )
         return {c.id: (c, name) for c, name in rows}
 
@@ -308,7 +324,7 @@ class KnowledgeStore:
         rows = await self.db.execute(
             select(KnowledgeChunk, KnowledgeSource.name)
             .join(KnowledgeSource, KnowledgeSource.id == KnowledgeChunk.source_id)
-            .where(KnowledgeChunk.path == path, self._visible())
+            .where(KnowledgeChunk.path == path, self._visible(), self._readable())
             .order_by(KnowledgeSource.name, KnowledgeChunk.file_id, KnowledgeChunk.ord)
         )
         found = [(c, name) for c, name in rows]

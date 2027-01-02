@@ -825,13 +825,23 @@ class KnowledgeService:
     # --- search ------------------------------------------------------------------------
 
     async def search(
-        self, user_id: uuid.UUID, query: str, limit: int = 5, source_id: uuid.UUID | None = None
+        self,
+        user_id: uuid.UUID,
+        query: str,
+        limit: int = 5,
+        source_id: uuid.UUID | None = None,
+        unreviewed: bool = False,
     ) -> list[dict[str, Any]]:
         """Hybrid search over what this user may see: vector and keyword hits, rank-fused."""
-        return (await self.search_full(user_id, query, limit, source_id))[0]
+        return (await self.search_full(user_id, query, limit, source_id, unreviewed))[0]
 
     async def search_full(
-        self, user_id: uuid.UUID, query: str, limit: int = 5, source_id: uuid.UUID | None = None
+        self,
+        user_id: uuid.UUID,
+        query: str,
+        limit: int = 5,
+        source_id: uuid.UUID | None = None,
+        unreviewed: bool = False,
     ) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
         """:meth:`search` and what is known about the directory: the sections the directory lists
         for a host or service in the query come first, the similarity search fills the rest."""
@@ -852,7 +862,7 @@ class KnowledgeService:
         # the same section can come from the directory (with its own heading) and from the search
         # (the chunk's heading path): the chunk ordinal of the file tells them apart
         seen_ord = {(h["path"], h["ord"]) for h in directory_hits if h.get("ord") is not None}
-        rest = await self._similar(user_id, query, limit, source_id)
+        rest = await self._similar(user_id, query, limit, source_id, unreviewed)
         merged = directory_hits + [
             h
             for h in rest
@@ -861,11 +871,16 @@ class KnowledgeService:
         return merged[:limit], directory
 
     async def _similar(
-        self, user_id: uuid.UUID, query: str, limit: int, source_id: uuid.UUID | None
+        self,
+        user_id: uuid.UUID,
+        query: str,
+        limit: int,
+        source_id: uuid.UUID | None,
+        unreviewed: bool = False,
     ) -> list[dict[str, Any]]:
         wide = max(limit * 4, 12)
         async with self._sm() as db:
-            store = KnowledgeStore(db, user_id)
+            store = KnowledgeStore(db, user_id, unreviewed)
             ranked: dict[int, float] = {}
             transitional = self._embedder.id.startswith("hashing")
             # the hashing embedder matches words, so the filler words of a question only add
@@ -925,7 +940,9 @@ class KnowledgeService:
                 return [search_tool(), read_tool()]
         return []
 
-    async def read(self, user_id: uuid.UUID, tool_input: dict[str, Any]) -> dict[str, Any]:
+    async def read(
+        self, user_id: uuid.UUID, tool_input: dict[str, Any], unreviewed: bool = False
+    ) -> dict[str, Any]:
         """``knowledge.read`` as the agent loop calls it: one piece of one document."""
         unknown = set(tool_input) - {"path", "offset"}
         if unknown:
@@ -937,7 +954,7 @@ class KnowledgeService:
         if not isinstance(offset, int) or isinstance(offset, bool) or offset < 0:
             raise ToolError(422, "invalid_input", "offset must be a whole number, 0 or more")
         async with self._sm() as db:
-            store = KnowledgeStore(db, user_id)
+            store = KnowledgeStore(db, user_id, unreviewed)
             found = await store.chunks_of_path(path)
             if not found and "/" in path:
                 # a search hit names the source (its own field) and the path; a caller that joins
@@ -956,7 +973,9 @@ class KnowledgeService:
         # the same envelope as a tool node's answer: the agent loop reads ``ok`` first
         return {"ok": True, "output": output, "at": utcnow().isoformat(), "bytes": len(str(output))}
 
-    async def run_tool(self, user_id: uuid.UUID, tool_input: dict[str, Any]) -> dict[str, Any]:
+    async def run_tool(
+        self, user_id: uuid.UUID, tool_input: dict[str, Any], unreviewed: bool = False
+    ) -> dict[str, Any]:
         """``knowledge.search`` as the agent loop calls it: the shape of a tool node's answer."""
         query = tool_input.get("query")
         limit = tool_input.get("limit", 5)
@@ -967,7 +986,7 @@ class KnowledgeService:
         unknown = set(tool_input) - {"query", "limit"}
         if unknown:
             raise ToolError(422, "invalid_input", f"unknown input: {', '.join(sorted(unknown))}")
-        hits, directory = await self.search_full(user_id, query, limit)
+        hits, directory = await self.search_full(user_id, query, limit, unreviewed=unreviewed)
         output: dict[str, Any] = {"query": query, "hits": hits, "count": len(hits)}
         if directory is not None:
             output["directory"] = directory

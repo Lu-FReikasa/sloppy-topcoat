@@ -44,6 +44,7 @@ from topcoat_hub.inventory import INVENTORY_NODE_ID, InventoryService
 from topcoat_hub.job_log import job_context, set_job_context
 from topcoat_hub.kb_tools import KB_NODE_ID, KbTools
 from topcoat_hub.knowledge import KNOWLEDGE_NODE_ID, READ_CAPABILITY, KnowledgeService
+from topcoat_hub.knowledge_rules import UNREVIEWED_APPLICATIONS
 from topcoat_hub.message_tools import MESSAGES_NODE_ID, MessageTools
 from topcoat_hub.model_downloads import MODELS_NODE_ID, DownloadsService
 from topcoat_hub.model_fit_tool import CAPABILITY as FIT_CAPABILITY
@@ -499,9 +500,12 @@ class ToolsAdapter:
         if capability == GITHUB_READ and (other := work_repo.refusal(capability, tool_input)):
             raise ToolError(403, "other_repo", other)
         if node_id == KNOWLEDGE_NODE_ID and self.knowledge is not None:
+            unreviewed = (
+                caller.application in UNREVIEWED_APPLICATIONS or caller.chat_reads_unreviewed
+            )
             if capability == READ_CAPABILITY:
-                return await self.knowledge.read(caller.user_id, tool_input)
-            return await self.knowledge.run_tool(caller.user_id, tool_input)
+                return await self.knowledge.read(caller.user_id, tool_input, unreviewed)
+            return await self.knowledge.run_tool(caller.user_id, tool_input, unreviewed)
         if node_id == INVENTORY_NODE_ID and self.inventory is not None:
             return await self.inventory.run_tool(caller, tool_input)
         if node_id == IDENTITY_NODE_ID and self.identity is not None:
