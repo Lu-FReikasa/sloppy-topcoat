@@ -942,8 +942,28 @@ def secret_lookalikes(path: str, lines: list[str]) -> list[str]:
 
 # values a test writes that can be nothing but a stand-in
 _PLACEHOLDERS = frozenset(
-    "t x a abc tok tk token test testing test-token dummy fake example changeme "
-    "pw pass password secret key test-key".split()
+    {
+        "t",
+        "x",
+        "a",
+        "abc",
+        "tok",
+        "tk",
+        "token",
+        "test",
+        "testing",
+        "test-token",
+        "test-key",
+        "dummy",
+        "fake",
+        "example",
+        "changeme",
+        "pw",
+        "pass",
+        "password",
+        "secret",
+        "key",
+    }
 )
 
 
