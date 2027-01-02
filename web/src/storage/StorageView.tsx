@@ -4,10 +4,18 @@ import { useTranslation } from "react-i18next";
 import type { ApiClient } from "../api/client";
 import { formatBytes } from "../format";
 import type { NodeSummary } from "../types";
+import { requestCompose } from "../desktop/compose";
 import { childPath, parentPath } from "../files/MachineFiles";
 import { Duplicates } from "./Duplicates";
 import { ScanRoots } from "./ScanRoots";
-import { asScan, STORAGE_CAPABILITY, type Entry, type Scan } from "./scan";
+import {
+  asScan,
+  STORAGE_CAPABILITY,
+  type Duplicates as Found,
+  type Entry,
+  type Scan,
+} from "./scan";
+import { isDenied, report } from "./share";
 import { treemap } from "./treemap";
 import "./storage.css";
 
@@ -52,6 +60,7 @@ export function StorageView({
   const [reload, setReload] = useState(0);
   // the folder whose duplicates are asked for
   const [comparing, setComparing] = useState<string | null>(null);
+  const [found, setFound] = useState<{ path: string; result: Found } | null>(null);
   // only the newest request may change what is shown
   const latest = useRef(0);
   const bytes = (n: number) => formatBytes(n, i18n.language);
@@ -73,7 +82,27 @@ export function StorageView({
     setError(null);
     setRoot("");
     setComparing(null);
+    setFound(null);
   }, []);
+
+  const keepFound = useCallback(
+    (result: Found) => comparing && setFound({ path: comparing, result }),
+    [comparing],
+  );
+
+  // into the draft of the Administration chat: the person reads it there and sends it, or not
+  function hand(shown: Scan) {
+    const words = {
+      intro: t("storage.share.intro", { node: node?.name }),
+      total: t("storage.share.total"),
+      contents: t("storage.share.contents"),
+      largest: t("storage.largest"),
+      duplicates: t("storage.share.duplicates"),
+      withheld: (n: number, size: string) => t("storage.share.withheld", { n, size }),
+    };
+    const result = found?.path === shown.path ? found.result : null;
+    requestCompose("admin", report(words, shown, result, bytes));
+  }
 
   useEffect(() => {
     if (!id || !node?.capabilities?.includes(STORAGE_CAPABILITY)) return;
@@ -252,8 +281,13 @@ export function StorageView({
             <button type="button" onClick={() => setComparing(scan.path)}>
               {t("storage.dup.find")}
             </button>
+            <button type="button" disabled={isDenied(scan.path)} onClick={() => hand(scan)}>
+              {t("storage.share.hand")}
+            </button>
           </div>
-          {comparing === scan.path && <Duplicates key={comparing} call={call} path={comparing} />}
+          {comparing === scan.path && (
+            <Duplicates key={comparing} call={call} path={comparing} onFound={keepFound} />
+          )}
           {(scan.unreadable > 0 || scan.otherFileSystems > 0) && (
             <p className="muted small">
               {t("storage.leftOut", {

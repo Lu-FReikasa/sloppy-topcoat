@@ -256,7 +256,7 @@ Read-only looks at the servers, the evidence behind a finding, and the one-click
 | [D158](decisions/D158.md) | The workshop browser films the animations a fix changes | Built 2026-12-31 |
 | [D159](decisions/D159.md) | Pending updates per node, and a research about one on request | Built 2027-01-01 |
 | [D160](decisions/D160.md) | A new fix draft is tested without a click | Built 2027-01-01 |
-| [D161](decisions/D161.md) | The person's disk usage view: names and sizes of whole drives, never for an assistant | Built in part 2027-01-01 |
+| [D161](decisions/D161.md) | The person's disk usage view: names and sizes of whole drives, no access for an assistant | Built in part 2027-01-01 |
 | [D46](decisions/D46.md) | Stacks and the inventory's buttons | Current |
 | [D47](decisions/D47.md) | The identity view | Current |
 | [D32](decisions/D32.md) | Connectors | Current |
