@@ -1100,7 +1100,7 @@
     "grantsSave": "Speichern",
     "grantsSaved": "Gespeichert",
     "cap": {
-      "storage": {"scan": "Zeigt, was in gewählten Ordnern den Platz belegt: Namen und Größen, nur für dich."},
+      "storage": {"scan": "Zeigt, was in gewählten Ordnern den Platz belegt und welche Dateien doppelt sind: Namen und Größen, nur für dich."},
       "unraid": {
         "array": "Zustand des Unraid-Arrays: Paritätsprüfung oder Wiederaufbau mit Fortschritt, Mover und jede Platte mit Temperatur, Fehlern und Füllstand."
       },
@@ -5798,9 +5798,9 @@
       "usage": "Speicherplatz"
     },
     "choose": "Ordner zum Auswerten",
-    "readOnly": "nur Namen und Größen",
+    "readOnly": "nur lesend",
     "noNodes": "Noch kein Rechner gekoppelt.",
-    "rootsIntro": "Die Ordner oder ganzen Laufwerke dieses Rechners, deren Namen und Größen du hier sehen willst. Dateiinhalte werden nicht gelesen, und der Assistent kann diese Ansicht nicht benutzen. Der Node liest mit seinem eigenen Dienstkonto: Was er nicht öffnen darf, wird gezählt, aber nicht gezeigt.",
+    "rootsIntro": "Die Ordner oder ganzen Laufwerke dieses Rechners, deren Namen und Größen du hier sehen willst. Dateiinhalte liest nur die Dublettensuche, um sie auf dem Rechner selbst zu vergleichen; sie verlassen ihn nicht, und der Assistent kann diese Ansicht nicht benutzen. Der Node liest mit seinem eigenen Dienstkonto: Was er nicht öffnen darf, wird gezählt, aber nicht gezeigt.",
     "addLabel": "Ordner oder Laufwerk",
     "add": "Hinzufügen",
     "remove": "Entfernen",
@@ -5821,7 +5821,20 @@
     "leftOut": "Hier nicht mitgezählt, bezogen auf das ganze gewählte Laufwerk oder den Ordner: {{unreadable}} Ordner, die der Node nicht öffnen darf, {{other}} andere Dateisysteme.",
     "more": "{{n}} kleinere Einträge, zusammen {{size}}",
     "largest": "Größte Dateien darunter",
-    "noLargest": "Keine Datei ab 10 MiB."
+    "noLargest": "Keine Datei ab 10 MiB.",
+    "dup": {
+      "find": "Dubletten suchen",
+      "title": "Dubletten",
+      "comparing": "Vergleiche, {{read}} von etwa {{total}} gelesen …",
+      "stop": "Abbrechen",
+      "again": "Neu vergleichen",
+      "none": "Keine zwei Dateien ab 10 MiB haben denselben Inhalt.",
+      "summary": "{{size}} stecken in überzähligen Kopien.",
+      "leftOut": "Nicht verglichen: {{unreadable}} nicht lesbar, {{online}} nur online.",
+      "partial": "Der Vergleich ist unvollständig.",
+      "copies": "{{n}} Kopien",
+      "moreGroups": "{{n}} kleinere Gruppen sind nicht aufgeführt."
+    }
   },
   "openPlace": {
     "suggestion": "Die vorgeschlagene Änderung: Du machst sie selbst",

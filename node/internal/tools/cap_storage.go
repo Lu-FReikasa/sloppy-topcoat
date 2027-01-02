@@ -73,6 +73,10 @@ type storageInput struct {
 	Path    string `json:"path,omitempty"`
 	Largest *int   `json:"largest,omitempty"`
 	Refresh bool   `json:"refresh,omitempty"`
+	// the duplicate search (storage_dup.go)
+	Duplicates bool  `json:"duplicates,omitempty"`
+	MinSize    int64 `json:"min_size,omitempty"`
+	Stop       bool  `json:"stop,omitempty"`
 }
 
 type storageEntry struct {
@@ -85,19 +89,24 @@ type storageEntry struct {
 
 func storageScanCap(o Options) capability.Capability {
 	st := &storageScans{roots: map[string]*rootScan{}}
+	dups := &dupJobs{}
 	wait := o.storageWait
 	if wait == 0 {
 		wait = storageDefaultWait
 	}
 	return fn{
 		name:      "storage.scan",
-		desc:      "Disk usage below the folders chosen for it on this node: folders and files by size, with their age. Names and sizes only, never content. Without `path` it names the folders.",
-		schema:    `{"type":"object","additionalProperties":false,"properties":{"path":{"type":"string","maxLength":1024},"largest":{"type":"integer","minimum":0,"maximum":100},"refresh":{"type":"boolean"}}}`,
+		desc:      "Disk usage below the folders chosen for it on this node: folders and files by size, with their age. Names and sizes only, never content. Without `path` it names the folders. With `duplicates` it compares files by checksum on the node and names those with the same content.",
+		schema:    `{"type":"object","additionalProperties":false,"properties":{"path":{"type":"string","maxLength":1024},"largest":{"type":"integer","minimum":0,"maximum":100},"refresh":{"type":"boolean"},"duplicates":{"type":"boolean"},"min_size":{"type":"integer","minimum":1048576},"stop":{"type":"boolean"}}}`,
 		maxOutput: HardMaxOutputBytes,
 		run: func(ctx context.Context, raw json.RawMessage) (any, error) {
 			var in storageInput
 			if err := decodeInput(raw, &in); err != nil {
 				return nil, err
+			}
+			if in.Stop {
+				dups.stop()
+				return map[string]any{"state": "stopping"}, nil
 			}
 			if in.Path == "" {
 				return map[string]any{"roots": o.scanRootList()}, nil
@@ -110,9 +119,24 @@ func storageScanCap(o Options) capability.Capability {
 			if err != nil {
 				return nil, inputErr("that folder cannot be read: %s", fsReason(err))
 			}
-			s := st.scan(root, fileDevice(info), in.Refresh, o.now)
 			timer := time.NewTimer(wait)
 			defer timer.Stop()
+			if in.Duplicates {
+				least := int64(dupDefaultMin)
+				if in.MinSize != 0 {
+					least = max(in.MinSize, dupLowestMin)
+				}
+				j := dups.start(root, below, least, fileDevice(info), in.Refresh, o.now)
+				select {
+				case <-j.done:
+					return j.answer(in.Path), nil
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				case <-timer.C:
+					return map[string]any{"path": in.Path, "state": "running", "files_seen": j.files.Load(), "bytes_read": j.read.Load(), "bytes_total": j.total.Load()}, nil
+				}
+			}
+			s := st.scan(root, fileDevice(info), in.Refresh, o.now)
 			select {
 			case <-s.done:
 			case <-ctx.Done():

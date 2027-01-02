@@ -2,7 +2,7 @@ package tools
 
 // The tree behind storage.scan: sizes, counts and ages of everything below one scan root. It holds
 // one entry per directory (never one per file, so a drive with millions of files stays small) and
-// reads no file content. Links and junctions are counted as entries and never followed, and the
+// reads no file content (storage_dup.go does, to compare). Links and junctions are counted as entries and never followed, and the
 // walk stays on the file system of its root.
 
 import (
