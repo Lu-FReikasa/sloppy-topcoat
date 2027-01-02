@@ -1,8 +1,9 @@
 import { useMemo, useState, type DragEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { wikiHref } from "../route";
-import type { HandbookListed, WikiPage, WikiTree } from "../types";
+import type { Dossier, HandbookListed, WikiPage, WikiTree } from "../types";
 import { APP_FOLDER, appPageId } from "./app";
+import { LibraryTree } from "./LibraryTree";
 import { buildWikiTree, countPages, pageFilter, type WikiFolder } from "./tree";
 
 const CLOSED_KEY = "topcoat.wiki.closed";
@@ -29,6 +30,8 @@ interface Props {
   tree: WikiTree;
   /** The windows of the GUI with a page, in a folder of their own that nobody moves or renames. */
   app: HandbookListed[];
+  /** The research dossiers, in the folder "Knowledge". */
+  dossiers: Dossier[];
   /** The open page. */
   id?: string;
   /** A page dragged onto a folder. */
@@ -39,7 +42,7 @@ interface Props {
 
 /** The wiki's pages like the file explorer: folders that open and close, pages to drag onto a
  *  folder, a search and the categories as filters above. */
-export function WikiNav({ tree, app, id, onMove, onRenameFolder }: Props) {
+export function WikiNav({ tree, app, dossiers, id, onMove, onRenameFolder }: Props) {
   const { t } = useTranslation();
   const [search, setSearch] = useState("");
   const [chosen, setChosen] = useState<string[]>([]);
@@ -186,11 +189,13 @@ export function WikiNav({ tree, app, id, onMove, onRenameFolder }: Props) {
           })}
         </div>
       )}
-      {root.folders.length === 0 && appPages.length === 0 && filtering ? (
+      {root.folders.length === 0 && appPages.length === 0 && dossiers.length === 0 && filtering ? (
         <p className="muted small">{t("wiki.noMatch")}</p>
       ) : (
         <ul className="wiki-tree" role="tree" aria-label={t("wiki.folders")}>
           {root.folders.map((f) => folderRow(f, 0))}
+          {/* dossiers carry no category */}
+          {chosen.length === 0 && <LibraryTree dossiers={dossiers} search={search} id={id} closed={closed} onToggle={toggle} />}
           {appPages.length > 0 && (
             <li role="treeitem" aria-expanded={appOpen} aria-label={t("wiki.app.folder")}>
               <div className="wiki-folder">

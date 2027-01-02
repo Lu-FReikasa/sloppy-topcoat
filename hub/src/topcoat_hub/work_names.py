@@ -38,6 +38,7 @@ NAMES: dict[str, Name] = {
     # what the hub does by itself
     "background": Name("Work in the background", "Arbeit im Hintergrund"),
     "review": Name("A second look at chat answers", "Zweiter Blick auf Chat-Antworten"),
+    "topic": Name("Sort a dossier by topic", "Ein Dossier nach Thema einsortieren"),
     "place": Name("File a chat in its case", "Einen Chat in seine Akte ablegen"),
     "handover": Name("Write a handover", "Eine Übergabe schreiben"),
     "memory": Name("Take care of the memory", "Das Gedächtnis pflegen"),

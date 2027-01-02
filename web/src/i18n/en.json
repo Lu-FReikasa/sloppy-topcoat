@@ -4499,6 +4499,21 @@
     "collapse": "Close {{folder}}",
     "failed": "Not saved: {{error}}",
     "folders": "Folders",
+    "library": {
+      "folder": "Knowledge",
+      "unsorted": "Not sorted yet",
+      "hiddenMark": "(hidden)",
+      "showHidden": "Show hidden ({{count}})",
+      "hideHidden": "Leave out hidden ({{count}})",
+      "note": "A research dossier, not a handbook page: the assistants read nothing new because it is listed here.",
+      "open": "Open the dossier with its sources and quotes",
+      "seeAlso": "See also",
+      "topic": "Topic (Area/Subject)",
+      "move": "Move",
+      "hide": "Hide",
+      "unhide": "Show again",
+      "gone": "This dossier is no longer here."
+    },
     "app": {
       "folder": "The app",
       "open": "Open this window",

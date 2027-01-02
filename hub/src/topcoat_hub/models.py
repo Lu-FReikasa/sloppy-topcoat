@@ -2757,6 +2757,26 @@ class WikiPage(Base):
     __table_args__ = (UniqueConstraint("user_id", "path", name="uq_wiki_pages_user_path"),)
 
 
+class ReportTopic(Base):
+    """Where a research dossier stands in the person's library of topics (D164): a folder path and
+    keywords, nothing of the dossier's text. Personal (D20): only through ``report_topics``."""
+
+    __tablename__ = "report_topics"
+
+    report_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("reports.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    # names with "/" between them; "" while not sorted
+    topic: Mapped[str] = mapped_column(String(130), default="", server_default="")
+    keywords: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
+    hidden: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # the person moved it: no model touches its place again
+    by_person: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+
+
 class IssueFix(Base):
     """The fix of an issue (issue_fixes.py, ARCHITECTURE D103, D104): the edits a run of
     ``issue_fix`` wrote, what happened when the person applied them in the workshop (branch,
