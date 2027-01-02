@@ -18,6 +18,10 @@ Nothing in the pipeline writes code into a repository by itself: every change is
 | **Ausrollen** | (no program) | a passed fix goes to the roll-out on the hub host through the spool ([D104](decisions/D104.md)) | the hub runs the new code |
 | (in the maintainer's checkout) | `scripts/dev/pull-fixes.py` | each fix that runs becomes one commit on a branch `topcoat/fix-<n>` with the trailer `Topcoat-Fix: fix-<n>` | a branch to merge; the next overlay carries the fix |
 
+An issue filed through the chat or the "file as issue" card takes the first two steps by itself, and its draft is
+tested in the workshop ([D165](decisions/D165.md), `auto_issues.py`): one such issue after the other, oldest first.
+Older issues and issues made another way start only by hand. **Übernehmen** and **Ausrollen** stay the person's clicks.
+
 Every issue program, and each program it is made of, starts for an administrator only. The hub asks for the right on
 each start with the role the person has at that moment (`project_runs.check_program`): a click, an iteration, a batch
 and each run it starts later, a next draft. The steps around the programs follow the same rule (`auth.admin_user`): the

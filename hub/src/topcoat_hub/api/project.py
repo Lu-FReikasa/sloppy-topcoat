@@ -897,6 +897,7 @@ async def file_issue(
             conversation=body.conversation,
             where="Karte",
         )
+        services(request).project_runs.kick_auto(user.uuid)  # investigation to draft (D165)
         project = await _store(request).get_project(user.uuid, task.project_id)
     except ProjectError as exc:
         raise _refused(exc) from exc
