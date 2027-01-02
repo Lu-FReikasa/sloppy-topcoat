@@ -1,0 +1,36 @@
+<?xml version='1.0' standalone='yes'?>
+<!DOCTYPE PLUGIN [
+<!ENTITY name    "topcoat">
+<!ENTITY version "@VERSION@">
+<!ENTITY sha256  "@SHA256@">
+<!ENTITY loc     "/boot/config/plugins/&name;">
+]>
+<PLUGIN name="&name;" author="topcoat" version="&version;" launch="Utilities/topcoat" min="7.2.0" icon="server">
+<CHANGES>
+### &version;
+- See the repository's history.
+</CHANGES>
+
+<!-- The package lies next to this file on the flash drive; nothing is downloaded. -->
+<FILE Name="&loc;/topcoat-&version;.txz" Run="upgradepkg --install-new --reinstall">
+<SHA256>&sha256;</SHA256>
+</FILE>
+
+<FILE Run="/bin/bash">
+<INLINE>
+# start now when the array already runs; otherwise the disks_mounted event does
+if grep -q '^fsState="Started"' /var/local/emhttp/var.ini 2>/dev/null; then
+  /usr/local/emhttp/plugins/topcoat/scripts/topcoat.sh start || echo "topcoat: not started yet, see its settings page"
+fi
+</INLINE>
+</FILE>
+
+<FILE Run="/bin/bash" Method="remove">
+<INLINE>
+/usr/local/emhttp/plugins/topcoat/scripts/topcoat.sh stop
+removepkg topcoat
+rm -rf /usr/local/emhttp/plugins/topcoat /run/topcoat
+# the settings on the flash drive and the data folder stay: they hold the node's identity
+</INLINE>
+</FILE>
+</PLUGIN>

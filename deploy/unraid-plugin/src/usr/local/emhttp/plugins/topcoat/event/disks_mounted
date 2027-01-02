@@ -1,0 +1,3 @@
+#!/bin/sh
+# the shares exist now
+/usr/local/emhttp/plugins/topcoat/scripts/topcoat.sh start
