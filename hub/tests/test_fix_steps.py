@@ -1368,6 +1368,10 @@ async def test_a_dummy_secret_in_a_test_is_emptied_not_refused() -> None:
     # a line the file already has stays, and code that is no test is still refused
     assert draft_checks.without_test_secrets(path, text, before=text) == (text, "")
     assert draft_checks.without_test_secrets("web/src/desktop/nav.tsx", text) == (text, "")
+    # the placeholder the node reads a dummy as: shown and written as an empty value
+    seen = 'new ApiClient({ token: "«masked:secret_key»" });\n'
+    assert draft_checks.plain_secrets(seen) == 'new ApiClient({ token: "" });\n'
+    assert draft_checks.without_test_secrets(path, seen)[0] == 'new ApiClient({ token: "" });\n'
     # anything that could be real stays and is refused
     real = 'const api = new ApiClient({ token: "q8Zr2LmVx0pTnB7c" });\n'
     assert draft_checks.without_test_secrets(path, real) == (real, "")

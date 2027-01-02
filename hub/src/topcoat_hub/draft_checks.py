@@ -975,9 +975,10 @@ def plain_secrets(text: str, only: frozenset[str] | None = None) -> str:
         value = m.group(6)
         if value[:1] not in "\"'" or not is_secret_key(m.group(3)):
             return m.group(0)
-        if value.lower() in _AUTH_SCHEMES or _harmless(value):
+        masked = value[1:-1].startswith("«masked:")  # the node's stand-in, never valid code
+        if not masked and (value.lower() in _AUTH_SCHEMES or _harmless(value)):
             return m.group(0)
-        if only is not None and value[1:-1].lower() not in only:
+        if only is not None and not masked and value[1:-1].lower() not in only:
             return m.group(0)
         return m.group(0)[: m.start(6) - m.start(0)] + value[0] * 2
 
